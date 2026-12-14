@@ -110,6 +110,16 @@ describe("the migration is there", () => {
   it("is a migration named ..._hours_notice, after every existing one", () => {
     expect(at).toBe(directories.length - 1);
   });
+
+  it("takes its job kind from the migration right before it, which only appends it (a replaced enum would drop later values)", () => {
+    expect(directories[at - 1]).toMatch(/_hours_notice_job_kind$/);
+    const statements = sqlOf(directories[at - 1]!)
+      .split("\n")
+      .map((l) => l.trim())
+      .filter((l) => l !== "" && !l.startsWith("--"));
+    expect(statements).toEqual([`ALTER TYPE "JobKind" ADD VALUE 'deliver_hours_notice';`]);
+    expect(sqlOf(directories[at]!)).not.toMatch(/ALTER TYPE|CREATE TYPE "JobKind"/);
+  });
 });
 
 describe("the release backfill (plan § Release backfill)", () => {

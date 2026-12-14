@@ -1,4 +1,5 @@
--- specs/20261112-meeting-hours (T8): the hours outbox, the meeting's hours version and the release backfill.
+-- specs/20261112-meeting-hours (T8), part 2 of 2: the hours outbox, the meeting's hours version and the release backfill.
+-- Uses the job kind `deliver_hours_notice` added by 20261214100000_hours_notice_job_kind, committed before this one runs.
 -- Plan § Data model "meetings-api" and § Release backfill; ADR
 -- 20261124-meeting-hours-facts-pushed-by-their-owner-as-a-versioned-state-built-at-send-time-through-an-until-delivered-outbox-and-applied-by-hours-api-only-when-not-older.
 --
@@ -10,16 +11,6 @@ CREATE TYPE "HoursNoticeKind" AS ENUM ('state', 'deleted');
 
 -- CreateEnum
 CREATE TYPE "HoursNoticeState" AS ENUM ('pending', 'failed');
-
--- AlterEnum: `JobKind` gains `deliver_hours_notice`.
--- `ALTER TYPE ... ADD VALUE` is not used on purpose: a value added to an existing enum cannot be used in the
--- transaction that adds it ("unsafe use of new value"), and the backfill below inserts jobs of the new kind in this
--- same migration. The type is therefore replaced (what Prisma itself generates when it changes an enum other than
--- by appending): `meeting_job."kind"` is its only use, and the table is small.
-ALTER TYPE "JobKind" RENAME TO "JobKind_old";
-CREATE TYPE "JobKind" AS ENUM ('prepare_audio', 'transcribe', 'summarize', 'deliver_host_notice', 'deliver_hours_notice');
-ALTER TABLE "meeting_job" ALTER COLUMN "kind" TYPE "JobKind" USING ("kind"::text::"JobKind");
-DROP TYPE "JobKind_old";
 
 -- AlterTable
 ALTER TABLE "meeting" ADD COLUMN     "hoursSeq" INTEGER NOT NULL DEFAULT 0;

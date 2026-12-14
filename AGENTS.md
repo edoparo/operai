@@ -438,7 +438,7 @@ Per-service specifics:
   nothing and a queued notice is marked `failed` `disabled`. 200 settles (deletes) the row, 400/422 fails it for good (the row stays,
   `lastErrorCode` a closed code, logged `meeting_hours.notice_refused` with the meeting id and no user id), and anything else (network,
   timeout, a 401 after one retry, 404 before hours-api has the route, 5xx) retries after 30 s, 2 min, 10 min, then every 30 min until
-  delivered. The migration `20261124100000_hours_notice` also enqueues the **release backfill**: every meeting with a duration that started in
+  delivered. The migration `20261214100100_hours_notice` (after `20261214100000_hours_notice_job_kind`, which appends the job kind) also enqueues the **release backfill**: every meeting with a duration that started in
   the last 14 days (infra/README.md § Meeting hours release)
 - `projects-api` — Projects (specs/20261103-projects, 026; teams, specs/20261126-teams: a project keeps only the ids of its attached teams in `project_attached_team`, never a name or member, read live from auth `GET /system/teams` as `system:projects-api` with scope `teams:read`, cache ≤ 60 s from send, unknown never shown as nobody; `onProject` = project manager, listed members, counted members of attached teams; its hosts' `assignees` may be `null`): authorization-enforcing (live `/authz/resolve`, fails closed) with
   `projects:access` (read every project, its terms and purchase order), entity-scoped `project:manage` (403

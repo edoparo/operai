@@ -3687,7 +3687,7 @@ service, no database and no secret.
 |---|---|---|
 | `auth` | Railway | the service scope `meeting-hours-notices.send` becomes known (code only); the `meetings-api` entry of production `SERVICE_CLIENTS` gains it (step 2) |
 | `hours-api` | Railway | migration `…_meeting_hours` (three columns and two CHECKs on `time_entry`, one partial unique index, three small tables, and the **release day**: `meeting_hours_release.since`, stamped with the Zurich date the migration runs) and the route `POST /system/meeting-hours/v1/notices`. No new variable: its `SERVICE_AUDIENCE` now also verifies a service JWT |
-| `meetings-api` | Railway | migration `20261124100000_hours_notice` (the outbox `hours_notice`, `Meeting.hoursSeq`, the job kind `deliver_hours_notice` and the **backfill**), the delivery job, the new variable **`HOURS_API_URL`**, and `prepare_audio`'s **measured duration** (code only; its one log line is R9's signal, § The measured duration) |
+| `meetings-api` | Railway | migrations `20261214100000_hours_notice_job_kind` and `20261214100100_hours_notice` (the outbox `hours_notice`, `Meeting.hoursSeq`, the job kind `deliver_hours_notice` and the **backfill**), the delivery job, the new variable **`HOURS_API_URL`**, and `prepare_audio`'s **measured duration** (code only; its one log line is R9's signal, § The measured duration) |
 | `hours-ui` | Vercel | the "From meeting" badge, shown only while the entry is recorded on a meeting, and a sentence in the delete confirmation (code only) |
 
 `crm-api`, `projects-api`, `activities-api`, `notify-api` and the shell do not change. The route is hours-api's first that takes a service
