@@ -24,7 +24,7 @@
  *
  * Needs the stack up (`mise run dev`): auth with ENABLE_TEST_AUTH, hours-api and meetings-api (fake AI provider), their databases
  * migrated with this feature's migrations, MinIO for the audio chunks, and the `meetings-api` entry of auth's `SERVICE_CLIENTS`
- * carrying `meeting-hours-notices.send` (`notifications.push host-notices.send meeting-hours-notices.send`). notify-api is NOT needed.
+ * carrying `meeting-hours-notices.send` (`notifications.push host-notices.send users.status.read task-meetings.write meeting-hours-notices.send`). notify-api is NOT needed.
  * Against the dev stack Playwright reuses the servers when each remote's port is pointed at it:
  *   E2E_ESTIMAI_REMOTE_PORT=5174 E2E_REFUND_REMOTE_PORT=5175 E2E_NOTIFY_REMOTE_PORT=5176 \
  *   E2E_ADMIN_REMOTE_PORT=5177 E2E_INVENTORY_REMOTE_PORT=5178 E2E_CRM_REMOTE_PORT=5179 \
@@ -109,7 +109,7 @@ const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/
 /** Why nothing arrived: the first things to check, in the order the notice travels. Never a skip. */
 const NOTICE_HINT =
   "Check first: (1) the scope `meeting-hours-notices.send` on the `meetings-api` entry of auth's SERVICE_CLIENTS " +
-  "(`notifications.push host-notices.send meeting-hours-notices.send`; without it every notice is a 401 and waits in meetings-api's outbox); " +
+  "(`notifications.push host-notices.send users.status.read task-meetings.write meeting-hours-notices.send`; without it every notice is a 401 and waits in meetings-api's outbox); " +
   '(2) `HOURS_API_URL` of meetings-api (default http://localhost:8090, required in production: it must name the running hours-api); ' +
   "then (3) hours-api's own SERVICE_AUDIENCE (it must equal auth's), (4) meetings-api's `hours_notice` rows for the meeting and its " +
   '`meeting_hours.notice_*` log lines (a failed notice retries after 30 s, 2 min, 10 min, then every 30 min).'

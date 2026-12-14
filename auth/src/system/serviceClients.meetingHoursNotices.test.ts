@@ -78,13 +78,14 @@ describe(`${SCOPE} (specs/20261112-meeting-hours — AC-1.6, AC-1.7)`, () => {
     expect(KNOWN_SERVICE_SCOPES as readonly string[]).toContain(SCOPE);
   });
 
-  test("a token minted for meetings-api has sub system:meetings-api, aud = SERVICE_AUDIENCE and exactly its three scopes", async () => {
+  test("a token minted for meetings-api has sub system:meetings-api, aud = SERVICE_AUDIENCE and exactly its documented scopes", async () => {
     const res = await mint("meetings-api");
     expect(res.status).toBe(200);
     const claims = decodeJwt(((await res.json()) as { token: string }).token);
     expect(claims.sub).toBe("system:meetings-api");
     expect(claims.aud).toBe(SERVICE_AUDIENCE);
-    expect(claims["scope"]).toBe("notifications.push host-notices.send meeting-hours-notices.send");
+    expect(claims["scope"]).toBe(DOCUMENTED_CLIENT_SCOPES["meetings-api"]);
+    expect(String(claims["scope"]).split(" ")).toContain(SCOPE);
     expect(String(claims["scope"]).split(" ")).not.toContain("emails.send");
   });
 
@@ -136,6 +137,8 @@ describe("auth/.env.example documents the meetings-api client (specs/20261112-me
     expect(clients.get("meetings-api")?.scopes).toEqual([
       "notifications.push",
       "host-notices.send",
+      "users.status.read",
+      "task-meetings.write",
       "meeting-hours-notices.send",
     ]);
   });

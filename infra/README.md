@@ -1426,7 +1426,7 @@ Everything below is a **checklist for a person**: nothing in this section has be
 | `NOTIFY_INTERNAL_URL` | `${{shared.NOTIFY_INTERNAL_URL}}` | no |
 | `CRM_API_URL` | internal, `http://${{crm-api.RAILWAY_PRIVATE_DOMAIN}}:${{crm-api.PORT}}` — the host contract (ADR 20261104-meeting-host-contract-resolve-and-notices) | no |
 | `HOURS_API_URL` | **new (specs/20261112-meeting-hours).** internal, `http://${{hours-api.RAILWAY_PRIVATE_DOMAIN}}:${{hours-api.PORT}}` — where the hours notices go; **required in production** (the service exits 1 without it), never hours-api's public domain, and not `infra/check.sh`'s `HOURS_API_URL` override, which is the public URL. § Meeting hours release | no |
-| `SERVICE_CLIENT_ID` / `SERVICE_CLIENT_SECRET` | `meetings-api` / `${{shared.MEETINGS_SERVICE_CLIENT_SECRET}}` (≥ 32 chars, byte-identical to its `SERVICE_CLIENTS` entry, whose scopes are exactly `notifications.push host-notices.send meeting-hours-notices.send`) | secret: yes |
+| `SERVICE_CLIENT_ID` / `SERVICE_CLIENT_SECRET` | `meetings-api` / `${{shared.MEETINGS_SERVICE_CLIENT_SECRET}}` (≥ 32 chars, byte-identical to its `SERVICE_CLIENTS` entry, whose scopes are exactly `notifications.push host-notices.send users.status.read task-meetings.write meeting-hours-notices.send`) | secret: yes |
 | `MEETINGS_S3_ENDPOINT` / `_REGION` / `_EU_ENDPOINT_HOSTS` | the audio bucket; a non-AWS endpoint needs its host in the EU list or the service exits 1 (ADR 20260716-eu-object-storage-refund-attachments lineage) | no |
 | `MEETINGS_S3_BUCKET` / `_ACCESS_KEY_ID` / `_SECRET_ACCESS_KEY` | set by reference to the Railway bucket by `provision-tool.sh --bucket`; **its own bucket and credentials**, never crm's or refund's | secrets: yes |
 | `MEETINGS_SPEECH_LOCATION` | `eu` — the only value accepted (Chirp 3 is GA in `eu` and `us` only); the Speech endpoint is derived, never configured | no |
@@ -1600,7 +1600,7 @@ go-live.**
   lead, not something this checklist closes.
 
 **Wiring in `auth` (do this first).** `SERVICE_CLIENTS` gains exactly:
-`"meetings-api":{"secret":"${{shared.MEETINGS_SERVICE_CLIENT_SECRET}}","scope":"notifications.push host-notices.send meeting-hours-notices.send"}`
+`"meetings-api":{"secret":"${{shared.MEETINGS_SERVICE_CLIENT_SECRET}}","scope":"notifications.push host-notices.send users.status.read task-meetings.write meeting-hours-notices.send"}`
 (no `emails.send`). Generate the secret (≥ 32 random chars) as the Railway Shared Variable
 `MEETINGS_SERVICE_CLIENT_SECRET`. `crm-api` needs `SERVICE_AUDIENCE=${{shared.SERVICE_AUDIENCE}}`
 to verify the notices; `env:doctor` fails a template without it. The third scope, `meeting-hours-notices.send`, is the one
@@ -3709,7 +3709,7 @@ single replica, so choose a quiet moment. Do not confuse it with `infra/check.sh
 public URL. Gate:
 
 ```bash
-mise run env:doctor -- --env production    # the committed contract: meetings-api.env's HOURS_API_URL and the three scopes of auth.env's meetings-api entry
+mise run env:doctor -- --env production    # the committed contract: meetings-api.env's HOURS_API_URL and the five scopes of auth.env's meetings-api entry
 railway variables --service meetings-api --json | jq -r 'keys[]' | grep -qx HOURS_API_URL && echo present || echo MISSING
 ```
 
@@ -3728,7 +3728,7 @@ curl -s -o /dev/null -w '%{http_code}\n' https://auth.operai.welld.io/health   #
 **Step 2 - the scope on the `meetings-api` entry, only now.**
 On `auth`, edit `SERVICE_CLIENTS` (one line in the Variables tab, every other entry and the secret reference untouched; the shape is in
 `tools/env-doctor/templates/production/auth.env`): the `meetings-api` entry's `scope` becomes **exactly**
-`notifications.push host-notices.send meeting-hours-notices.send`. Applying the change redeploys `auth`. Gate: the same as step 1, plus
+`notifications.push host-notices.send users.status.read task-meetings.write meeting-hours-notices.send`. Applying the change redeploys `auth`. Gate: the same as step 1, plus
 no `Invalid environment variables` line in `auth`'s deploy log. If `auth` does not start (a scope the running code does not know; the log
 names the entry and the rule, never a value), restore the previous `scope` (`notifications.push host-notices.send`) and redeploy. Until
 this step is done every notice is answered 401 and waits (§ What a wrong order does).
