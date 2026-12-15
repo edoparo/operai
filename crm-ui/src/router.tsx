@@ -1,6 +1,8 @@
 import { createRootRoute, createRoute, createRouter, Outlet, redirect } from '@tanstack/react-router'
 import type { RouteComponent } from '@tanstack/react-router'
 import type { WizardStep } from './components/offerWizard/steps'
+import { ENTITIES } from './lib/types'
+import type { DealKind, Entity } from './lib/types'
 import CompaniesPage from './pages/CompaniesPage'
 import CompanyDetailPage from './pages/CompanyDetailPage'
 import ContactDetailPage from './pages/ContactDetailPage'
@@ -28,10 +30,41 @@ const offerWizardSearch = (search: Record<string, unknown>): OfferWizardSearch =
 })
 
 /**
+ * The pipeline's filters, kept in its address so the browser's back from a deal (and a reload, or a shared link)
+ * shows the board as it was filtered. Absent = the filter's default; `owner=all` = everyone's deals (absent = the
+ * default owner, Mine for a person who manages deals). `companyName` only labels the picker; `company` filters.
+ */
+export type PipelineSearch = {
+  entity?: Entity
+  company?: string
+  companyName?: string
+  owner?: string
+  kind?: DealKind
+  year?: number
+}
+
+const text = (value: unknown, max: number): string | undefined =>
+  typeof value === 'string' && value.trim() !== '' && value.length <= max ? value : undefined
+
+export const pipelineSearch = (search: Record<string, unknown>): PipelineSearch => {
+  const company = text(search['company'], 64)
+  const owner = text(search['owner'], 64)
+  // A router may hand back a numeric-looking value as a number or as a string.
+  const year = Number(search['year'])
+  return {
+    ...(ENTITIES.includes(search['entity'] as Entity) ? { entity: search['entity'] as Entity } : {}),
+    ...(company ? { company, companyName: text(search['companyName'], 200) ?? company } : {}),
+    ...(owner ? { owner } : {}),
+    ...(search['kind'] === 'tender' || search['kind'] === 'standard' ? { kind: search['kind'] } : {}),
+    ...(Number.isInteger(year) && year >= 2000 && year <= 2100 ? { year } : {}),
+  }
+}
+
+/**
  * crm-ui's inner router (specs/20261101-crm plan.md § UI), basepath `/crm`:
  *
  *   /companies          Companies list         /contacts/$id   Contact detail
- *   /companies/$id      Company detail         /pipeline       Pipeline board
+ *   /companies/$id      Company detail         /pipeline       Pipeline board (?entity=&company=&owner=&kind=&year=)
  *   /contacts           Contacts list          /deals/$id      Deal detail
  *   /deals/$id/offer    Offer wizard (?step=, ?kind=&offer=)
  *   /tasks              Tasks                  /settings       Settings (deal:manage)
@@ -56,7 +89,10 @@ export function createAppRouter(basepath?: string, Root: RouteComponent = Outlet
   const companyRoute = createRoute({ getParentRoute: () => rootRoute, path: '/companies/$id', component: CompanyDetailPage })
   const contactsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/contacts', component: ContactsPage })
   const contactRoute = createRoute({ getParentRoute: () => rootRoute, path: '/contacts/$id', component: ContactDetailPage })
-  const pipelineRoute = createRoute({ getParentRoute: () => rootRoute, path: '/pipeline', component: PipelinePage })
+  const pipelineRoute = createRoute({ getParentRoute: () => rootRoute, path: '/pipeline',
+    component: PipelinePage,
+    validateSearch: pipelineSearch,
+  })
   const dealRoute = createRoute({ getParentRoute: () => rootRoute, path: '/deals/$id', component: DealDetailPage })
   const offerRoute = createRoute({ getParentRoute: () => rootRoute, path: '/deals/$id/offer',
     component: OfferWizardPage,

@@ -1,5 +1,5 @@
-import { useCallback, useId, useState } from 'react'
-import { Link, useNavigate } from '@tanstack/react-router'
+import { useCallback, useId, useMemo, useState } from 'react'
+import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { Banner, Button, Field, PageHeader, StatePanel } from '@operai/ui'
 import CompanyPicker from '../components/CompanyPicker'
 import type { CompanyChoice } from '../components/CompanyPicker'
@@ -16,6 +16,8 @@ import type { DealKind, DealStage, DealSummary, Entity } from '../lib/types'
 import { useCrmCapabilities } from '../hooks/scopeContext'
 import { useCurrentUserId } from '../hooks/useCurrentUserId'
 import { useResource } from '../hooks/useResource'
+import { pipelineSearch } from '../router'
+import type { PipelineSearch } from '../router'
 import { strings } from '../strings'
 
 /** The board asks for every deal it shows in one page (plan.md: pageSize ≤ 200 for the board, D-16). */
@@ -32,6 +34,8 @@ const BOARD_PAGE_SIZE = 200
  * The owner filter offers "Mine" and everyone who owns a deal (`GET /deals/owners`); if that list
  * fails to load, it offers "Mine" only. It starts on "Mine" for a person who manages deals.
  * The type filter (2026-11-24) shows tenders only, or every deal but tenders, in the figures and the board alike.
+ * Every filter lives in the address (`?entity=&company=&owner=&kind=&year=`, 2026-12-15), so the browser's back
+ * from a deal shows the board filtered as it was; a filter change replaces the address instead of adding one.
  */
 export default function PipelinePage() {
   const t = strings.deals.pipeline
@@ -39,19 +43,35 @@ export default function PipelinePage() {
   const navigate = useNavigate()
   const currentUserId = useCurrentUserId()
   const { canManageDeals, canManageDealsOf } = useCrmCapabilities()
-  const [entity, setEntity] = useState<Entity | ''>('')
+  // The filters live in the address (`PipelineSearch`): back from a deal, a reload or a shared link shows the same board.
+  // Checked again here: a non-strict read also carries the root route's raw search, values the route's check dropped included.
+  const search = pipelineSearch(useSearch({ strict: false }) as Record<string, unknown>)
+  const filter = (patch: Partial<Record<keyof PipelineSearch, string | number | undefined>>) =>
+    void navigate({
+      to: '/pipeline',
+      search: Object.fromEntries(
+        Object.entries({ ...search, ...patch }).filter(([, value]) => value !== undefined && value !== ''),
+      ) as PipelineSearch,
+      // A filter change replaces the address: back leaves the board, it does not undo filters one by one.
+      replace: true,
+    })
+  const entity: Entity | '' = search.entity ?? ''
   /** One company's deals only; null = every company. */
-  const [company, setCompany] = useState<CompanyChoice | null>(null)
+  const company: CompanyChoice | null = useMemo(
+    () => (search.company ? { id: search.company, name: search.companyName ?? search.company } : null),
+    [search.company, search.companyName],
+  )
+  const companyId = company?.id
   /**
-   * One owner's deals only; '' = everyone's; null = not chosen yet. Not chosen, a person who manages deals sees their
+   * One owner's deals only; '' = everyone's (`owner=all`); null = not chosen yet. Not chosen, a person who manages deals sees their
    * own (owner request 2026-11-23); someone who cannot own one (crm-technical) sees everyone's rather than an empty board.
    */
-  const [ownerChoice, setOwnerChoice] = useState<string | null>(null)
+  const ownerChoice: string | null = search.owner === undefined ? null : search.owner === 'all' ? '' : search.owner
   const ownerId = ownerChoice ?? (canManageDeals && currentUserId ? currentUserId : '')
   /** Tenders only, or every other deal; '' = both. */
-  const [kind, setKind] = useState<DealKind | ''>('')
+  const kind: DealKind | '' = search.kind ?? ''
   /** The calendar year whose won and lost deals show (AC-3.6); null = this year, the server's. */
-  const [year, setYear] = useState<number | null>(null)
+  const year: number | null = search.year ?? null
   const [creating, setCreating] = useState(false)
   /** A move in flight: the deal is drawn in its target column until the board reloads. */
   const [moving, setMoving] = useState<{ id: string; stage: DealStage } | null>(null)
@@ -66,13 +86,13 @@ export default function PipelinePage() {
   const load = useCallback(
     (signal: AbortSignal) =>
       Promise.all([
-        getPipeline(entity, { signal }, year ?? undefined, company?.id, ownerId || undefined, kind || undefined),
+        getPipeline(entity, { signal }, year ?? undefined, companyId, ownerId || undefined, kind || undefined),
         listDeals(
           {
             board: true,
             entity,
             ...(year !== null ? { year } : {}),
-            ...(company ? { companyId: company.id } : {}),
+            ...(companyId ? { companyId } : {}),
             ...(ownerId ? { ownerId } : {}),
             ...(kind ? { kind } : {}),
             pageSize: BOARD_PAGE_SIZE,
@@ -80,10 +100,10 @@ export default function PipelinePage() {
           { signal },
         ),
       ]),
-    [entity, year, company, ownerId, kind],
+    [entity, year, companyId, ownerId, kind],
   )
   const board = useResource(load, {
-    cacheKey: `pipeline:${JSON.stringify([entity, year, company?.id ?? null, ownerId, kind])}`,
+    cacheKey: `pipeline:${JSON.stringify([entity, year, companyId ?? null, ownerId, kind])}`,
   })
   const loadOwners = useCallback((signal: AbortSignal) => listDealOwners({ signal }), [])
   const owners = useResource(loadOwners, { cacheKey: 'deal-owners' })
@@ -197,7 +217,7 @@ export default function PipelinePage() {
         <div className="grid max-w-6xl grid-cols-1 items-start gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
           <Field label={t.entityFilter} testId="crm-pipeline-entity">
             {(control) => (
-              <select {...control} value={entity} onChange={(event) => setEntity(event.target.value as Entity | '')}>
+              <select {...control} value={entity} onChange={(event) => filter({ entity: event.target.value })}>
                 <option value="">{t.allEntities}</option>
                 {ENTITIES.map((option) => (
                   <option key={option} value={option}>
@@ -211,12 +231,12 @@ export default function PipelinePage() {
             label={t.companyFilter}
             hint={t.companyHint}
             value={company}
-            onChange={setCompany}
+            onChange={(choice) => filter({ company: choice?.id, companyName: choice?.name })}
             testId="crm-pipeline-company"
           />
           <Field label={t.ownerFilter} testId="crm-pipeline-owner">
             {(control) => (
-              <select {...control} value={ownerId} onChange={(event) => setOwnerChoice(event.target.value)}>
+              <select {...control} value={ownerId} onChange={(event) => filter({ owner: event.target.value === '' ? 'all' : event.target.value })}>
                 <option value="">{t.allOwners}</option>
                 {currentUserId && <option value={currentUserId}>{t.mine}</option>}
                 {otherOwners.map((person) => (
@@ -229,7 +249,7 @@ export default function PipelinePage() {
           </Field>
           <Field label={t.kindFilter} testId="crm-pipeline-kind">
             {(control) => (
-              <select {...control} value={kind} onChange={(event) => setKind(event.target.value as DealKind | '')}>
+              <select {...control} value={kind} onChange={(event) => filter({ kind: event.target.value })}>
                 <option value="">{t.allKinds}</option>
                 <option value="tender">{t.tenders}</option>
                 <option value="standard">{t.otherDeals}</option>
@@ -241,7 +261,7 @@ export default function PipelinePage() {
               <select
                 {...control}
                 value={shownYear}
-                onChange={(event) => setYear(Number(event.target.value))}
+                onChange={(event) => filter({ year: Number(event.target.value) })}
               >
                 {(years.includes(shownYear) ? years : [shownYear, ...years]).map((option) => (
                   <option key={option} value={option}>

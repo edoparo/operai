@@ -248,7 +248,8 @@ function Workspace({ deal, titleId }: { deal: Deal; titleId: string }) {
     void navigate({
       to: '/deals/$id/offer',
       params: { id: deal.id },
-      search: (previous) => ({ ...previous, step: next }),
+      // Its own search, not the reducer's `previous`: that one is typed as every route's search together.
+      search: { ...search, step: next },
       replace: true,
     })
   }

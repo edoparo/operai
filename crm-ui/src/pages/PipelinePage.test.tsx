@@ -56,12 +56,14 @@ type BoardOptions = {
   move?: (body: { stage: string }) => { status: number; body: unknown }
   /** The entities the caller manages deals for; [] = read-only (crm-technical). */
   dealScope?: string[]
+  /** The address the board opens at (filters in its search). */
+  at?: string
 }
 
 /** The pipeline answers for the year it was asked (AC-3.6), offering 2026 and 2025. */
 const yearOf = (url: URL) => ({ year: Number(url.searchParams.get('year') ?? 2026), years: [2026, 2025] })
 
-const renderBoard = async ({ financials = true, move: answerMove, dealScope = ['welld_ch'] }: BoardOptions = {}) => {
+const renderBoard = async ({ financials = true, move: answerMove, dealScope = ['welld_ch'], at = '/pipeline' }: BoardOptions = {}) => {
   const moves: Moved[] = []
   const boardQueries: string[] = []
   apiFetch.mockImplementation(
@@ -103,10 +105,11 @@ const renderBoard = async ({ financials = true, move: answerMove, dealScope = ['
       },
     }),
   )
-  window.history.pushState(null, '', '/pipeline')
-  render(<RouterProvider router={createAppRouter(undefined, CrmShell)} />)
+  window.history.pushState(null, '', at)
+  const router = createAppRouter(undefined, CrmShell)
+  render(<RouterProvider router={router} />)
   await screen.findByTestId('crm-pipeline-board')
-  return { moves, boardQueries, pipelineQueries: () => apiFetch.mock.calls.map(([input]) => new URL(String(input))).filter((u) => u.pathname === '/pipeline') }
+  return { router, moves, boardQueries, pipelineQueries: () => apiFetch.mock.calls.map(([input]) => new URL(String(input))).filter((u) => u.pathname === '/pipeline') }
 }
 
 /** Lays the six lanes out side by side; a card (and the drag overlay over it) sits at the top left of its lane. */
@@ -336,6 +339,71 @@ describe('PipelinePage board', () => {
     const { boardQueries } = await renderBoard({ dealScope: [] })
     expect(boardQueries[0]).not.toContain('ownerId')
     expect((screen.getByLabelText('Owner') as HTMLSelectElement).value).toBe('')
+  })
+
+  it('keeps its filters in the address, so back from another page shows the board filtered as it was', async () => {
+    const { router, boardQueries } = await renderBoard()
+    fireEvent.change(screen.getByLabelText('Entity'), { target: { value: 'welld_ch' } })
+    await waitFor(() => expect(boardQueries.at(-1)).toContain('entity=welld_ch'))
+    fireEvent.change(screen.getByLabelText('Owner'), { target: { value: '' } })
+    await waitFor(() => expect(boardQueries.at(-1)).not.toContain('ownerId'))
+    fireEvent.change(screen.getByLabelText('Type'), { target: { value: 'tender' } })
+    await waitFor(() => expect(boardQueries.at(-1)).toContain('kind=tender'))
+    fireEvent.change(screen.getByTestId('crm-pipeline-company-input'), { target: { value: 'Acme' } })
+    fireEvent.click(await screen.findByRole('option', { name: /Acme SA/ }))
+    await waitFor(() => expect(boardQueries.at(-1)).toContain('companyId=c1'))
+    const address = new URL(window.location.href).searchParams
+    expect(address.get('entity')).toBe('welld_ch')
+    expect(address.get('owner')).toBe('all')
+    expect(address.get('kind')).toBe('tender')
+    expect(address.get('company')).toBe('c1')
+
+    // A filter change replaced the address rather than adding one: back from the next page lands on the filtered board.
+    // Any other page will do (a deal's page in real use): the not-found page calls no API.
+    await act(async () => {
+      router.history.push('/elsewhere')
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    })
+    await screen.findByTestId('crm-not-found')
+    const before = boardQueries.length
+    await act(
+      () =>
+        new Promise<void>((resolve) => {
+          window.addEventListener('popstate', () => resolve(), { once: true })
+          window.history.back()
+        }),
+    )
+    await screen.findByTestId('crm-pipeline-board')
+    expect((screen.getByLabelText('Entity') as HTMLSelectElement).value).toBe('welld_ch')
+    expect((screen.getByLabelText('Owner') as HTMLSelectElement).value).toBe('')
+    expect((screen.getByLabelText('Type') as HTMLSelectElement).value).toBe('tender')
+    expect((screen.getByTestId('crm-pipeline-company-input') as HTMLInputElement).value).toBe('Acme SA')
+    // The board loads once and settles: a filter object rebuilt on each render must not reload it again and again.
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    const reloaded = boardQueries.slice(before)
+    expect(reloaded).toHaveLength(1)
+    expect(reloaded.at(-1)).toContain('entity=welld_ch')
+    expect(reloaded.at(-1)).toContain('kind=tender')
+    expect(reloaded.at(-1)).toContain('companyId=c1')
+    expect(reloaded.at(-1)).not.toContain('ownerId')
+  })
+
+  it('opened at an address with filters, applies them from the first load', async () => {
+    const { boardQueries, pipelineQueries } = await renderBoard({ at: '/pipeline?owner=u-bob&kind=standard&year=2025' })
+    expect(boardQueries[0]).toContain('ownerId=u-bob')
+    expect(boardQueries[0]).toContain('kind=standard')
+    expect(boardQueries[0]).toContain('year=2025')
+    expect(pipelineQueries()[0]!.searchParams.get('ownerId')).toBe('u-bob')
+    expect((screen.getByLabelText(/Won and lost in/) as HTMLSelectElement).value).toBe('2025')
+  })
+
+  it('ignores filter values it does not know in the address', async () => {
+    const { boardQueries } = await renderBoard({ at: '/pipeline?entity=nowhere&kind=other&year=abc' })
+    expect(boardQueries[0]).not.toContain('entity=nowhere')
+    expect(boardQueries[0]).not.toContain('kind')
+    expect(boardQueries[0]).not.toContain('year')
+    // The owner default still applies.
+    expect(boardQueries[0]).toContain('ownerId=u-ada')
   })
 
   it('a lane with two currencies lists each total on its own line, never summed (AC-3.4)', async () => {
