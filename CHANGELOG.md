@@ -1,5 +1,9 @@
 # Operai — suite changelog
 
+## operai 0.17.1 — 2026-12-15
+
+- @operai/meetings-api → 0.6.1 (patch)
+
 ## operai 0.17.0 — 2026-12-08
 
 - @operai/accounting-api → 0.1.2 (patch)
