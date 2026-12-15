@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,7 +8,11 @@ import {
   GEMINI_PART_CONCURRENCY,
   GEMINI_PIECE_MAX_MS,
   GEMINI_TRANSCRIBE_MODEL,
+  MAX_SEGMENT_CHARS,
+  MAX_SEGMENT_MS,
+  checkReply,
   createGeminiTranscriber,
+  describeRejection,
   parseClockMs,
   parseReply,
   promptFor,
@@ -172,6 +176,25 @@ describe("the reply", () => {
     expect(error).toBeInstanceOf(TranscriptionError);
     expect((error as TranscriptionError).code).toBe("provider_rejected");
     expect(calls).toHaveLength(2);
+  });
+
+  it("a refused reply is logged with the rule it broke, never its text", async () => {
+    const secret = "SEGRETO";
+    const long = answer([{ start: "00:01", end: "00:02", speaker: "Speaker 1", text: `${secret} `.repeat(2_000) }]);
+    const { t } = await make([long, long]);
+    const errors: string[] = [];
+    const spy = spyOn(console, "error").mockImplementation((...args: unknown[]) => void errors.push(args.join(" ")));
+    try {
+      expect(((await run(t).catch((e) => e)) as TranscriptionError).code).toBe("provider_rejected");
+    } finally {
+      spy.mockRestore();
+    }
+    const lines = errors.filter((l) => l.includes("not the schema"));
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toContain("rule=text_too_long segment=0 length=16000");
+    expect(lines[0]).toContain("sampling again");
+    expect(lines[1]).not.toContain("sampling again");
+    expect(errors.join("\n")).not.toContain(secret);
   });
 
   it("a second sample that is the schema is accepted", async () => {
@@ -407,6 +430,34 @@ describe("pure pieces", () => {
     for (const bad of ["{}", "not json", '[{"start":"00:01","end":"00:02","speaker":"S","text":"x","extra":1}]', '[{"start":1,"end":"00:02","speaker":"S","text":"x"}]', '["x"]']) {
       expect(parseReply(bad)).toBeNull();
     }
+  });
+
+  it("checkReply names the rule a reply broke, with sizes only", () => {
+    const seg = (over: object = {}) => JSON.stringify([{ start: "00:01", end: "00:02", speaker: "Speaker 1", text: "ciao", ...over }]);
+    const cases: [string, string][] = [
+      ["not json", "rule=not_json"],
+      ["{}", "rule=not_array"],
+      ['["x"]', "rule=not_object segment=0"],
+      [seg({ extra: 1 }), "rule=unknown_key segment=0"],
+      [seg({ start: 1 }), "rule=not_string segment=0"],
+      [seg({ start: "0".repeat(17) }), "rule=start_too_long segment=0 length=17"],
+      [seg({ end: "0".repeat(17) }), "rule=end_too_long segment=0 length=17"],
+      [seg({ speaker: "S".repeat(65) }), "rule=speaker_too_long segment=0 length=65"],
+      [seg({ text: "x".repeat(MAX_SEGMENT_CHARS + 1) }), `rule=text_too_long segment=0 length=${MAX_SEGMENT_CHARS + 1}`],
+    ];
+    for (const [raw, why] of cases) {
+      const check = checkReply(raw);
+      expect(check.ok).toBe(false);
+      if (!check.ok) expect(describeRejection(check)).toBe(why);
+    }
+  });
+
+  it("a five-minute monologue fits in one segment: the text bound is not tighter than the time bound", () => {
+    // Fast speech is about 20 characters a second; a segment may last MAX_SEGMENT_MS.
+    expect(MAX_SEGMENT_CHARS).toBeGreaterThanOrEqual((MAX_SEGMENT_MS / 1000) * 20);
+    const monologue = Array.from({ length: 1_000 }, () => "parola").join(" "); // ~7 000 characters
+    const check = checkReply(JSON.stringify([{ start: "00:00", end: "04:50", speaker: "Speaker 1", text: monologue }]));
+    expect(check.ok).toBe(true);
   });
 
   it("speakerKeyOf", () => {

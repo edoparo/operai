@@ -64,7 +64,12 @@ export const RESAMPLES = 1;
 export const BUSY_WAITS_MS: readonly number[] = [20_000, 60_000];
 /** Bounds on the reply. */
 export const MAX_SEGMENTS_PER_PART = 6_000;
-export const MAX_SEGMENT_CHARS = 4_000;
+/**
+ * One segment's text, at most. A segment may last up to `MAX_SEGMENT_MS` (5 minutes) and five minutes of one person
+ * speaking fast is about 6 000 characters: the old 4 000 refused a whole part for one long monologue (production,
+ * 2026-12-15, the same part twice at temperature 0). The same bound as a hand-edited transcript segment.
+ */
+export const MAX_SEGMENT_CHARS = 10_000;
 export const MAX_WORDS_PER_PART = 8_000;
 /** A segment longer than this is not believed; nor one starting this much before the previous one. */
 export const MAX_SEGMENT_MS = 5 * 60_000;
@@ -149,26 +154,63 @@ export interface ReplySegment {
   readonly text: string;
 }
 
-/** The reply text as exactly the schema, or null (ADR 20261104-ai-output-structured-validated-plain-text: anything else is not accepted, never repaired). */
-export function parseReply(raw: string): ReplySegment[] | null {
+/** Which rule a reply broke: a name and sizes only, never its content (AC-4.10). */
+export interface ReplyRejection {
+  readonly rule:
+    | "not_json"
+    | "not_array"
+    | "too_many_segments"
+    | "not_object"
+    | "unknown_key"
+    | "not_string"
+    | "start_too_long"
+    | "end_too_long"
+    | "speaker_too_long"
+    | "text_too_long";
+  /** The segment that broke it, counted from 0. */
+  readonly segment?: number;
+  /** The offending length (characters or segments). */
+  readonly length?: number;
+}
+
+export type ReplyCheck = { readonly ok: true; readonly segments: ReplySegment[] } | ({ readonly ok: false } & ReplyRejection);
+
+/** The reply text as exactly the schema, or the rule it broke (ADR 20261104-ai-output-structured-validated-plain-text: anything else is not accepted, never repaired). */
+export function checkReply(raw: string): ReplyCheck {
+  const refuse = (rejection: ReplyRejection): ReplyCheck => ({ ok: false, ...rejection });
   let value: unknown;
   try {
     value = JSON.parse(raw);
   } catch {
-    return null;
+    return refuse({ rule: "not_json" });
   }
-  if (!Array.isArray(value) || value.length > MAX_SEGMENTS_PER_PART) return null;
+  if (!Array.isArray(value)) return refuse({ rule: "not_array" });
+  if (value.length > MAX_SEGMENTS_PER_PART) return refuse({ rule: "too_many_segments", length: value.length });
   const out: ReplySegment[] = [];
-  for (const item of value as unknown[]) {
-    if (typeof item !== "object" || item === null || Array.isArray(item)) return null;
+  for (const [segment, item] of (value as unknown[]).entries()) {
+    if (typeof item !== "object" || item === null || Array.isArray(item)) return refuse({ rule: "not_object", segment });
     const keys = Object.keys(item);
-    if (keys.some((k) => !["start", "end", "speaker", "text"].includes(k))) return null;
+    if (keys.some((k) => !["start", "end", "speaker", "text"].includes(k))) return refuse({ rule: "unknown_key", segment });
     const { start, end, speaker, text } = item as Record<string, unknown>;
-    if (typeof start !== "string" || typeof end !== "string" || typeof speaker !== "string" || typeof text !== "string") return null;
-    if (start.length > 16 || end.length > 16 || speaker.length > 64 || text.length > MAX_SEGMENT_CHARS) return null;
+    if (typeof start !== "string" || typeof end !== "string" || typeof speaker !== "string" || typeof text !== "string") return refuse({ rule: "not_string", segment });
+    if (start.length > 16) return refuse({ rule: "start_too_long", segment, length: start.length });
+    if (end.length > 16) return refuse({ rule: "end_too_long", segment, length: end.length });
+    if (speaker.length > 64) return refuse({ rule: "speaker_too_long", segment, length: speaker.length });
+    if (text.length > MAX_SEGMENT_CHARS) return refuse({ rule: "text_too_long", segment, length: text.length });
     out.push({ start, end, speaker, text });
   }
-  return out;
+  return { ok: true, segments: out };
+}
+
+/** The reply text as exactly the schema, or null. */
+export function parseReply(raw: string): ReplySegment[] | null {
+  const check = checkReply(raw);
+  return check.ok ? check.segments : null;
+}
+
+/** A rejection as a log fragment: `rule=text_too_long segment=12 length=5230`. */
+export function describeRejection(rejection: ReplyRejection): string {
+  return [`rule=${rejection.rule}`, ...(rejection.segment !== undefined ? [`segment=${rejection.segment}`] : []), ...(rejection.length !== undefined ? [`length=${rejection.length}`] : [])].join(" ");
 }
 
 /** A speaker as a label key part: "Speaker 3" -> "3"; anything else a bounded, safe slug. */
@@ -513,9 +555,10 @@ export function createGeminiTranscriber(options: GeminiTranscriberOptions): Tran
     if (audio.byteLength > MAX_INLINE_AUDIO_BYTES) throw new TranscriptionError("too_long", false);
     for (let sample = 0; sample <= RESAMPLES; sample += 1) {
       const raw = await request(audio, locale, signal, `${number}/${of}`, sample, documents);
-      const reply = raw === null ? null : parseReply(raw);
-      if (reply !== null) return wordsOfReply(reply, number, part.startMs, part.endMs);
-      console.error(`[transcribe] gemini part=${number}/${of} reply is not the schema, sampling again`);
+      const check = raw === null ? null : checkReply(raw);
+      if (check?.ok) return wordsOfReply(check.segments, number, part.startMs, part.endMs);
+      const why = check === null ? "rule=no_text" : describeRejection(check);
+      console.error(`[transcribe] gemini part=${number}/${of} sample=${sample} reply is not the schema (${why})${sample < RESAMPLES ? ", sampling again" : ""}`);
     }
     throw new TranscriptionError("provider_rejected", false);
   }
