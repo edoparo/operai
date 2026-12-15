@@ -139,6 +139,66 @@ describe('RequestDetailPage — loading / error / not found', () => {
 })
 
 describe('RequestDetailPage — draft variant', () => {
+  const fillLine = () => {
+    fireEvent.change(screen.getByTestId('composer-date'), { target: { value: '2026-07-01' } })
+    fireEvent.change(screen.getByTestId('composer-type'), { target: { value: 'stationery' } })
+    fireEvent.change(screen.getByTestId('composer-motivo'), { target: { value: 'Pens' } })
+    fireEvent.change(screen.getByTestId('composer-amount'), { target: { value: '10.00' } })
+    fireEvent.change(screen.getByTestId('composer-entity'), { target: { value: 'welld_it' } })
+    fireEvent.change(screen.getByTestId('composer-currency'), { target: { value: 'EUR' } })
+  }
+  const receipt = (name: string) => new File([new Uint8Array(10)], name, { type: 'application/pdf' })
+
+  it('uploads the receipts chosen with a new line onto that line, then re-fetches once', async () => {
+    vi.mocked(requestsApi.get)
+      .mockResolvedValueOnce(baseRequest)
+      .mockResolvedValueOnce({ ...baseRequest, lines: [oneLine] })
+    vi.mocked(requestsApi.addLine).mockResolvedValue(oneLine)
+    vi.mocked(attachmentsApi.uploadAttachment).mockResolvedValue({} as never)
+
+    renderRequestDetailPage()
+    await waitFor(() => expect(screen.getByTestId('request-detail-lines-empty')).not.toBeNull())
+    fillLine()
+    const files = [receipt('a.pdf'), receipt('b.pdf')]
+    fireEvent.change(screen.getByTestId('composer-receipts-input'), { target: { files } })
+    fireEvent.click(screen.getByTestId('composer-add-button'))
+
+    await waitFor(() => expect(screen.getByTestId('toast-banner').textContent).toContain('Expense line added'))
+    expect(vi.mocked(attachmentsApi.uploadAttachment).mock.calls).toEqual([
+      ['req-1', 'line-1', files[0]],
+      ['req-1', 'line-1', files[1]],
+    ])
+    // Initial load + one reload after the line and its receipts.
+    expect(requestsApi.get).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps the line when a receipt fails to upload, and names the file to attach from the line', async () => {
+    vi.mocked(requestsApi.get)
+      .mockResolvedValueOnce(baseRequest)
+      .mockResolvedValueOnce({ ...baseRequest, lines: [oneLine] })
+    vi.mocked(requestsApi.addLine).mockResolvedValue(oneLine)
+    vi.mocked(attachmentsApi.uploadAttachment)
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce({} as never)
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+
+    renderRequestDetailPage()
+    await waitFor(() => expect(screen.getByTestId('request-detail-lines-empty')).not.toBeNull())
+    fillLine()
+    fireEvent.change(screen.getByTestId('composer-receipts-input'), {
+      target: { files: [receipt('lost.pdf'), receipt('fine.pdf')] },
+    })
+    fireEvent.click(screen.getByTestId('composer-add-button'))
+
+    await waitFor(() => expect(screen.getByTestId('expense-line-row-line-1')).not.toBeNull())
+    const toast = screen.getByTestId('toast-banner')
+    expect(toast.textContent).toContain('lost.pdf')
+    expect(toast.textContent).not.toContain('fine.pdf')
+    expect(attachmentsApi.uploadAttachment).toHaveBeenCalledTimes(2)
+    // The composer was cleared: the line exists, the failed file is attached from it.
+    expect(screen.queryAllByTestId('composer-receipt')).toHaveLength(0)
+  })
+
   it('adds a line via the composer and re-fetches the request', async () => {
     vi.mocked(requestsApi.get)
       .mockResolvedValueOnce(baseRequest)

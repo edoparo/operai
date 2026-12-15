@@ -237,7 +237,7 @@ describe('ExpenseLineComposer — Add: disabled only while blank, then validates
 
     fireEvent.click(screen.getByTestId('composer-add-button'))
 
-    await waitFor(() => expect(onAdd).toHaveBeenCalledWith(expect.objectContaining({ requestedAmountCents: 4550 })))
+    await waitFor(() => expect(onAdd).toHaveBeenCalledWith(expect.objectContaining({ requestedAmountCents: 4550 }), []))
   })
 })
 
@@ -257,7 +257,7 @@ describe('ExpenseLineComposer — submit behavior', () => {
         requestedAmountCents: 1000,
         entity: 'welld_it',
         currency: 'EUR',
-      })
+      }, [])
     })
     await waitFor(() => {
       expect((screen.getByTestId('composer-motivo') as HTMLInputElement).value).toBe('')
@@ -280,7 +280,7 @@ describe('ExpenseLineComposer — submit behavior', () => {
     fireEvent.click(screen.getByTestId('composer-add-button'))
 
     await waitFor(() => {
-      expect(onAdd).toHaveBeenCalledWith(expect.objectContaining({ entity: 'welld_it', currency: 'USD' }))
+      expect(onAdd).toHaveBeenCalledWith(expect.objectContaining({ entity: 'welld_it', currency: 'USD' }), [])
     })
   })
 
@@ -306,7 +306,7 @@ describe('ExpenseLineComposer — submit behavior', () => {
         km: 120,
         fromAddress: 'Lugano',
         toAddress: 'Milano',
-      })
+      }, [])
     })
   })
 
@@ -494,7 +494,7 @@ describe('ExpenseLineComposer — picking a suggestion fills the trip’s stable
     fireEvent.click(box)
     fireEvent.click(screen.getByTestId('composer-add-button'))
     await advance()
-    expect(onAdd).toHaveBeenCalledWith(expect.objectContaining({ km: 11, roundTrip: true }))
+    expect(onAdd).toHaveBeenCalledWith(expect.objectContaining({ km: 11, roundTrip: true }), [])
   })
 
   it('the round-trip box exists only for a mileage line, and leaving the type clears it', async () => {
@@ -596,7 +596,7 @@ describe('ExpenseLineComposer — picking a suggestion fills the trip’s stable
       // A suggested trip fills motivo, km and entity; From and To stay as the person typed them.
       fromAddress: 'Lugano',
       toAddress: 'Milano',
-    })
+    }, [])
   })
 
   it('announces the multi-field change on the EXISTING polite status line, naming the untouched date (AC-5.6)', async () => {
@@ -689,7 +689,7 @@ describe('ExpenseLineComposer — the Enter trap: AC-5.3 and AC-5.4 as a pair', 
       km: 11,
       fromAddress: 'Lugano',
       toAddress: 'Milano',
-    })
+    }, [])
   })
 
   it('AC-5.4: Enter with no list open at all is likewise untouched', async () => {
@@ -730,7 +730,7 @@ describe('ExpenseLineComposer — the autocomplete never gets in the way (AC-5.1
     fireEvent.click(screen.getByTestId('composer-add-button'))
     await advance()
 
-    expect(onAdd).toHaveBeenCalledWith(expect.objectContaining({ motivo: 'Prima volta a Bellinzona', km: 11 }))
+    expect(onAdd).toHaveBeenCalledWith(expect.objectContaining({ motivo: 'Prima volta a Bellinzona', km: 11 }), [])
   })
 
   it.each([
@@ -760,7 +760,7 @@ describe('ExpenseLineComposer — the autocomplete never gets in the way (AC-5.1
       fireEvent.click(screen.getByTestId('composer-add-button'))
       await advance()
 
-      expect(onAdd).toHaveBeenCalledWith(expect.objectContaining({ motivo: 'lugano', km: 11 }))
+      expect(onAdd).toHaveBeenCalledWith(expect.objectContaining({ motivo: 'lugano', km: 11 }), [])
       expect(screen.queryByTestId('composer-error')).toBeNull()
     },
   )
@@ -869,5 +869,73 @@ describe('ExpenseLineComposer — 14 types and the split-receipt hint (T68, AC-8
     fireEvent.change(screen.getByTestId('composer-entity'), { target: { value: 'welld_ch' } })
     fireEvent.click(screen.getByTestId('composer-add-button'))
     await waitFor(() => expect(onAdd).toHaveBeenCalledTimes(1))
+  })
+})
+
+describe('ExpenseLineComposer — receipts chosen with the line (2026-12-15)', () => {
+  const pdf = (name: string, bytes = 100) => new File([new Uint8Array(bytes)], name, { type: 'application/pdf' })
+  const choose = (...files: File[]) =>
+    fireEvent.change(screen.getByTestId('composer-receipts-input'), { target: { files } })
+
+  it('keeps the chosen files and hands them to onAdd with the line, then clears them', async () => {
+    const onAdd = vi.fn().mockResolvedValue(undefined)
+    render(<ExpenseLineComposer onAdd={onAdd} />)
+    fillNonKmLine()
+    const first = pdf('ticket.pdf')
+    const second = new File([new Uint8Array(10)], 'photo.png', { type: 'image/png' })
+    choose(first, second)
+    expect(screen.getAllByTestId('composer-receipt').map((li) => li.textContent)).toEqual(['ticket.pdf', 'photo.png'])
+    expect(screen.getByTestId('composer-receipts-status').textContent).toBe('Added: ticket.pdf, photo.png')
+
+    fireEvent.click(screen.getByTestId('composer-add-button'))
+
+    await waitFor(() => expect(onAdd).toHaveBeenCalledWith(expect.objectContaining({ motivo: 'Pens' }), [first, second]))
+    await waitFor(() => expect(screen.queryAllByTestId('composer-receipt')).toHaveLength(0))
+  })
+
+  it('refuses a file the upload would refuse, with its reason, and never hands it on', async () => {
+    const onAdd = vi.fn().mockResolvedValue(undefined)
+    render(<ExpenseLineComposer onAdd={onAdd} />)
+    fillNonKmLine()
+    const good = pdf('ok.pdf')
+    choose(good, new File(['x'], 'notes.docx', { type: 'application/msword' }), pdf('huge.pdf', 10 * 1024 * 1024 + 1))
+    const refused = screen.getAllByTestId('composer-receipt-rejected')
+    expect(refused).toHaveLength(2)
+    expect(refused[0]!.textContent).toContain(strings.components.attachmentList.rejectedType)
+    expect(refused[1]!.textContent).toContain(strings.components.attachmentList.rejectedTooLarge)
+
+    fireEvent.click(screen.getAllByTestId('composer-receipt-dismiss')[0]!)
+    expect(screen.getAllByTestId('composer-receipt-rejected')).toHaveLength(1)
+
+    fireEvent.click(screen.getByTestId('composer-add-button'))
+    await waitFor(() => expect(onAdd).toHaveBeenCalledWith(expect.anything(), [good]))
+  })
+
+  it('a removed file is not sent', async () => {
+    const onAdd = vi.fn().mockResolvedValue(undefined)
+    render(<ExpenseLineComposer onAdd={onAdd} />)
+    fillNonKmLine()
+    choose(pdf('a.pdf'), pdf('b.pdf'))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove a.pdf' }))
+    expect(screen.getByTestId('composer-receipts-status').textContent).toBe('a.pdf removed')
+    fireEvent.click(screen.getByTestId('composer-add-button'))
+    await waitFor(() => expect(onAdd).toHaveBeenCalledTimes(1))
+    expect((onAdd.mock.calls[0]![1] as File[]).map((f) => f.name)).toEqual(['b.pdf'])
+  })
+
+  it('a failed add keeps the chosen files', async () => {
+    const onAdd = vi.fn().mockRejectedValue(new ApiError({ type: 'about:blank', title: 'Bad', status: 400 }))
+    render(<ExpenseLineComposer onAdd={onAdd} />)
+    fillNonKmLine()
+    choose(pdf('keep.pdf'))
+    fireEvent.click(screen.getByTestId('composer-add-button'))
+    await screen.findByTestId('composer-error')
+    expect(screen.getAllByTestId('composer-receipt').map((li) => li.textContent)).toEqual(['keep.pdf'])
+  })
+
+  it('has no axe violations with files chosen and refused', async () => {
+    const { container } = render(<ExpenseLineComposer onAdd={vi.fn()} />)
+    choose(pdf('ok.pdf'), new File(['x'], 'bad.txt', { type: 'text/plain' }))
+    await expectNoAxeViolations(container)
   })
 })

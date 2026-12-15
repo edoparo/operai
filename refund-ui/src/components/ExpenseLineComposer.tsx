@@ -63,14 +63,19 @@
  * the Entity select and the Amount input through `aria-describedby`. It is plain
  * guidance and validates nothing.
  *
+ * Receipts (2026-12-15): files chosen here stay in the browser until "Add" succeeds, then the parent uploads each
+ * one onto the new line (the upload needs the line's id). Each file is checked as `AttachmentList` checks it
+ * (`validateFileForUpload`); a refused file is listed with its reason and never sent. A failed add keeps the
+ * files; a successful one clears them with the rest of the draft.
+ *
  * `ExpenseLineRow` has no autocomplete: AC-1.8 (no autocomplete on the in-place line
  * editor) is satisfied structurally, by absence. It does show this hint, by the same
  * rules (T83 SG-2).
  */
 
 import { useRef, useState } from 'react'
-import type { FormEvent } from 'react'
-import { AddressAutocomplete, Button, DateInput, Field, MoneyInput } from '@operai/ui'
+import type { ChangeEvent, FormEvent } from 'react'
+import { AddressAutocomplete, Button, DateInput, Field, Icon, MoneyInput, VisuallyHidden } from '@operai/ui'
 import { strings } from '../strings'
 import { EXPENSE_TYPES, expenseTypeLabel, requiresKm } from '../lib/expenseTypes'
 import type { ExpenseType } from '../lib/expenseTypes'
@@ -78,6 +83,8 @@ import type { Entity } from './EntityBadge'
 import type { Currency } from '../lib/money'
 import type { LinePayload } from '../lib/requestsApi'
 import { ApiError } from '../lib/refundApi'
+import { validateFileForUpload } from '../lib/attachmentsApi'
+import { newLocalId } from '../lib/localId'
 import type { LineDraftValue } from '../lib/lineDraft'
 import { emptyLineDraft, isLineDraftBlank, lineDraftToPayload } from '../lib/lineDraft'
 import { useLineDraftValidation } from '../lib/useLineDraftValidation'
@@ -89,12 +96,19 @@ import MotivoSuggestField from './MotivoSuggestField'
 import type { TripSuggestion } from '../lib/suggestionsApi'
 
 export type ExpenseLineComposerProps = {
-  /** Performs `POST /requests/:id/lines`. Rejects (ApiError) on failure — the composer stays open with the entered draft intact. */
-  onAdd: (payload: LinePayload) => Promise<void>
+  /**
+   * Performs `POST /requests/:id/lines`, then uploads `receipts` onto the new line. Rejects (ApiError) when the line
+   * is not added — the composer stays open with the entered draft and its files intact. A receipt that fails to
+   * upload after the line was added is the parent's to report: the line exists, so the add resolves.
+   */
+  onAdd: (payload: LinePayload, receipts: File[]) => Promise<void>
 }
 
 const ENTITY_OPTIONS: Entity[] = ['welld_it', 'welld_ch']
 const CURRENCY_OPTIONS: Currency[] = ['EUR', 'CHF', 'USD', 'GBP']
+
+/** A file chosen with the line: kept for the upload, or refused by the client-side check with its reason. */
+type Receipt = { localId: string; file: File } | { localId: string; fileName: string; reason: string }
 
 export default function ExpenseLineComposer({ onAdd }: ExpenseLineComposerProps) {
   const t = strings.pages.requestDetail.composer
@@ -107,6 +121,9 @@ export default function ExpenseLineComposer({ onAdd }: ExpenseLineComposerProps)
   const [kmStatus, setKmStatus] = useState('')
   /** Bumped after a successful add so `MotivoSuggestField` re-fetches its corpus and the trip just claimed is immediately suggestible (plan D6, AC-2.6). */
   const [corpusEpoch, setCorpusEpoch] = useState(0)
+  const [receipts, setReceipts] = useState<Receipt[]>([])
+  const [receiptsStatus, setReceiptsStatus] = useState('')
+  const fileInputRef = useRef<HTMLInputElement>(null)
   const formRef = useRef<HTMLFormElement>(null)
   const validation = useLineDraftValidation(draft, formRef)
 
@@ -155,6 +172,31 @@ export default function ExpenseLineComposer({ onAdd }: ExpenseLineComposerProps)
     setKmStatus(t.suggestionApplied(suggestion.motivo, suggestion.km, badgeStrings[suggestion.entity]))
   }
 
+  const handleFilesChosen = (e: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? [])
+    e.target.value = '' // the same file may be chosen again after it was removed
+    if (files.length === 0) return
+    const attachmentStrings = strings.components.attachmentList
+    const chosen: Receipt[] = files.map((file) => {
+      const rejection = validateFileForUpload(file)
+      return rejection
+        ? {
+            localId: newLocalId(),
+            fileName: file.name,
+            reason: rejection === 'tooLarge' ? attachmentStrings.rejectedTooLarge : attachmentStrings.rejectedType,
+          }
+        : { localId: newLocalId(), file }
+    })
+    setReceipts((prev) => [...prev, ...chosen])
+    const added = chosen.filter((receipt) => 'file' in receipt)
+    if (added.length > 0) setReceiptsStatus(t.receiptsAdded(added.map((receipt) => receipt.file.name)))
+  }
+
+  const dropReceipt = (receipt: Receipt) => {
+    setReceipts((prev) => prev.filter((item) => item.localId !== receipt.localId))
+    if ('file' in receipt) setReceiptsStatus(t.receiptsRemoved(receipt.file.name))
+  }
+
   // INC-16: "Add" is disabled only while nothing has been typed yet; an
   // incomplete draft is explained by per-field errors on submit, never by a
   // silently disabled button.
@@ -167,8 +209,13 @@ export default function ExpenseLineComposer({ onAdd }: ExpenseLineComposerProps)
     setSubmitting(true)
     setError(null)
     try {
-      await onAdd(lineDraftToPayload(draft))
+      await onAdd(
+        lineDraftToPayload(draft),
+        receipts.flatMap((receipt) => ('file' in receipt ? [receipt.file] : [])),
+      )
       setDraft(emptyLineDraft())
+      setReceipts([])
+      setReceiptsStatus('')
       validation.reset()
       setKmStatus('')
       setCorpusEpoch((epoch) => epoch + 1)
@@ -422,6 +469,80 @@ export default function ExpenseLineComposer({ onAdd }: ExpenseLineComposerProps)
 
       {/* SG-1: below the grid, after the Entity; the region stays mounted so the hint is announced as it appears. */}
       <SplitReceiptHint id={COMPOSER_SPLIT_HINT_ID} shown={showSplitHint} text={t.splitReceiptHint} />
+
+      {/* Receipts: chosen now, uploaded onto the line once it is added. */}
+      <div className="field mt-3" data-testid="composer-receipts">
+        <span className="field-label" id="composer-receipts-label">
+          {t.receiptsLabel}
+        </span>
+        <p className="field-hint" id="composer-receipts-hint">
+          {t.receiptsHint}
+        </p>
+        {receipts.length > 0 && (
+          <ul className="flex flex-col gap-1.5" aria-labelledby="composer-receipts-label">
+            {receipts.map((receipt) =>
+              'file' in receipt ? (
+                <li key={receipt.localId} className="flex items-center gap-2 text-sm" data-testid="composer-receipt">
+                  <Icon name="paperclip" />
+                  <span className="text-text">{receipt.file.name}</span>
+                  <Button
+                    variant="ghost"
+                    iconOnly
+                    disabled={submitting}
+                    onClick={() => dropReceipt(receipt)}
+                    aria-label={t.receiptsRemove(receipt.file.name)}
+                    data-testid="composer-receipt-remove"
+                  >
+                    <Icon name="close" />
+                  </Button>
+                </li>
+              ) : (
+                <li key={receipt.localId} className="flex items-center gap-2 text-xs" data-testid="composer-receipt-rejected">
+                  <span className="text-text">{receipt.fileName}</span>
+                  <span className="text-red-text" role="alert">
+                    {receipt.reason}
+                  </span>
+                  <Button
+                    variant="ghost"
+                    iconOnly
+                    onClick={() => dropReceipt(receipt)}
+                    aria-label={t.receiptsDismiss(receipt.fileName)}
+                    data-testid="composer-receipt-dismiss"
+                  >
+                    <Icon name="close" />
+                  </Button>
+                </li>
+              ),
+            )}
+          </ul>
+        )}
+        <div>
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={submitting}
+            onClick={() => fileInputRef.current?.click()}
+            aria-describedby="composer-receipts-hint"
+            data-testid="composer-receipts-attach"
+          >
+            {t.receiptsAttach}
+          </Button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+            onChange={handleFilesChosen}
+            className="hidden"
+            tabIndex={-1}
+            aria-hidden="true"
+            data-testid="composer-receipts-input"
+          />
+        </div>
+        <VisuallyHidden live data-testid="composer-receipts-status">
+          {receiptsStatus}
+        </VisuallyHidden>
+      </div>
 
       {/* AC-1.2 a11y hotspot: announces the km field's appearance/disappearance */}
       <p aria-live="polite" data-testid="composer-km-status" className="sr-only">

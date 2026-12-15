@@ -48,6 +48,7 @@ import { Button, Icon, VisuallyHidden } from '@operai/ui'
 import { strings } from '../strings'
 import type { Attachment } from '../lib/requestsApi'
 import { validateFileForUpload } from '../lib/attachmentsApi'
+import { newLocalId } from '../lib/localId'
 import { ApiError } from '../lib/refundApi'
 import AttachmentDownloadLink from './AttachmentDownloadLink'
 import ConfirmDeleteModal from './ConfirmDeleteModal'
@@ -75,10 +76,6 @@ export type AttachmentListProps = {
   onDownload: (attachmentId: string) => Promise<{ url: string }>
 }
 
-const newLocalId = (): string =>
-  typeof crypto !== 'undefined' && 'randomUUID' in crypto
-    ? crypto.randomUUID()
-    : `local-${Math.random().toString(36).slice(2)}`
 
 export default function AttachmentList({
   lineId,

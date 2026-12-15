@@ -373,6 +373,14 @@ const en = {
         addButton: 'Add expense line',
         addingLabel: 'Adding…',
         genericError: 'Could not add this expense line. Check the fields and try again.',
+        /** Receipts chosen with the line: kept in the browser, uploaded once the line is added. */
+        receiptsLabel: 'Receipts',
+        receiptsHint: 'PDF, JPEG or PNG, up to 10 MB each. They are uploaded when the line is added.',
+        receiptsAttach: 'Attach files',
+        receiptsRemove: (fileName: string) => `Remove ${fileName}`,
+        receiptsDismiss: (fileName: string) => `Dismiss ${fileName}`,
+        receiptsAdded: (fileNames: readonly string[]) => `Added: ${fileNames.join(', ')}`,
+        receiptsRemoved: (fileName: string) => `${fileName} removed`,
         /** Per-field errors (INC-16), shown on blur of a touched field and on a failed "Add"/"Done". Shared by the composer and the in-place line editor. */
         fieldErrors: {
           date: 'Enter the date of the expense.',
@@ -453,6 +461,8 @@ const en = {
         savedToast: 'Changes stored',
         /** INC-19: confirmations shown in the same page-level compact banner as `savedToast`. */
         addedToast: 'Expense line added',
+        /** The line was added but some receipts chosen with it could not be uploaded: they are attached from the line. */
+        addedReceiptsFailed: (fileNames: string) => `Expense line added, but these files could not be attached: ${fileNames}. Attach them from the line.`,
         deletedToast: 'Expense line deleted',
         /** `summaryCore`'s new "Rate applied" row (specs/20260720-mileage-rate, T13/T14, AC-6.4) — shown whenever `line.mileage.appliedRate` is non-null, in every mode `summaryCore` renders in. */
         rateAppliedLabel: 'Rate applied',
@@ -1480,6 +1490,13 @@ const it: Strings = {
         addButton: 'Aggiungi spesa',
         addingLabel: 'Aggiunta in corso…',
         genericError: 'Impossibile aggiungere la spesa. Verificare i campi e riprovare.',
+        receiptsLabel: 'Ricevute',
+        receiptsHint: 'PDF, JPEG o PNG, massimo 10 MB ciascuno. Vengono caricati quando la spesa viene aggiunta.',
+        receiptsAttach: 'Allega file',
+        receiptsRemove: (fileName: string) => `Rimuovi ${fileName}`,
+        receiptsDismiss: (fileName: string) => `Chiudi ${fileName}`,
+        receiptsAdded: (fileNames: readonly string[]) => `Aggiunti: ${fileNames.join(', ')}`,
+        receiptsRemoved: (fileName: string) => `${fileName} rimosso`,
         fieldErrors: {
           date: 'Inserire la data della spesa.',
           type: 'Scegliere un tipo di spesa.',
@@ -1523,6 +1540,7 @@ const it: Strings = {
         deleteError: 'Impossibile eliminare la spesa. Riprovare.',
         savedToast: 'Modifiche salvate',
         addedToast: 'Spesa aggiunta',
+        addedReceiptsFailed: (fileNames: string) => `Spesa aggiunta, ma questi file non sono stati allegati: ${fileNames}. Allegali dalla spesa.`,
         deletedToast: 'Spesa eliminata',
         rateAppliedLabel: 'Tariffa applicata',
         rateAppliedValue: (rate: string, validFrom: string) => `${rate} · valida dal ${validFrom}`,

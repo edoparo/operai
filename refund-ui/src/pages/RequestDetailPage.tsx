@@ -202,13 +202,34 @@ export default function RequestDetailPage() {
 
   // INC-19: an added or deleted line confirms in the same page-level compact
   // banner a line edit uses ("Changes stored"), right under the composer.
+  //
+  // Receipts chosen with the line (2026-12-15) are uploaded onto it once it exists, one after the other, inside the same
+  // mutation (so the page reloads once, with them). A receipt that fails does not undo the line: the toast names it and
+  // the person attaches it from the line, where the usual per-file upload shows why. A 409 (no longer a draft) is the
+  // guardrail, as for any line mutation.
   const handleAddLine = useCallback(
-    async (payload: LinePayload) => {
-      if (await runLineMutation(() => requestsApi.addLine(id, payload))) {
-        setLineSaveToast({ tone: 'success', message: t.lines.addedToast })
-      }
+    async (payload: LinePayload, receipts: File[]) => {
+      const failed: string[] = []
+      const added = await runLineMutation(async () => {
+        const line = await requestsApi.addLine(id, payload)
+        for (const file of receipts) {
+          try {
+            await attachmentsApi.uploadAttachment(id, line.id, file)
+          } catch (err) {
+            if (err instanceof ApiError && err.status === 409) throw err
+            console.error('[RequestDetailPage] receipt upload failed for', file.name, err)
+            failed.push(file.name)
+          }
+        }
+      })
+      if (!added) return
+      setLineSaveToast(
+        failed.length === 0
+          ? { tone: 'success', message: t.lines.addedToast }
+          : { tone: 'error', message: t.lines.addedReceiptsFailed(failed.join(', ')) },
+      )
     },
-    [id, runLineMutation, t.lines.addedToast],
+    [id, runLineMutation, t.lines],
   )
 
   const handleUpdateLine = useCallback(

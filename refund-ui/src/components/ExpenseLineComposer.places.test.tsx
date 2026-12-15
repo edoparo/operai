@@ -78,6 +78,7 @@ describe('ExpenseLineComposer — From and To of a mileage trip', () => {
     await waitFor(() =>
       expect(onAdd).toHaveBeenCalledWith(
         expect.objectContaining({ km: 240, fromAddress: 'Via Cantonale 1, Lugano, Svizzera', toAddress: 'Piazza Duomo, Milano' }),
+        [],
       ),
     )
   })
