@@ -122,6 +122,11 @@ export function forwardedClient(forwarded: string): string | undefined {
 }
 
 function sourceKey(c: Context): string {
+  // Railway's edge sets `X-Real-IP` to the client's address (docs.railway.com, Public networking, specs) and overwrites what a
+  // client sends; it does NOT append to `X-Forwarded-For`, which reaches the app as the client wrote it (or not at all). Found on
+  // production 2026-12-16: one client's 130 requests in 13 s never met the 120/minute window while the key came from the header.
+  const real = c.req.header("x-real-ip")?.trim();
+  if (real !== undefined && IP_SHAPE.test(real) && !isRailwayInternal(real)) return real;
   const forwarded = c.req.header("x-forwarded-for");
   if (forwarded !== undefined) {
     const client = forwardedClient(forwarded);
