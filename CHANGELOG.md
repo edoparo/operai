@@ -1,5 +1,9 @@
 # Operai — suite changelog
 
+## operai 0.18.1 — 2026-12-16
+
+- @operai/meetings-ui → 0.5.1 (patch)
+
 ## operai 0.18.0 — 2026-12-15
 
 - @operai/refund-ui → 0.8.0 (minor)

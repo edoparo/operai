@@ -1,5 +1,11 @@
 # @operai/meetings-ui
 
+## 0.5.1
+
+### Patch Changes
+
+- 99e1f72: A scheduled meeting's page opens again: it read the planned time at the top level of the meeting, where the API never sends it (it is inside `schedule`), and crashed. The delete dialog opened from that page now also says when the calendar event will be cancelled.
+
 ## 0.5.0
 
 ### Minor Changes
