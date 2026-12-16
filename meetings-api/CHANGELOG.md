@@ -1,5 +1,11 @@
 # @operai/meetings-api
 
+## 0.6.4
+
+### Patch Changes
+
+- 75ff5d2: The calendar webhook's per-source rate limit keys on `X-Real-IP`, the client address Railway's edge sets: the edge does not append to `X-Forwarded-For`, so the previous key changed on every request and the limit never applied.
+
 ## 0.6.3
 
 ### Patch Changes
