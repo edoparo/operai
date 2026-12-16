@@ -78,7 +78,7 @@ Success exits are named; error exits are in § Screens & states.
 - Exit: `403` -> `PermissionDenied`. Double click or timeout retry -> same idempotency key, one meeting (AC-1.6).
 
 ### F2. Schedule from a task (US-1 AC-1.2; US-6 AC-6.6)
-1. A task row (CRM `ActivityItem`, Projects `ProjectTaskItem`, My tasks `MyTasksPageRow`) -> **Schedule meeting** text link in the
+1. A task row (CRM `ActivityItem`, Projects task board `TaskCard`/`TaskDrawer` since T86) -> **Schedule meeting** text link in the
    row's actions (same style and place as the existing project "Start meeting" link), only with `meetings` access and only when
    the row has a parent to host it: CRM pre-sales task -> its deal, else its company; project task -> its project. A task with no
    parent shows no link (see Gaps).
@@ -309,7 +309,7 @@ In `TaskRow`'s `meta` list (one `<p>` per meeting, after the existing facts), wh
 The link is a plain `<a href="/my-meetings/m/<id>">` (the precedent of the CRM activity link; the href is built from the id). Several meetings -> several lines, in planned
 order, none truncated (AC-6.7). Deleted meeting -> no line (data-driven). The component `ScheduledMeetingLine` is local to each of
 crm-ui and projects-ui (the existing `RecordHoursAction` / `MeetingsSection` duplication precedent). **Schedule meeting** link in
-the row actions: CRM `ActivityItem` (new, first action), Projects `ProjectTaskItem` and `MyTasksPageRow` (next to the existing
+the row actions: CRM `ActivityItem` (new, first action), Projects `TaskCard` and `TaskDrawer` (T86: `ProjectTaskItem`/`MyTasksPageRow` were removed upstream; next to the existing
 "Start meeting"; accessible name "Schedule a meeting from <task subject>").
 
 ### S6. Calendar page (`/meetings/calendar`) — AC-8.1 to AC-8.3, AC-8.6, AC-8.7
@@ -640,8 +640,8 @@ Requirements the screens place on the backend; no endpoint is named or shaped he
   `GET /hosts` listing it; a company host list endpoint with the same shape as the deal's; the host-visible rule of AC-6.3.
 - **N9 Tasks**: activities-api task payloads (CRM and project, including My tasks) carry the scheduled meetings of that task: id,
   planned start, cancelled, and, **only when the caller can open the meeting**, its title (spec A1: the title must never reach a
-  reader who cannot open the meeting, so it is withheld server-side, not hidden in the UI). This amends specs/20261110-activities and reaches `ActivityItem`, `ProjectTaskItem` and
-  `MyTasksPageRow`. CRM activity payloads for a meeting carry `scheduled`, `cancelled` and the planned start (crm-api).
+  reader who cannot open the meeting, so it is withheld server-side, not hidden in the UI). This amends specs/20261110-activities and reaches `ActivityItem` and the projects task
+  board (`TaskCard`, `TaskDrawer`, T86). CRM activity payloads for a meeting carry `scheduled`, `cancelled` and the planned start (crm-api).
 - **N10 Calendar events** for a period: the viewer's own events with an Operai join (meeting id and host reference only when the
   viewer can open the meeting; otherwise an ordinary event with no hint), and a distinct "Google unavailable" and "not available
   for account" outcome, plus the viewer's scheduled Operai meetings of the same period for the fallback.

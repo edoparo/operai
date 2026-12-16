@@ -295,13 +295,13 @@ Info items:
 |----|-------|------|
 | I1 | NOT RE-READ | the two production environment templates are still unread by a reviewer (a repository hook blocks reading env-file paths); `mise run env:doctor` passes for meetings-api and auth and `tools/env-doctor/check.test.ts` covers the same points. Owner or an unblocked reviewer to confirm `MEETINGS_CALENDAR=off`, no SA key value, the four scopes only with the auth release |
 | I2 | OPEN (info) | no code guard that the calendar service account differs from the AI one (`lib/env.ts` validates the key shape only); cheap guard: refuse an equal `client_email` |
-| I3 | OPEN (owner) | all six ADRs still `Status: Proposed`; amendment 6 approves them, T64 sets `Accepted` after the refresh against the code |
+| I3 | CLOSED (2026-12-16) | the owner accepted the ADRs at T64; all six and the C2 amendment are `Accepted`. Was: all six ADRs still `Status: Proposed`; amendment 6 approves them, T64 sets `Accepted` after the refresh against the code |
 | I4 | N/A | design note (erase-holder delete acts as the stored organiser; `meetingDeletion.via = erase` audit row exists) |
-| I5 | OPEN (owner) | verify once on Railway that the platform appends the client address as the last `X-Forwarded-For` element (T63); F1's global window holds either way |
+| I5 | CLOSED (2026-12-16) | checked on production: the edge does NOT append to `X-Forwarded-For`; the per-source limit never applied. Fixed in meetings-api 0.6.4 (`X-Real-IP`, set and overwritten by the edge), re-checked live: 120 × 204 then 429, spoof-proof. Was: verify once on Railway that the platform appends the client address as the last `X-Forwarded-For` element (T63); F1's global window holds either way |
 | I6 | CLOSED | T74 throttles the `ignored` line to one per 10 s |
 | I7 | N/A | by design, no finding |
 | I8 | ACCEPTED | one service token carries all four meetings-api scopes to every receiver; note for the next credential review |
-| I9 | OPEN (doc) | mention the incremental sync's pass over non-Operai events in the privacy notice; plan section 8 wording "kind, closed codes and counts only" (plan.md:823) still lacks "identifiers" for the `EVENT_LEFT_TO_GOOGLE` meeting id; the F2 line now also carries a request id |
+| I9 | CLOSED (doc) | covered by plan amendment 7e. Was: mention the incremental sync's pass over non-Operai events in the privacy notice; plan section 8 wording "kind, closed codes and counts only" (plan.md:823) still lacks "identifiers" for the `EVENT_LEFT_TO_GOOGLE` meeting id; the F2 line now also carries a request id |
 
 Result: F1 to F7 all closed, none open. Remaining items are owner or documentation steps (I1, I3, I5, I9) and one optional hardening (I2).
 A narrow owasp re-look at F1 and F7 is optional (both are in-process counters, per replica, as the plan accepts); nothing in the fixes

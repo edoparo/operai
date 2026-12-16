@@ -1067,5 +1067,7 @@ Drift reported by the development tasks; the plan text above is already updated.
        meeting; `PATCH /meetings/{id}/schedule` answers 409 `not_following` with no Google call (the stored etag no longer tracks
        the event). Cancel and delete keep their rules (the creator may still cancel the event from Operai; delete of a future
        draft still cancels it first). Reminders keep the Operai planned time.
+     - **Accepted by the owner, 2026-12-16 (T64):** once detached, a series later deleted in Google leaves the Operai meeting as it
+       was (a "ghost" draft the sync no longer touches); the creator cancels or deletes it from Operai.
    - **e. § Security 8** names the identifiers that log lines may carry and the sync's in-memory pass over personal events (OWASP
      I9); updated above.

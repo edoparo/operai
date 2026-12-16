@@ -394,6 +394,9 @@ implementation, with a reference to this spec):
 - **specs/20261101-crm, Non-goals**: "Email/calendar sync" becomes "Email sync"; the company page
   gains a Meetings section (AC-6.2).
 - **specs/20261110-activities**: a task shows the meetings scheduled from it (AC-6.6).
+- **specs/20261104-meetings, AC-4.7** (plan amendment 7a, accepted by the owner 2026-12-16): the erase list's rows also carry the
+  meeting's status, whether it is scheduled and its planned end, used only by the delete dialog; the screen still shows only
+  title, date and creator.
 
 ## Non-goals
 

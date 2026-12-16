@@ -95,7 +95,7 @@ function header(c: Context, name: string): string | null {
 
 /**
  * Railway's internal hops (carrier-grade NAT and IPv6 unique-local), as in auth's `clientAddress.ts`: no public client is ever in
- * them. Railway's edge appends the client and then its own internal hops, which differ from request to request.
+ * them, so an `X-Real-IP` or `X-Forwarded-For` entry in these ranges is never taken as a client.
  */
 export function isRailwayInternal(address: string): boolean {
   const v4 = /^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/.exec(address);
@@ -104,12 +104,10 @@ export function isRailwayInternal(address: string): boolean {
 }
 
 /**
- * The key of the per-source window. Behind Railway's proxy the TRUSTED address is the RIGHTMOST `X-Forwarded-For` entry that is
- * not one of Railway's internal hops (the client the edge appended; everything to its left is whatever the client chose to send,
- * so a prober cannot pick its own bucket by stuffing the header, and the hops to its right change on every request, so taking
- * the last entry gave every request a bucket of its own: found on production, 2026-12-16). Without the header, the socket's peer.
- * Only the shape of an address is accepted, so a hostile header cannot grow the key space with text. A key is used in memory
- * only, never logged.
+ * The FALLBACK source when `X-Real-IP` is absent (off Railway): the rightmost `X-Forwarded-For` entry that is not an internal hop.
+ * On Railway this header is NOT trustworthy: the edge does not append to it, so it reaches the app as the client wrote it
+ * (verified on production 2026-12-16, see `sourceKey`). Only the shape of an address is accepted, so a hostile header cannot grow
+ * the key space with text. A key is used in memory only, never logged.
  */
 export function forwardedClient(forwarded: string): string | undefined {
   const entries = forwarded.split(",").map((e) => e.trim());

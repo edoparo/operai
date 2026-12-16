@@ -1,7 +1,7 @@
 # 20261104 — Meeting host contract: `resolve` with the caller's own JWT, and content-free, sequenced `notices` under a new `host-notices.send` service scope
 
 **Date:** 2026-11-04
-**Status:** Accepted (specs/20261104-meetings; plan approved by the user on 2026-11-04, D-2); amended 2026-11-26 (meeting scheduling, see the last section; the amendment is Proposed until the owner accepts it)
+**Status:** Accepted (specs/20261104-meetings; plan approved by the user on 2026-11-04, D-2); amended 2026-11-26 (meeting scheduling, see the last section; the amendment was accepted by the owner on 2026-12-16 at T64)
 **Deciders:** wellD
 **Project:** Operai
 **Relates to:** [ADR 20260807-third-party-app-access-decision-endpoint-forwarded-jwt](20260807-third-party-app-access-decision-endpoint-forwarded-jwt.md), [ADR 20261006-scoped-service-jwt-fourth-notify-caller](20261006-scoped-service-jwt-fourth-notify-caller.md), [ADR 20261013-all-notify-callers-scoped-credentials-shared-token-retired](20261013-all-notify-callers-scoped-credentials-shared-token-retired.md), [ADR 20260716-refund-api-authorization-enforcing-resource-server](20260716-refund-api-authorization-enforcing-resource-server.md), [ADR 20261101-crm-tool-shape-and-authorization](20261101-crm-tool-shape-and-authorization.md), [ADR 20261104-meetings-tool-shape-visibility-by-participation](20261104-meetings-tool-shape-visibility-by-participation.md)

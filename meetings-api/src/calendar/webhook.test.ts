@@ -344,8 +344,8 @@ describe("rate limits", () => {
     expect((await push(valid({ "X-Real-IP": "203.0.113.10" }))).status).toBe(204);
   });
 
-  it("Railway's internal hops to the right of the client are skipped: every request of one client shares its bucket", async () => {
-    // As observed on production: the edge appends the client, then internal hops that differ per request.
+  it("without X-Real-IP (off Railway), internal hops to the right of the client are skipped: one client shares its bucket", async () => {
+    // The fallback only: on Railway the source is X-Real-IP (the edge does not append to X-Forwarded-For, production 2026-12-16).
     for (let i = 0; i < WEBHOOK_PER_SOURCE_PER_MINUTE; i++) await push(valid({ "X-Forwarded-For": `203.0.113.9, 100.64.${i % 200}.${i % 250}, fd12:3456::${i.toString(16)}` }));
     expect((await push(valid({ "X-Forwarded-For": "198.18.0.1, 203.0.113.9, 100.127.255.1" }))).status).toBe(429);
   });
