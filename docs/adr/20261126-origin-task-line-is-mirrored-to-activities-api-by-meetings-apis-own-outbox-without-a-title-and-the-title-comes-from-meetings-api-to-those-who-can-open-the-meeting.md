@@ -1,7 +1,7 @@
 # 20261126 — The "scheduled meeting" line of a task is mirrored to activities-api by meetings-api's own outbox and carries no title; the title is read from meetings-api, by those who can open the meeting
 
 **Date:** 2026-11-26  
-**Status:** Proposed — specs/20261126-meeting-scheduling plan.md § Tasks and § Architecture (Rejected), ADR candidate C3; the owner accepts it.  
+**Status:** Accepted (2026-12-16, by the owner at T64) — specs/20261126-meeting-scheduling plan.md § Tasks and § Architecture (Rejected), ADR candidate C3; the owner accepts it.  
 **Deciders:** The architect proposed it in the plan; the owner decides. Spec A1 (the date-time is visible to every reader of the task, the title only to those who can open the meeting) is the owner's.  
 **Project:** Operai  
 **Relates to:** [ADR 20261104-meeting-host-contract-resolve-and-notices](20261104-meeting-host-contract-resolve-and-notices.md) (the outbox pattern copied here), [ADR 20261110-caller-chosen-ids-replace-cross-service-transactions](20261110-caller-chosen-ids-replace-cross-service-transactions.md) (idempotent calls into activities-api), [ADR 20261110-activities-service-access-delegated-to-host](20261110-activities-service-access-delegated-to-host.md), [ADR 20261104-meetings-tool-shape-visibility-by-participation](20261104-meetings-tool-shape-visibility-by-participation.md) (who can open a meeting), [ADR 20261104-durable-job-runner-work-queued-state-derived](20261104-durable-job-runner-work-queued-state-derived.md)

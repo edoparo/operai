@@ -1051,7 +1051,7 @@ Drift reported by the development tasks; the plan text above is already updated.
    - **c. Deactivation treats Google `refused` like `not_available` (T28, `calendar/deactivation.ts:141`).** When cancelling a
      deactivated creator's event answers `refused` (other than 404/410, which are "already gone"), the meeting is cancelled in
      Operai and the event is left to Google, as A7 says for an account that can no longer be acted on. This is the implementers'
-     reading of A7, **pending OWNER confirmation** at T64; the alternative is to retry `refused` like `unavailable` until the
+     reading of A7, **confirmed by the owner on 2026-12-16** (T64); the alternative is to retry `refused` like `unavailable` until the
      1-hour window passes, then leave it to Google.
    - **d. Recurrence detach is PERMANENT (spec A9 "no longer followed").** The stateless rule (amendment 2, T25) re-detached only
      items that still carried `recurrence`/`recurringEventId`, so an event made recurring and then single again would be followed

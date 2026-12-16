@@ -1,7 +1,7 @@
 # 20261126 — Calendar events are made as the caller through domain-wide delegation, confined to their own calendar and the availability of the people they invite
 
 **Date:** 2026-11-26  
-**Status:** Proposed — specs/20261126-meeting-scheduling plan.md (draft), ADR candidate C1. The owner made the delegation itself a decision of the spec (Constraints, 2026-11-25) and required this ADR and an OWASP review (O3); what is open for review is the confinement and custody described below.  
+**Status:** Accepted (2026-12-16, by the owner at T64) — specs/20261126-meeting-scheduling plan.md (draft), ADR candidate C1. The owner made the delegation itself a decision of the spec (Constraints, 2026-11-25) and required this ADR and an OWASP review (O3); what is open for review is the confinement and custody described below.  
 **Deciders:** Matteo Codogno (owner): "Identità: service account con domain-wide delegation che impersona il chiamante (organizzatore = chiamante). ADR + OWASP obbligatori; step console Workspace admin + chiave SA su Railway sono step dell'owner." The architect proposed the confinement rules in the plan.  
 **Project:** Operai  
 **Relates to:** ADR 20261105-meetings-ai-providers-google-cloud-eu (the existing Google service account for Speech/Vertex, kept separate), ADR 20261104-meeting-host-contract-resolve-and-notices (questions asked as the caller), ADR 20261104-durable-job-runner-work-queued-state-derived (sync, renewal and reconciliation run as jobs), ADR 20261110-caller-chosen-ids-replace-cross-service-transactions (the event id is chosen by Operai), ADR 20260807-live-identity-resolution-by-id-fail-soft (a stored address is an exception, see Consequences), ADR 20261113-railway-infrastructure-as-code (secrets on Railway).

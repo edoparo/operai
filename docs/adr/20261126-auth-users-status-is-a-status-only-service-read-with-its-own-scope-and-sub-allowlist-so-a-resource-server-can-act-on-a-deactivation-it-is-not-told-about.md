@@ -1,7 +1,7 @@
 # 20261126 — auth's `POST /system/users/status` is a status-only service read with its own scope and `sub` allowlist, so a resource server can act on a deactivation it is not told about
 
 **Date:** 2026-11-26  
-**Status:** Proposed — specs/20261126-meeting-scheduling plan.md § Reminders, deactivation, quotas and § API contracts → auth, ADR candidate C5; the owner accepts it.  
+**Status:** Accepted (2026-12-16, by the owner at T64) — specs/20261126-meeting-scheduling plan.md § Reminders, deactivation, quotas and § API contracts → auth, ADR candidate C5; the owner accepts it.  
 **Deciders:** The architect proposed it in the plan; the owner decides.  
 **Project:** Operai  
 **Relates to:** [ADR 20260714-invitation-activation-hooks-soft-delete-lifecycle](20260714-invitation-activation-hooks-soft-delete-lifecycle.md) (point 3: resource servers do nothing at delete time), [ADR 20260807-live-identity-resolution-by-id-fail-soft](20260807-live-identity-resolution-by-id-fail-soft.md), [ADR 20261006-scoped-service-jwt-fourth-notify-caller](20261006-scoped-service-jwt-fourth-notify-caller.md), [ADR 20261013-all-notify-callers-scoped-credentials-shared-token-retired](20261013-all-notify-callers-scoped-credentials-shared-token-retired.md), [ADR 20261126-periodic-duties-of-meetings-api-are-self-rescheduling-singleton-jobs-of-the-durable-runner-and-reminders-are-one-shot-jobs-re-derived-when-they-run](20261126-periodic-duties-of-meetings-api-are-self-rescheduling-singleton-jobs-of-the-durable-runner-and-reminders-are-one-shot-jobs-re-derived-when-they-run.md)

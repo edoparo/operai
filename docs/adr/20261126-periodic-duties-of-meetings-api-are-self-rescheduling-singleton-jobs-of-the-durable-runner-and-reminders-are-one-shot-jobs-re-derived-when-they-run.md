@@ -1,7 +1,7 @@
 # 20261126 — The periodic duties of meetings-api are self-rescheduling singleton jobs of the durable runner, and reminders are one-shot jobs that re-derive whether they are still due when they run
 
 **Date:** 2026-11-26  
-**Status:** Proposed — specs/20261126-meeting-scheduling plan.md § Architecture and § Sync from Google, ADR candidate C4; the owner accepts it.  
+**Status:** Accepted (2026-12-16, by the owner at T64) — specs/20261126-meeting-scheduling plan.md § Architecture and § Sync from Google, ADR candidate C4; the owner accepts it.  
 **Deciders:** The architect proposed it in the plan; the owner decides. Spec Constraint D4 (no new service) binds it.  
 **Project:** Operai  
 **Relates to:** [ADR 20261104-durable-job-runner-work-queued-state-derived](20261104-durable-job-runner-work-queued-state-derived.md) (this **extends its rule 5**), [ADR 20261118-assignment-reminders-in-process-scheduler-claimed-by-cas](20261118-assignment-reminders-in-process-scheduler-claimed-by-cas.md) (this answers its "a second service needs a scheduled action"), [ADR 20260714-invitation-lifecycle-derived-expiry-state](20260714-invitation-lifecycle-derived-expiry-state.md), [ADR 20261126-calendar-events-are-made-as-the-caller-through-domain-wide-delegation-confined-to-their-own-calendar-and-the-availability-of-the-people-they-invite](20261126-calendar-events-are-made-as-the-caller-through-domain-wide-delegation-confined-to-their-own-calendar-and-the-availability-of-the-people-they-invite.md)

@@ -372,7 +372,7 @@ pairs carry no `deps:` edge; the order that matters is the release order of plan
   - touch: `specs/20261126-meeting-scheduling/owasp-report.md`
   - done when: `owasp-report.md` verdict PASS (or each finding closed by a named fix commit or an owner acceptance line), covering every one of the eight surfaces
 
-- [ ] T63: [QE] **OWNER-DEPENDENT** manual smoke **M** against the real Workspace before `MEETINGS_CALENDAR=on`: online and in-person with an external address, Meet link present, move/cancel from a phone, answer from another account, push latency, cancel and delete from Operai, a colleague's availability, Calendar page, the scopes actually granted, deactivation of a test user — refs: AC-1.4, AC-1.7, AC-3.1, AC-4.3, AC-5.1, AC-5.2, AC-5.4, AC-8.2, AC-8.4, AC-10.1 — deps: T59, T60, T61, T62
+- [x] T63: [QE] **OWNER-DEPENDENT** manual smoke **M** against the real Workspace before `MEETINGS_CALENDAR=on`: online and in-person with an external address, Meet link present, move/cancel from a phone, answer from another account, push latency, cancel and delete from Operai, a colleague's availability, Calendar page, the scopes actually granted, deactivation of a test user — refs: AC-1.4, AC-1.7, AC-3.1, AC-4.3, AC-5.1, AC-5.2, AC-5.4, AC-8.2, AC-8.4, AC-10.1 — deps: T59, T60, T61, T62
   - touch: `specs/20261126-meeting-scheduling/qe-manual.md`
   - done when: `qe-manual.md` records, dated, a pass for every M item with the observed push latency (≤ 5 min) and the granted scopes, and the owner's go for `MEETINGS_CALENDAR=on`
 

@@ -36,8 +36,16 @@ Items 1, 2 and 5 to 10 were run or re-run after the fix.
 - **Recording notice reworded (owner, 2026-12-16; spec O1 amendment), commit `a8f457f2`.**
   - IT: "Questo incontro potrà essere registrato e trascritto da wellD per redigerne gli appunti e un riepilogo."
   - EN: "This meeting may be recorded and transcribed by wellD to prepare its notes and a summary."
-- **X-Forwarded-For on Railway:** not verified from the logs during this smoke. It stays open for T64.
+- **Client address behind Railway (QE observation 4, OWASP I5), checked on production 2026-12-16:** the webhook's per-source
+  limit never applied: 130 unsigned POSTs from one address in 13 s all answered 204, with a limit of 120 per minute. Railway's HTTP
+  log showed a single source address, so the edge does not append to `X-Forwarded-For`. It sets `X-Real-IP` and overwrites it.
+  Fixed in meetings-api 0.6.4: the key is `X-Real-IP`, with `X-Forwarded-For` as a fallback.
+  Re-check on production: 130 requests gave 120 × 204 and 10 × 429, both without headers and with spoofed `X-Real-IP` and
+  `X-Forwarded-For`. 0.6.3 (rightmost non-internal `X-Forwarded-For` entry) did not fix it.
 
 ## Go
 
-All M items pass. The owner's written go for keeping `MEETINGS_CALENDAR=on` is still pending; it is recorded at T64.
+All M items pass. **Owner's go, 2026-12-16:** "lascia MEETINGS_CALENDAR acceso". The owner also accepted the open decisions:
+- A7 `refused` on deactivation is treated as `not_available`;
+- the ghost event after a detached series is deleted in Google;
+- ADRs C1 to C7.

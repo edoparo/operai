@@ -1,7 +1,7 @@
 # 20261126 — Invitee email addresses are stored on the meeting participant as a snapshot of the invitation, an explicit exception to live identity resolution; a CRM contact is copied without a link
 
 **Date:** 2026-11-26  
-**Status:** Proposed — specs/20261126-meeting-scheduling plan.md § Data model and § Atomicity, ADR candidate C6; the owner accepts it.  
+**Status:** Accepted (2026-12-16, by the owner at T64) — specs/20261126-meeting-scheduling plan.md § Data model and § Atomicity, ADR candidate C6; the owner accepts it.  
 **Deciders:** The architect proposed it in the plan; the owner decides. Spec D11 (a picked CRM contact is copied, no link kept) is the owner's.  
 **Project:** Operai  
 **Relates to:** [ADR 20260807-live-identity-resolution-by-id-fail-soft](20260807-live-identity-resolution-by-id-fail-soft.md) (this is a stated **exception** to it, in the way its point 5 treats the collaborator email), [ADR 20261126-calendar-events-are-made-as-the-caller-through-domain-wide-delegation-confined-to-their-own-calendar-and-the-availability-of-the-people-they-invite](20261126-calendar-events-are-made-as-the-caller-through-domain-wide-delegation-confined-to-their-own-calendar-and-the-availability-of-the-people-they-invite.md), [ADR 20261104-meetings-tool-shape-visibility-by-participation](20261104-meetings-tool-shape-visibility-by-participation.md)

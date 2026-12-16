@@ -1,7 +1,7 @@
 # 20261126 — Google first: a calendar event is created or changed before the meeting row, with an event id chosen by Operai, a short-lived request row and a compensating job
 
 **Date:** 2026-11-26  
-**Status:** Proposed — specs/20261126-meeting-scheduling plan.md § Atomicity of create and change and risk R4, ADR candidate C7; the owner accepts it.  
+**Status:** Accepted (2026-12-16, by the owner at T64) — specs/20261126-meeting-scheduling plan.md § Atomicity of create and change and risk R4, ADR candidate C7; the owner accepts it.  
 **Deciders:** The architect proposed it in the plan; the owner decides.  
 **Project:** Operai  
 **Relates to:** [ADR 20261110-caller-chosen-ids-replace-cross-service-transactions](20261110-caller-chosen-ids-replace-cross-service-transactions.md) (this applies it to a provider outside the suite), [ADR 20261104-durable-job-runner-work-queued-state-derived](20261104-durable-job-runner-work-queued-state-derived.md), [ADR 20261126-periodic-duties-of-meetings-api-are-self-rescheduling-singleton-jobs-of-the-durable-runner-and-reminders-are-one-shot-jobs-re-derived-when-they-run](20261126-periodic-duties-of-meetings-api-are-self-rescheduling-singleton-jobs-of-the-durable-runner-and-reminders-are-one-shot-jobs-re-derived-when-they-run.md), [ADR 20261126-calendar-events-are-made-as-the-caller-through-domain-wide-delegation-confined-to-their-own-calendar-and-the-availability-of-the-people-they-invite](20261126-calendar-events-are-made-as-the-caller-through-domain-wide-delegation-confined-to-their-own-calendar-and-the-availability-of-the-people-they-invite.md)
