@@ -12,7 +12,7 @@ import { createKit } from "../test-support/routeKit";
 
 const kit = await createKit();
 const { setCalendarSwitchForTests } = await import("./featureSwitch");
-const { hashChannelToken, resetWebhookLimitsForTests, WEBHOOK_GLOBAL_PER_MINUTE, WEBHOOK_PER_SOURCE_PER_MINUTE, SYNC_DELAY_MS } = await import("./routes/webhook.routes");
+const { forwardedClient, hashChannelToken, resetWebhookLimitsForTests, WEBHOOK_GLOBAL_PER_MINUTE, WEBHOOK_PER_SOURCE_PER_MINUTE, SYNC_DELAY_MS } = await import("./routes/webhook.routes");
 
 const PATH = "/google/calendar/v1/notifications";
 const CHANNEL = "5b1f0d2e-7c34-4a8e-9d51-0c2f6a7b8e90";
@@ -336,6 +336,22 @@ describe("rate limits", () => {
     await seedChannel();
     for (let i = 0; i < WEBHOOK_PER_SOURCE_PER_MINUTE; i++) await push(valid({ "X-Forwarded-For": `10.0.${i}.1, 203.0.113.9` }));
     expect((await push(valid({ "X-Forwarded-For": "10.9.9.9, 203.0.113.9" }))).status).toBe(429);
+  });
+
+  it("Railway's internal hops to the right of the client are skipped: every request of one client shares its bucket", async () => {
+    // As observed on production: the edge appends the client, then internal hops that differ per request.
+    for (let i = 0; i < WEBHOOK_PER_SOURCE_PER_MINUTE; i++) await push(valid({ "X-Forwarded-For": `203.0.113.9, 100.64.${i % 200}.${i % 250}, fd12:3456::${i.toString(16)}` }));
+    expect((await push(valid({ "X-Forwarded-For": "198.18.0.1, 203.0.113.9, 100.127.255.1" }))).status).toBe(429);
+  });
+
+  it("the client is the rightmost non-internal entry: neither the internal ranges nor a stuffed prefix pick the bucket", () => {
+    expect(forwardedClient("203.0.113.9")).toBe("203.0.113.9");
+    expect(forwardedClient("10.0.0.1, 203.0.113.9, 100.64.0.1")).toBe("203.0.113.9");
+    expect(forwardedClient("203.0.113.9, fd00::1, fdab:1::2")).toBe("203.0.113.9");
+    expect(forwardedClient("100.63.255.255")).toBe("100.63.255.255"); // just outside 100.64.0.0/10
+    expect(forwardedClient("100.128.0.1")).toBe("100.128.0.1");
+    expect(forwardedClient("100.64.0.1, fd00::1")).toBeUndefined(); // only internal hops: the socket peer decides
+    expect(forwardedClient("203.0.113.9, not-an-ip, 100.64.0.1")).toBeUndefined();
   });
 
   it("a hostile X-Forwarded-For (not an address) falls to the shared bucket and grows nothing", async () => {

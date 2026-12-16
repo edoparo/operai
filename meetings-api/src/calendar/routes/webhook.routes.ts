@@ -94,16 +94,38 @@ function header(c: Context, name: string): string | null {
 }
 
 /**
- * The key of the per-source window. Behind Railway's proxy the TRUSTED address is the LAST `X-Forwarded-For` entry (the one the
- * proxy appended; everything to its left is whatever the client chose to send, so a prober cannot pick its own bucket by
- * stuffing the header). Without the header, the socket's peer. Only the shape of an address is accepted, so a hostile header
- * cannot grow the key space with text. A key is used in memory only, never logged.
+ * Railway's internal hops (carrier-grade NAT and IPv6 unique-local), as in auth's `clientAddress.ts`: no public client is ever in
+ * them. Railway's edge appends the client and then its own internal hops, which differ from request to request.
  */
+export function isRailwayInternal(address: string): boolean {
+  const v4 = /^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/.exec(address);
+  if (v4) return Number(v4[1]) === 100 && Number(v4[2]) >= 64 && Number(v4[2]) <= 127; // 100.64.0.0/10
+  return /^fd[0-9a-f]{0,2}:/i.test(address); // fd00::/8
+}
+
+/**
+ * The key of the per-source window. Behind Railway's proxy the TRUSTED address is the RIGHTMOST `X-Forwarded-For` entry that is
+ * not one of Railway's internal hops (the client the edge appended; everything to its left is whatever the client chose to send,
+ * so a prober cannot pick its own bucket by stuffing the header, and the hops to its right change on every request, so taking
+ * the last entry gave every request a bucket of its own: found on production, 2026-12-16). Without the header, the socket's peer.
+ * Only the shape of an address is accepted, so a hostile header cannot grow the key space with text. A key is used in memory
+ * only, never logged.
+ */
+export function forwardedClient(forwarded: string): string | undefined {
+  const entries = forwarded.split(",").map((e) => e.trim());
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const entry = entries[i]!;
+    if (!IP_SHAPE.test(entry)) return undefined;
+    if (!isRailwayInternal(entry)) return entry;
+  }
+  return undefined;
+}
+
 function sourceKey(c: Context): string {
   const forwarded = c.req.header("x-forwarded-for");
   if (forwarded !== undefined) {
-    const last = forwarded.split(",").at(-1)?.trim() ?? "";
-    if (IP_SHAPE.test(last)) return last;
+    const client = forwardedClient(forwarded);
+    if (client !== undefined) return client;
   }
   const server = (c.env as { requestIP?: (request: Request) => { address?: string } | null } | undefined) ?? undefined;
   try {
