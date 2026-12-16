@@ -54,7 +54,9 @@ export function HostText({ meeting, hostInfo }: DetailsCardProps) {
 export default function DetailsCard({ meeting, hostInfo }: DetailsCardProps) {
   const t = strings.meeting.details
   const host = hostDescription(meeting, hostInfo)
-  const { plannedStart, plannedEnd } = meeting
+  // The detail view carries the planned range inside `schedule`, not at the top level like a list row.
+  const plannedStart = meeting.schedule?.plannedStart ?? null
+  const plannedEnd = meeting.schedule?.plannedEnd ?? null
   const planned = meeting.scheduled && plannedStart !== null && plannedEnd !== null
   const cancelled = meeting.status === 'cancelled'
   const facts: Fact[] = [

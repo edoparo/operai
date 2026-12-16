@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { ApiError } from '../../lib/api'
 import { deleteMeeting } from '../../lib/meetingsApi'
 import { scheduleErrorMessage } from '../../lib/scheduleErrors'
-import type { Meeting } from '../../lib/types'
+import type { EraseRow, Meeting } from '../../lib/types'
 import { strings } from '../../strings'
 
 export type DeleteMeetingDialogProps = {
@@ -16,7 +16,9 @@ export type DeleteMeetingDialogProps = {
      * What decides the calendar line (AC-4.4). Absent, as on an erase row that does not carry them, the dialog does not
      * mention the calendar; the server still cancels the event first and answers 502/503 when it cannot.
      */
-    Partial<Pick<Meeting, 'status' | 'scheduled' | 'plannedEnd'>>
+    Partial<Pick<EraseRow, 'status' | 'scheduled' | 'plannedEnd'>> &
+    /** The meeting page passes the detail view, whose planned end is inside `schedule` (an erase row carries it at the top level). */
+    Partial<Pick<Meeting, 'schedule'>>
   onClose: () => void
   /** The meeting is gone: the page leaves it for the list. */
   onDeleted: () => void
@@ -40,7 +42,8 @@ export default function DeleteMeetingDialog({ meeting, onClose, onDeleted }: Del
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const { status, scheduled, plannedEnd } = meeting
+  const { status, scheduled } = meeting
+  const plannedEnd = meeting.plannedEnd ?? meeting.schedule?.plannedEnd ?? null
   // The moment the dialog opened: the line must not change under a person who is reading it.
   const [openedAt] = useState(() => Date.now())
   const cancelsEvent =

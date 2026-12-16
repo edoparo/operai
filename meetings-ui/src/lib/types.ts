@@ -103,7 +103,8 @@ export type MeetingCan = {
   addToCalendar: boolean
 }
 
-export type Meeting = Omit<MeetingRow, 'role'> & {
+/** The detail view carries the planned range only inside `schedule` (plan § Meeting view additions), never at the top level like a row. */
+export type Meeting = Omit<MeetingRow, 'role' | 'plannedStart' | 'plannedEnd'> & {
   language: MeetingLanguage
   source: MeetingSource
   stage: 'preparing' | 'transcribing' | null

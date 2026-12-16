@@ -527,7 +527,7 @@ describe('MeetingPage: Delete meeting of a scheduled meeting (F7, AC-4.4)', () =
   const future = '2099-01-01T10:00:00.000Z'
 
   it('says the calendar event is cancelled when the planned end is still ahead', async () => {
-    serve(scheduledMeeting({ plannedEnd: future, schedule: { ...scheduledMeeting().schedule!, plannedEnd: future } }))
+    serve(scheduledMeeting({ schedule: { ...scheduledMeeting().schedule!, plannedEnd: future } }))
     await loaded()
     await userEvent.click(screen.getByRole('button', { name: t.actions.deleteMeeting }))
     const dialog = await screen.findByRole('alertdialog')
@@ -535,7 +535,7 @@ describe('MeetingPage: Delete meeting of a scheduled meeting (F7, AC-4.4)', () =
   })
 
   it('does not mention the calendar once the meeting is cancelled', async () => {
-    serve(cancelledMeeting({ plannedEnd: future }))
+    serve(cancelledMeeting({ schedule: { ...cancelledMeeting().schedule!, plannedEnd: future } }))
     await loaded()
     await userEvent.click(screen.getByRole('button', { name: t.actions.deleteMeeting }))
     const dialog = await screen.findByRole('alertdialog')
@@ -543,7 +543,7 @@ describe('MeetingPage: Delete meeting of a scheduled meeting (F7, AC-4.4)', () =
   })
 
   it('leaves for the list once deleted', async () => {
-    serve(scheduledMeeting({ plannedEnd: future }), {
+    serve(scheduledMeeting({ schedule: { ...scheduledMeeting().schedule!, plannedEnd: future } }), {
       'DELETE /meetings/:id': () => ({ status: 204 }),
     })
     const router = await loaded()

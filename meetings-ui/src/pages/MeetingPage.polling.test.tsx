@@ -76,8 +76,6 @@ const googleMoves = (overrides: Partial<Meeting> = {}) => {
     ...server,
     ...overrides,
     startsAt: NEW_START,
-    plannedStart: NEW_START,
-    plannedEnd: NEW_END,
     schedule: {
       ...schedule,
       version: schedule.version + 1,

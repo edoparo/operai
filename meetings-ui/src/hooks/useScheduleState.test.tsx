@@ -37,8 +37,6 @@ const moved = (overrides: Partial<Meeting> = {}): Meeting => {
   const base = scheduledMeeting()
   return scheduledMeeting({
     startsAt: NEW_START,
-    plannedStart: NEW_START,
-    plannedEnd: NEW_END,
     schedule: { ...base.schedule!, version: 1, plannedStart: NEW_START, plannedEnd: NEW_END, lastSyncedAt: '2026-11-30T09:01:00.000Z' },
     ...overrides,
   })

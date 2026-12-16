@@ -177,8 +177,6 @@ export const meeting = (overrides: Partial<Meeting> = {}): Meeting => ({
   capabilities: 'resolved',
   can: CAN_CREATOR_DRAFT,
   scheduled: false,
-  plannedStart: null,
-  plannedEnd: null,
   schedule: null,
   cancelled: null,
   ...overrides,
@@ -413,8 +411,6 @@ export const scheduledMeeting = (overrides: Partial<Meeting> = {}): Meeting =>
   meeting({
     startsAt: PLANNED_START,
     scheduled: true,
-    plannedStart: PLANNED_START,
-    plannedEnd: PLANNED_END,
     schedule: {
       version: 0,
       plannedStart: PLANNED_START,
@@ -555,13 +551,9 @@ export function scheduleRoutes(options: { meeting?: Meeting } = {}): Record<stri
       create('/meetings/schedule', init, () => {
         const input = bodyOf(init) as { title: string; plannedStart: string; plannedEnd: string; host: { app: string; entityType: string; entityId: string } }
         sequence += 1
-        return scheduledMeeting({
-          id: `m-scheduled-${sequence}`,
-          title: input.title,
-          startsAt: input.plannedStart,
-          plannedStart: input.plannedStart,
-          plannedEnd: input.plannedEnd,
-        })
+        const made = scheduledMeeting({ id: `m-scheduled-${sequence}`, title: input.title, startsAt: input.plannedStart })
+        // As the server: the planned range lives inside `schedule`, never at the top level.
+        return { ...made, schedule: { ...made.schedule!, plannedStart: input.plannedStart, plannedEnd: input.plannedEnd } }
       }),
     'POST /meetings/:id/schedule': (url, init, params) =>
       create(url.pathname, init, () => scheduledMeeting({ ...(options.meeting ?? {}), id: params['id']! })),
@@ -576,11 +568,24 @@ export function scheduleRoutes(options: { meeting?: Meeting } = {}): Record<stri
       return {
         status: 200,
         // The answer carries the bumped `schedule.version`: the next change is built from it.
-        body: {
-          ...base,
-          ...(bodyOf(init) as object),
-          schedule: base.schedule === null ? null : { ...base.schedule, version: current + 1 },
-        },
+        body: (() => {
+          // As the server: the planned range of the change lands in `schedule` (and the start in `startsAt`), never at the top level.
+          const { plannedStart, plannedEnd, ...rest } = bodyOf(init) as { plannedStart?: string; plannedEnd?: string }
+          return {
+            ...base,
+            ...rest,
+            ...(plannedStart !== undefined ? { startsAt: plannedStart } : {}),
+            schedule:
+              base.schedule === null
+                ? null
+                : {
+                    ...base.schedule,
+                    ...(plannedStart !== undefined ? { plannedStart } : {}),
+                    ...(plannedEnd !== undefined ? { plannedEnd } : {}),
+                    version: current + 1,
+                  },
+          }
+        })(),
         headers: { ETag: `"s${current + 1}"` },
       }
     },

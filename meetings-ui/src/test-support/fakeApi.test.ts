@@ -109,7 +109,11 @@ describe('fixtures', () => {
 describe('scheduling fixtures', () => {
   it('an unscheduled meeting has no event, no planned time and no cancellation, and no schedule action', () => {
     const draft = meeting()
-    expect(draft).toMatchObject({ scheduled: false, schedule: null, cancelled: null, plannedStart: null, plannedEnd: null })
+    expect(draft).toMatchObject({ scheduled: false, schedule: null, cancelled: null })
+    // As the server's detail view: the planned range is only ever inside `schedule` (the crash of 2026-12-16 came from reading it at the top level).
+    expect(draft).not.toHaveProperty('plannedStart')
+    expect(scheduledMeeting()).not.toHaveProperty('plannedStart')
+    expect(scheduledMeeting()).not.toHaveProperty('plannedEnd')
     expect(draft.can).toMatchObject({ editSchedule: false, cancel: false, addToCalendar: false })
     expect(meetingRow()).toMatchObject({ scheduled: false, plannedStart: null, plannedEnd: null })
   })

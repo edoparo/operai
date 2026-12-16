@@ -292,8 +292,8 @@ function MeetingView({ meeting, replace, listPath, back, arrival }: MeetingViewP
   const host = meeting.host !== null ? <HostText meeting={meeting} hostInfo={hostInfo} /> : null
   // The planned range replaces the single date-time of a scheduled meeting (S2).
   const when =
-    meeting.scheduled && meeting.plannedStart !== null && meeting.plannedEnd !== null
-      ? formatDateTimeRange(meeting.plannedStart, meeting.plannedEnd)
+    meeting.scheduled && meeting.schedule !== null
+      ? formatDateTimeRange(meeting.schedule.plannedStart, meeting.schedule.plannedEnd)
       : formatDateTime(meeting.startsAt)
   const description = (
     <>
