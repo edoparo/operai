@@ -1,5 +1,11 @@
 # @operai/meetings-api
 
+## 0.6.3
+
+### Patch Changes
+
+- 1a101c0: The calendar webhook's per-source rate limit now keys on the real client address: behind Railway's edge it took the last `X-Forwarded-For` entry, an internal hop that changes on every request, so the limit never applied.
+
 ## 0.6.2
 
 ### Patch Changes
