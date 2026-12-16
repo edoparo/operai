@@ -14,13 +14,13 @@ const ID = "8f6c1d52-3b0e-4a39-9d52-0a7d6a1c2e11";
 
 suite("recording notice (O1)", () => {
   it("equals the spec's O1 strings byte for byte", () => {
-    expect(RECORDING_NOTICE_IT).toBe("Questo incontro potrà essere registrato e trascritto da WellD per la presa di note.");
-    expect(RECORDING_NOTICE_EN).toBe("This meeting may be recorded and transcribed by WellD for note-taking.");
+    expect(RECORDING_NOTICE_IT).toBe("Questo incontro potrà essere registrato e trascritto da wellD per redigerne gli appunti e un riepilogo.");
+    expect(RECORDING_NOTICE_EN).toBe("This meeting may be recorded and transcribed by wellD to prepare its notes and a summary.");
     // the Italian "à" is the single precomposed code point U+00E0, not "a" + U+0300
     expect(RECORDING_NOTICE_IT.includes("à")).toBe(true);
     expect(RECORDING_NOTICE_IT.normalize("NFC")).toBe(RECORDING_NOTICE_IT);
     expect(Buffer.from(RECORDING_NOTICE_EN, "utf8").toString("hex")).toBe(
-      Buffer.from("This meeting may be recorded and transcribed by WellD for note-taking.", "ascii").toString("hex"),
+      Buffer.from("This meeting may be recorded and transcribed by wellD to prepare its notes and a summary.", "ascii").toString("hex"),
     );
   });
 

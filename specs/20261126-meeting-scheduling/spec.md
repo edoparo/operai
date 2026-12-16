@@ -420,6 +420,10 @@ All closed by the owner on 2026-11-26, at approval.
   the wording. IT: "Questo incontro potrà essere registrato e trascritto da WellD per la presa di
   note." EN: "This meeting may be recorded and transcribed by WellD for note-taking."
   — owner: user
+  **Amended 2026-12-16 by the owner** (after the T63 smoke): the IT wording did not read well. Now IT: "Questo
+  incontro potrà essere registrato e trascritto da wellD per redigerne gli appunti e un riepilogo." EN: "This meeting
+  may be recorded and transcribed by wellD to prepare its notes and a summary." Events already scheduled keep the old
+  text until their next change from Operai (every change rewrites the description, AC-3.1).
 - [x] O2 `welld.ch` and `welld.it` are in the same Google Workspace: the delegated access covers
   both domains (AC-1.9). — owner: user
 - [x] O3 The owner accepts that the delegated access reaches every calendar of the domain, used

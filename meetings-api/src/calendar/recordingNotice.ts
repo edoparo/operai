@@ -13,8 +13,8 @@
 
 export type NoticeLanguage = "en" | "it";
 
-export const RECORDING_NOTICE_IT = "Questo incontro potrà essere registrato e trascritto da WellD per la presa di note.";
-export const RECORDING_NOTICE_EN = "This meeting may be recorded and transcribed by WellD for note-taking.";
+export const RECORDING_NOTICE_IT = "Questo incontro potrà essere registrato e trascritto da wellD per redigerne gli appunti e un riepilogo.";
+export const RECORDING_NOTICE_EN = "This meeting may be recorded and transcribed by wellD to prepare its notes and a summary.";
 
 export const recordingNotice: Readonly<Record<NoticeLanguage, string>> = Object.freeze({
   en: RECORDING_NOTICE_EN,

@@ -49,8 +49,8 @@ describe("the answer (AC-1.9, AC-3.2)", () => {
       recordingNotice: { en: RECORDING_NOTICE_EN, it: RECORDING_NOTICE_IT },
     });
     // The notice is the owner's wording, byte for byte (T6's constants), not a copy of it.
-    expect(RECORDING_NOTICE_EN).toBe("This meeting may be recorded and transcribed by WellD for note-taking.");
-    expect(RECORDING_NOTICE_IT).toBe("Questo incontro potrà essere registrato e trascritto da WellD per la presa di note.");
+    expect(RECORDING_NOTICE_EN).toBe("This meeting may be recorded and transcribed by wellD to prepare its notes and a summary.");
+    expect(RECORDING_NOTICE_IT).toBe("Questo incontro potrà essere registrato e trascritto da wellD per redigerne gli appunti e un riepilogo.");
   });
 
   it("the check is one content-free read of the caller's OWN primary calendar, as the verified JWT email", async () => {
