@@ -1,5 +1,42 @@
 # QE report: meeting scheduling (specs/20261126-meeting-scheduling)
 
+## Live e2e (T61) at T64 — 2026-12-17: 12/12 PASS, one production defect found and fixed
+
+First live run of `shell/e2e/meetings-scheduling.spec.ts` and `calendar-page.spec.ts`, on an ISOLATED stack instead of the shared one:
+auth, crm-api, projects-api, activities-api, meetings-api (`MEETINGS_CALENDAR=on`, `MEETINGS_CALENDAR_PROVIDER=fake`, the calendar
+variables of the spec header) and notify-api, each on its own fresh database `e2e_*` on `operai-sched-pg` (:5446), with throwaway
+local secrets (a generated RS256 pair, random service-client secrets with the production scopes), a private MinIO
+(`operai-sched-minio`, :9446, bucket with the 29-day lifecycle) and a `direnv` shim so the fixtures that shell out (`direnv exec .`)
+reach the same isolated databases. Nothing touched :5435 or 1Password. Global setup steps skipped (`E2E_SKIP_LEGAL_ENTITIES_SETUP`,
+`E2E_SKIP_ACCOUNTING_SEED`, `E2E_SKIP_REFUND_ACCOUNTING_RELEASE`): neither spec touches the registry, accounting or refunds.
+
+Result after the fixes below: **12 passed, 0 failed** (Playwright, chromium + meetings projects).
+
+**D-E1 (production defect, fixed — meetings-api 0.6.5).** Scheduling a meeting from a task (AC-1.2) always failed with "That task
+was not found, or you cannot open it": the origin-task check asked `GET /activities/{id}`, a route activities-api does not have
+(its 404), and meetings-api's test fake implemented that route, so all unit tests passed. Fixed in `4e568674`: the check reads
+`GET /activities?ids=<id>` as the caller (same read rules; a task the caller may not read is left out exactly like a missing one); the
+fake now answers only the real route with its page shape (the unit tests went red on the corrected fake before the fix). Plan
+amendment 8. Released as operai 0.18.5 (meetings-api 0.6.5), deployed and healthy. The T63 smoke did not schedule from a task, so
+it could not see this; a schedule from a task in production is worth one manual try.
+
+**Test-side fixes (`38dcb9b9`, no product change):** UUID idempotency key in the API fixture; CRM tasks created with their company;
+project tasks opened from the board card; confirm dialogs looked up as `alertdialog`; unambiguous locators (meeting activity, the
+Calendar grid, the planned-time fact); A1 asserted on the task line (the deal timeline's meeting activity shows the title to every
+deal reader by specs/20261104-meetings AC-14.4); the simulated Google move bypasses the 304 once armed.
+
+**Observations (not this feature; no verdict impact):**
+- **O-E1 (a11y, operai-ui Board).** A board card the person may not drag still receives dnd-kit's attributes: `aria-disabled="true"`
+  and `aria-roledescription="draggable"`, although it opens on click and Enter. A screen reader announces an openable card as
+  disabled; Playwright refuses to click it. Fix: spread `attributes` only on draggable cards (`operai-ui/src/board/Board.tsx`).
+- **O-E2 (a11y, Calendar page, design as specified).** The page `<section>` (labelled by the "Calendar" heading) and the grid region
+  (`aria-label` "Calendar") are two landmarks with the same name. Naming the grid e.g. "Calendar grid" would tell them apart.
+
+Other T64 gates at `e38fc144`: meetings-api unit 3656 pass, 1 timing failure in `jobs/handlers/summarize.test.ts` under full-suite load
+that passes alone (40/40; unrelated to the change); typecheck clean (meetings-api, shell e2e); eslint clean on the changed e2e files;
+`env:doctor`, `shared:check`, `changeset:check`, `react:skew` OK; `railway config plan` up to date.
+
+
 ## Round 3 — after the 2026-11-27 rebase
 
 Verified on `wt/sched-qe3`, first at `1b2ec048` (the rebased feature on origin/main `d865dec0`, 18 new upstream commits), then re-run

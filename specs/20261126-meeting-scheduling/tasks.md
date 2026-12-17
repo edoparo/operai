@@ -376,8 +376,8 @@ pairs carry no `deps:` edge; the order that matters is the release order of plan
   - touch: `specs/20261126-meeting-scheduling/qe-manual.md`
   - done when: `qe-manual.md` records, dated, a pass for every M item with the observed push latency (≤ 5 min) and the granted scopes, and the owner's go for `MEETINGS_CALENDAR=on`
 
-- [ ] T64: Close: all gates green (typecheck, lint, unit, e2e, `env:doctor`, `shared:check`, `changeset:check`), owasp PASS (T62), QE PASS, M done (T63), eval, spec status → done via `/wellforge:done` — refs: all — deps: T56, T57, T61, T62, T63, T66, T67, T68, T69, T70, T71, T72, T73, T74, T75, T76, T77, T78, T79, T80, T81, T82, T83, T84, T85, T86
-  - touch: `specs/20261126-meeting-scheduling/qe-report.md`, `specs/20261126-meeting-scheduling/eval-report.md`, `specs/20261126-meeting-scheduling/spec.md`
+- [x] T64: Close: all gates green (typecheck, lint, unit, e2e, `env:doctor`, `shared:check`, `changeset:check`), owasp PASS (T62), QE PASS, M done (T63), eval, spec status → done via `/wellforge:done` — refs: all ACs — deps: T56, T57, T61, T62, T63, T66, T67, T68, T69, T70, T71, T72, T73, T74, T75, T76, T77, T78, T79, T80, T81, T82, T83, T84, T85, T86
+  - touch: `specs/20261126-meeting-scheduling/*`
   - done when: `/wellforge:done 20261126-meeting-scheduling` accepts the transition
 
 ## Owner-dependent
@@ -386,8 +386,8 @@ pairs carry no `deps:` edge; the order that matters is the release order of plan
   in the wellD Workspace (procedure in T59 § Spike). Nothing waits for it except T60 → T63 → T64.
 - **T60** (adopt the spike) — needs T1's recordings and outcome.
 - **T63** (manual smoke **M**) — needs the real Workspace, a phone, a second account; gives the go for `MEETINGS_CALENDAR=on`.
-- **T61** is written and `--list`-verified by the agent; its live run is an owner step (the e2e stack needs the shared
-  Postgres and 1Password secrets).
+- **T61** is written and `--list`-verified by the agent. Its first live run (2026-12-17, at T64) used an isolated stack instead
+  (own databases on :5446, throwaway secrets, private MinIO; qe-report.md § Live e2e): 12/12 pass after the fixes recorded there.
 - Releases, Railway variables, the Workspace Admin console grant and `MEETINGS_CALENDAR=on` are owner steps (T59), never tasks.
 
 ## Overlap check
