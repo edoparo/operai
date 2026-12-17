@@ -1,6 +1,7 @@
 ---
 spec: 20261126
 generated: 2026-11-26
+synced: 2026-12-17
 ---
 
 # Tasks: Meeting scheduling — plan a meeting in Google Calendar from a deal, a company, a project or a task
@@ -381,6 +382,12 @@ pairs carry no `deps:` edge; the order that matters is the release order of plan
   - touch: `specs/20261126-meeting-scheduling/*`
   - done when: `/wellforge:done 20261126-meeting-scheduling` accepts the transition
 
+## Amendment 2026-12-17 — the Calendar from a header button (AC-8.1 amended)
+
+- [x] T87: [FE] shell: "My calendar" leaves the user menu; a calendar icon button in the header (`header-calendar`, shown only when `apps` includes `meetings`) leads to `/meetings/calendar`; unit tests and `e2e/calendar-page.spec.ts` updated — refs: AC-8.1 — deps: T50
+  - touch: `shell/src/components/{Header,UserMenu}.tsx`, `shell/src/components/Header.test.tsx`, `shell/src/strings.ts`, `shell/e2e/calendar-page.spec.ts`
+  - done when: shell `pnpm lint && pnpm build && pnpm test` pass (done in 83a4fadc)
+
 ## Owner-dependent
 
 - **T1** (spike R1/R2) — needs the service account with domain-wide delegation for the four candidate scopes and a test user
@@ -595,7 +602,7 @@ AC-1.4, AC-1.7, AC-1.9, AC-5.x, AC-8.4), T2/T3 (schema and fake behind the ACs l
 | AC-7.1 | T18, T44, T69, T85 |
 | AC-7.2 | T18, T44, T46 |
 | AC-7.3 | T10, T15, T18, T43, T44 |
-| AC-8.1 | T8, T38, T50, T51, T61 |
+| AC-8.1 | T87, T8, T38, T50, T51, T61 |
 | AC-8.2 | T29, T38, T49, T50, T63, T65 |
 | AC-8.3 | T29, T49 |
 | AC-8.4 | T1, T4, T7, T29, T30, T31, T41, T43, T60, T62, T63, T65, T75 |

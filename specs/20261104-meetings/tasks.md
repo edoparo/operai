@@ -1,7 +1,7 @@
 ---
 spec: 20261104
 generated: 2026-11-04
-synced: 2026-11-27
+synced: 2026-12-17
 ---
 
 # Tasks: Meetings — record, transcribe, summarise and question meetings
@@ -1046,3 +1046,9 @@ contracts. Only the e2e tasks (T86–T90) join the two tracks.
 - [x] T141: [FE] meetings-ui: a share without computer audio says so (not "no longer recorded"); **Share computer audio** on the panel and the widget re-opens the picker and adds the new share to the running mix (`mixer.attachTab`, `session.shareComputerAudio`); the widget is capped in width — refs: AC-2.5, A19 — deps: none
   - touch: `meetings-ui/src/capture/{mixer,session}.ts`, `meetings-ui/src/dock/RecorderDock.tsx`, `meetings-ui/src/components/meeting/RecordingPanel.tsx`, `meetings-ui/src/strings/{dock,capture}.ts`, tests
   - done when: `pnpm lint && pnpm build && pnpm test` pass
+
+## Amendment 2026-12-17 — My meetings leaves the user menu (AC-10.1 amended)
+
+- [x] T142: [FE] shell: the user menu no longer lists "My meetings" (owner, 2026-12-17); the ungated `/my-meetings/$` route and its meeting pages stay, reached by address and by every meeting link; unit tests and the e2e helper (`openMyMeetings`, by address) updated — refs: AC-10.1 — deps: T49
+  - touch: `shell/src/components/UserMenu.tsx`, `shell/src/strings.ts`, `shell/src/router.meetings.test.tsx`, `shell/e2e/helpers/meetingsFixtures.ts`, `shell/e2e/{meetings-access,meetings-smoke}.spec.ts`
+  - done when: shell `pnpm lint && pnpm build && pnpm test` pass (done in 83a4fadc)
