@@ -1,10 +1,11 @@
 ---
 id: 20261126
 slug: meeting-scheduling
-status: in-progress
+status: done
 rigor: production
 created: 2026-11-26
 approved: 2026-11-26
+done: 2026-12-17
 depends-on: 20261104-meetings, 20261110-activities, 20261111-push-notifications
 ---
 
