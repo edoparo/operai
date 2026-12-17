@@ -83,6 +83,12 @@ const PATHS = {
     </>
   ),
   file: <path d="M6 3h8l5 5v13H6V3zM14 3v5h5" />,
+  laptop: (
+    <>
+      <rect x="4" y="5" width="16" height="11" rx="1" />
+      <path d="M2 19h20" />
+    </>
+  ),
   user: (
     <>
       <circle cx="12" cy="8" r="4" />

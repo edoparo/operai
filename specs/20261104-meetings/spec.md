@@ -838,6 +838,11 @@ own.
 - AC-10.1: Given any signed-in user with no grants, then "My meetings" is reachable from the
   user menu and lists the meetings where they are creator or Operai participant, and only
   those, whatever their roles (an administrator sees only their own).
+  *Amended 2026-12-17 (owner): the user menu no longer offers "My meetings"; a holder of
+  `meetings:access` reaches meetings from the sidebar's Meetings. The ungated `/my-meetings` page
+  and its meeting pages stay, reached by their address and by every meeting link the suite gives
+  (notifications, calendar events, CRM, Projects, Hours), with the same list and the same rule.
+  The owner accepted that a user with no grants has no menu entry to the list.*
 - AC-10.2: Given the list, then each row shows title, date, format, host, status and the
   caller's role (creator or participant); it is newest first, paginated 25 per page, searchable
   by title (case-insensitive substring) and filterable by role, status and host app.

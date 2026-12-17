@@ -206,13 +206,13 @@ describe('/hours/$ — the remote failing to load (design F8)', () => {
 })
 
 describe('/hours/$ — reached from the user menu (design S6)', () => {
-  it('is reached through the "My hours" menu row from any tool, for a caller with only that tool', async () => {
+  it('is reached through the "Time tracking" menu row from any tool, for a caller with only that tool', async () => {
     grantApps(['estimai'])
     const { router } = await renderShellAt('/estimai')
     await screen.findByTestId('estimai-app')
 
     fireEvent.click(screen.getByRole('button', { name: 'Consultant' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'My hours' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Time tracking' }))
 
     expect(await screen.findByTestId('hours-app')).not.toBeNull()
     expect(router.state.location.pathname).toBe('/hours')

@@ -1084,7 +1084,9 @@ select:not([multiple]):not([size]) {
   }
 
   .menu-item {
-    display: block;
+    display: flex;
+    align-items: center;
+    gap: 8px;
     width: 100%;
     padding: 8px 12px;
     font-size: 13px;
@@ -1102,6 +1104,18 @@ select:not([multiple]):not([size]) {
 
   .menu-item:focus-visible {
     outline-offset: -2px;
+  }
+
+  /* An action that ends something (Sign out): the danger text colour, at rest and on hover. */
+  .menu-item-danger,
+  .menu-item-danger:hover,
+  .menu-item-danger:focus-visible {
+    color: var(--red-text);
+  }
+
+  .menu-separator {
+    margin: 4px 0;
+    border-top: 1px solid var(--rule);
   }
 
   /* ── Drawer — <Drawer> ── a modal panel from the right edge. */

@@ -32,32 +32,13 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { useSyncExternalStore } from 'react'
-import { act, cleanup, render, screen, fireEvent } from '@testing-library/react'
+import { cleanup, render, screen, fireEvent } from '@testing-library/react'
 import { createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from '@tanstack/react-router'
-import type { PermissionsResult } from '../lib/session'
 import UserMenu from './UserMenu'
 
-// `usePermissions` (shell/session) IS mocked: the "My calendar" row is gated on the resolved `apps`
-// (specs/20261126-meeting-scheduling, T51, AC-8.1). Every other export stays real.
-const { usePermissions } = vi.hoisted(() => ({ usePermissions: vi.fn() }))
-vi.mock('../lib/session', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../lib/session')>()),
-  usePermissions,
-}))
-
-const permissionsWith = (apps: string[]): PermissionsResult => ({
-  epoch: 1,
-  apps,
-  roles: [],
-  departments: [],
-  permissions: [],
-})
-
-// "My hours" is offered only by a shell built with an hours-api origin (isHoursConfigured): these tests are of one.
+// "Time tracking" is offered only by a shell built with an hours-api origin (isHoursConfigured): these tests are of one.
 beforeEach(() => {
   vi.stubEnv('VITE_HOURS_API_URL', 'http://hours-api.test')
-  usePermissions.mockReturnValue(permissionsWith([]))
 })
 
 afterEach(() => {
@@ -91,11 +72,6 @@ async function renderUserMenu(props: UserMenuProps) {
     path: '/account',
     component: () => <p data-testid="account-content">account</p>,
   })
-  const myMeetingsRoute = createRoute({
-    getParentRoute: () => rootRoute,
-    path: '/my-meetings',
-    component: () => <p data-testid="my-meetings-content">my meetings</p>,
-  })
   const devicesRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/devices',
@@ -106,7 +82,7 @@ async function renderUserMenu(props: UserMenuProps) {
     path: '/hours',
     component: () => <p data-testid="hours-content">hours</p>,
   })
-  const routeTree = rootRoute.addChildren([indexRoute, accountRoute, devicesRoute, myMeetingsRoute, hoursRoute])
+  const routeTree = rootRoute.addChildren([indexRoute, accountRoute, devicesRoute, hoursRoute])
   const router = createRouter({ routeTree })
   const utils = render(<RouterProvider router={router} />)
   const displayName = props.user.name || props.user.email || 'Account'
@@ -210,15 +186,9 @@ describe('UserMenu', () => {
 
       const menu = screen.getByRole('menu')
       const items = menu.querySelectorAll('[role="menuitem"]')
-      expect(items).toHaveLength(5)
-      expect(items[0].textContent).toBe('My profile')
+      expect([...items].map((item) => item.textContent)).toEqual(['My profile', 'My devices', 'Time tracking', 'Sign out'])
       expect(items[0].getAttribute('href')).toBe('/account')
-      expect(items[1].textContent).toBe('My devices')
-      expect(items[2].textContent).toBe('My meetings')
-      expect(items[2].getAttribute('href')).toBe('/my-meetings')
-      expect(items[3].textContent).toBe('My hours')
-      expect(items[3].getAttribute('href')).toBe('/hours')
-      expect(items[4].textContent).toBe('Sign out')
+      expect(items[2].getAttribute('href')).toBe('/hours')
     })
 
     it('navigates to /account and closes the menu when clicked', async () => {
@@ -264,117 +234,40 @@ describe('UserMenu', () => {
     // resolved once for the suite (<html lang>), not by this menu at render time.
   })
 
-  describe('(h) "My meetings" links to /my-meetings (specs/20261104-meetings, AC-10.1, ADR 20261006-ungated-second-federated-entry-of-a-gated-remote shape)', () => {
+  describe('(k) every row has its icon; Sign out stands apart (2026-12-17)', () => {
+    it('starts each row with a decorative icon, and puts Sign out after a separator in the danger colour', async () => {
+      await renderUserMenu({ user: { name: 'Alice Welld', email: null, image: null }, onSignOut: () => {} })
+      openMenu('Alice Welld')
+
+      for (const item of screen.getAllByRole('menuitem')) {
+        const icon = item.firstElementChild
+        expect(icon?.tagName.toLowerCase()).toBe('svg')
+        expect(icon?.getAttribute('aria-hidden')).toBe('true')
+      }
+      const signOut = screen.getByRole('menuitem', { name: 'Sign out' })
+      expect(signOut.classList.contains('menu-item-danger')).toBe(true)
+      expect(signOut.previousElementSibling?.getAttribute('role')).toBe('separator')
+      expect(screen.getByRole('menuitem', { name: 'Time tracking' }).classList.contains('menu-item-danger')).toBe(false)
+    })
+
+    it('no longer offers My meetings or My calendar (the sidebar and the header do)', async () => {
+      await renderUserMenu({ user: { name: 'Alice Welld', email: null, image: null }, onSignOut: () => {} })
+      openMenu('Alice Welld')
+
+      expect(screen.queryByRole('menuitem', { name: 'My meetings' })).toBeNull()
+      expect(screen.queryByRole('menuitem', { name: 'My calendar' })).toBeNull()
+    })
+  })
+
+  describe('(i) "Time tracking" links to /hours (specs/20261112-time-tracking, AC-5.1, design S6, ADR 20261112-hours-ui-ungated-remote)', () => {
     it('is a real link directly after "My devices", visible to any signed-in user', async () => {
       await renderUserMenu({ user: { name: 'Alice Welld', email: null, image: null }, onSignOut: () => {} })
       openMenu('Alice Welld')
 
-      const item = screen.getByRole('menuitem', { name: 'My meetings' })
-      expect(item.tagName).toBe('A')
-      expect(item.getAttribute('href')).toBe('/my-meetings')
-      expect(item.previousElementSibling?.textContent).toBe('My devices')
-    })
-
-    it('navigates to /my-meetings and closes the menu when clicked', async () => {
-      const { router } = await renderUserMenu({
-        user: { name: 'Alice Welld', email: null, image: null },
-        onSignOut: () => {},
-      })
-      openMenu('Alice Welld')
-
-      fireEvent.click(screen.getByRole('menuitem', { name: 'My meetings' }))
-
-      expect(await screen.findByTestId('my-meetings-content')).not.toBeNull()
-      expect(router.state.location.pathname).toBe('/my-meetings')
-      expect(screen.queryByRole('menu')).toBeNull()
-    })
-  })
-
-  describe('(j) "My calendar" links to /meetings/calendar, only with meetings:access (specs/20261126-meeting-scheduling, T51, AC-8.1)', () => {
-    const alice = { name: 'Alice Welld', email: null, image: null }
-
-    it('is absent while permissions are still resolving (the empty first value)', async () => {
-      usePermissions.mockReturnValue(permissionsWith([]))
-      await renderUserMenu({ user: alice, onSignOut: () => {} })
-      openMenu('Alice Welld')
-
-      expect(screen.queryByRole('menuitem', { name: 'My calendar' })).toBeNull()
-      expect(screen.getByRole('menuitem', { name: 'My meetings' }).nextElementSibling?.textContent).toBe('My hours')
-    })
-
-    it('is absent for a user with other tool access but not meetings', async () => {
-      usePermissions.mockReturnValue(permissionsWith(['estimai', 'crm', 'projects']))
-      await renderUserMenu({ user: alice, onSignOut: () => {} })
-      openMenu('Alice Welld')
-
-      expect(screen.queryByRole('menuitem', { name: 'My calendar' })).toBeNull()
-      expect(screen.getByRole('menu').querySelectorAll('[role="menuitem"]')).toHaveLength(5)
-    })
-
-    it('is a real link directly after "My meetings" (before "My hours") with meetings access', async () => {
-      usePermissions.mockReturnValue(permissionsWith(['estimai', 'meetings']))
-      await renderUserMenu({ user: alice, onSignOut: () => {} })
-      openMenu('Alice Welld')
-
-      const items = [...screen.getByRole('menu').querySelectorAll('[role="menuitem"]')]
-      expect(items.map((item) => item.textContent)).toEqual([
-        'My profile',
-        'My devices',
-        'My meetings',
-        'My calendar',
-        'My hours',
-        'Sign out',
-      ])
-      const item = screen.getByRole('menuitem', { name: 'My calendar' })
-      expect(item.tagName).toBe('A')
-      expect(item.getAttribute('href')).toBe('/meetings/calendar')
-    })
-
-    it('appears when permissions resolve after the first render, with the menu open', async () => {
-      // A tiny external store behind the mocked hook, so the SAME mounted menu re-renders when the value changes.
-      let current = permissionsWith([])
-      const listeners = new Set<() => void>()
-      usePermissions.mockImplementation(() =>
-        useSyncExternalStore(
-          (listener) => {
-            listeners.add(listener)
-            return () => listeners.delete(listener)
-          },
-          () => current,
-        ),
-      )
-      await renderUserMenu({ user: alice, onSignOut: () => {} })
-      openMenu('Alice Welld')
-      expect(screen.queryByRole('menuitem', { name: 'My calendar' })).toBeNull()
-
-      act(() => {
-        current = permissionsWith(['meetings'])
-        listeners.forEach((listener) => listener())
-      })
-
-      expect((await screen.findByRole('menuitem', { name: 'My calendar' })).getAttribute('href')).toBe('/meetings/calendar')
-    })
-
-    it('keeps "My meetings" and the rest of the menu untouched when the calendar row is shown', async () => {
-      usePermissions.mockReturnValue(permissionsWith(['meetings']))
-      await renderUserMenu({ user: alice, onSignOut: () => {} })
-      openMenu('Alice Welld')
-
-      expect(screen.getByRole('menuitem', { name: 'My meetings' }).getAttribute('href')).toBe('/my-meetings')
-      expect(screen.getByRole('menuitem', { name: 'My hours' }).previousElementSibling?.textContent).toBe('My calendar')
-    })
-  })
-
-  describe('(i) "My hours" links to /hours (specs/20261112-time-tracking, AC-5.1, design S6, ADR 20261112-hours-ui-ungated-remote)', () => {
-    it('is a real link directly after "My meetings", visible to any signed-in user', async () => {
-      await renderUserMenu({ user: { name: 'Alice Welld', email: null, image: null }, onSignOut: () => {} })
-      openMenu('Alice Welld')
-
-      const item = screen.getByRole('menuitem', { name: 'My hours' })
+      const item = screen.getByRole('menuitem', { name: 'Time tracking' })
       expect(item.tagName).toBe('A')
       expect(item.getAttribute('href')).toBe('/hours')
-      expect(item.previousElementSibling?.textContent).toBe('My meetings')
-      expect(item.nextElementSibling?.textContent).toBe('Sign out')
+      expect(item.previousElementSibling?.textContent).toBe('My devices')
     })
 
     it('is not offered when the shell was built without an hours-api origin', async () => {
@@ -382,8 +275,8 @@ describe('UserMenu', () => {
       await renderUserMenu({ user: { name: 'Alice Welld', email: null, image: null }, onSignOut: () => {} })
       openMenu('Alice Welld')
 
-      expect(screen.queryByRole('menuitem', { name: 'My hours' })).toBeNull()
-      expect(screen.getByRole('menuitem', { name: 'My meetings' }).nextElementSibling?.textContent).toBe('Sign out')
+      expect(screen.queryByRole('menuitem', { name: 'Time tracking' })).toBeNull()
+      expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['My profile', 'My devices', 'Sign out'])
     })
 
     it('navigates to /hours and closes the menu when clicked', async () => {
@@ -393,7 +286,7 @@ describe('UserMenu', () => {
       })
       openMenu('Alice Welld')
 
-      fireEvent.click(screen.getByRole('menuitem', { name: 'My hours' }))
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Time tracking' }))
 
       expect(await screen.findByTestId('hours-content')).not.toBeNull()
       expect(router.state.location.pathname).toBe('/hours')

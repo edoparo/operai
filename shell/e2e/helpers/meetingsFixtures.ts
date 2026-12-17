@@ -323,10 +323,12 @@ export async function blockMeetingsApi(page: Page): Promise<void> {
   await page.route(`${MEETINGS_API_URL}/**`, (route) => route.abort('connectionrefused'))
 }
 
-/** Opens the header user menu and follows "My meetings", like a person would. */
-export async function openMyMeetingsFromMenu(page: Page, displayName: string): Promise<void> {
-  await page.getByRole('button', { name: displayName }).click()
-  await page.getByRole('menuitem', { name: 'My meetings' }).click()
+/**
+ * Opens My meetings by its address. The user menu offered it until 2026-12-17 (specs/20261104-meetings AC-10.1 as
+ * amended): the page stays, reached by its address and every meeting link, and the menu no longer lists it.
+ */
+export async function openMyMeetings(page: Page): Promise<void> {
+  await page.goto('/my-meetings')
 }
 
 // ─── axe ────────────────────────────────────────────────────────────────────

@@ -355,10 +355,10 @@ export async function retireCategoryQuietly(admin: SeededSession, id: string): P
 
 // ─── Browser helpers ────────────────────────────────────────────────────────
 
-/** Opens the header user menu and follows "My hours", like a person would (never by address). */
+/** Opens the header user menu and follows "Time tracking" ("My hours" until 2026-12-17), like a person would (never by address). */
 export async function openMyHoursFromMenu(page: Page, displayName: string): Promise<void> {
   await page.getByRole('button', { name: displayName }).click()
-  await page.getByRole('menuitem', { name: 'My hours' }).click()
+  await page.getByRole('menuitem', { name: 'Time tracking' }).click()
 }
 
 /**

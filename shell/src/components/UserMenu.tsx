@@ -27,23 +27,16 @@
  * `/devices` route. Shown to every signed-in user — no permission check here,
  * by design (the route and `/me/*` API are identity-scoped).
  *
- * "My meetings" (specs/20261104-meetings, AC-10.1, ADR 20261006-ungated-second-federated-entry-of-a-gated-remote shape): a third real
- * `<Link role="menuitem">` after "My devices", to the ungated `/my-meetings`
- * route. Shown to every signed-in user — no permission check here, by design (a
- * participant without `meetings:access` still reads the meetings they were added to).
+ * "Time tracking" (specs/20261112-time-tracking, AC-5.1, ADR 20261112-hours-ui-ungated-remote; "My hours" until 2026-12-17):
+ * a real `<Link role="menuitem">` to the ungated `/hours` route. Shown to every signed-in user — no permission check
+ * here, by design (recording your own hours is not a tool grant). It is shown only when the shell was built with
+ * `VITE_HOURS_API_URL` (`isHoursConfigured`): a shell deployed before hours-api and hours-ui exist offers no entry
+ * that could only fail.
  *
- * "My calendar" (specs/20261126-meeting-scheduling, T51, AC-8.1): a real `<Link role="menuitem">` directly after
- * "My meetings", to the Calendar page `/meetings/calendar`. Unlike its neighbours it is GATED: the page belongs to the
- * Meetings tool (spec A4), so the row is rendered only for holders of `meetings:access` (`usePermissions().apps`).
- * `usePermissions()` resolves synchronously to the empty set while `/authz/me` is in flight (and on any failure), so the
- * row is absent until permissions resolve and never flashes for a user without the grant. The route guard
- * (`createToolAccessBeforeLoad('meetings')`) stays the authority; this only avoids offering a dead link.
- *
- * "My hours" (specs/20261112-time-tracking, AC-5.1, ADR 20261112-hours-ui-ungated-remote): a fourth real `<Link role="menuitem">`
- * after "My meetings", to the ungated `/hours` route. Shown to every signed-in user — no permission
- * check here, by design (recording your own hours is not a tool grant). It is shown only when the shell was
- * built with `VITE_HOURS_API_URL` (`isHoursConfigured`): a shell deployed before hours-api and hours-ui exist
- * offers no entry that could only fail.
+ * 2026-12-17 (owner): every row starts with its icon; "Sign out" stands apart, after a separator and in the danger
+ * text colour (`MenuSeparator`, `MenuItem tone="danger"`); "My meetings" left the menu (the sidebar's Meetings is the
+ * way in; the ungated `/my-meetings` route stays, every meeting link in the suite points at it) and "My calendar"
+ * became the calendar button in the header (Header.tsx).
  *
  * The menu itself — opening, keyboard (arrows, Home/End, Escape back to the
  * avatar), closing on choice or outside click — is the library `Menu`
@@ -55,9 +48,9 @@
  */
 
 import { Link } from '@tanstack/react-router'
-import { Menu, MenuItem } from '@operai/ui'
+import { Icon, Menu, MenuItem, MenuSeparator } from '@operai/ui'
 import { isHoursConfigured } from '../lib/hoursConfig'
-import { signOut, usePermissions } from '../lib/session'
+import { signOut } from '../lib/session'
 import { strings } from '../strings'
 
 type UserMenuUser = {
@@ -69,15 +62,12 @@ type UserMenuUser = {
 type UserMenuProps = {
   user: UserMenuUser
   onSignOut?: () => void
-  /** Whether to offer "My hours"; defaults to whether the shell was built with an hours-api origin. */
+  /** Whether to offer "Time tracking"; defaults to whether the shell was built with an hours-api origin. */
   showHours?: boolean
 }
 
-// `/my-meetings/$` is a splat route (the remote has an inner router), and the
-// router's typed `to` only knows its `$` form; like Sidebar's `tool.to`, the
-// bare prefix is passed as a plain string so the link renders `/my-meetings`.
-const MY_MEETINGS_PATH: string = '/my-meetings'
-// Same for `/hours/$` (specs/20261112-time-tracking, ADR 20261112-hours-ui-ungated-remote): the remote has an inner router.
+// `/hours/$` is a splat route (the remote has an inner router, specs/20261112-time-tracking, ADR 20261112-hours-ui-ungated-remote),
+// and the router's typed `to` only knows its `$` form; like Sidebar's `tool.to`, the bare prefix is a plain string.
 const MY_HOURS_PATH: string = '/hours'
 
 const defaultOnSignOut = (): void => {
@@ -85,8 +75,6 @@ const defaultOnSignOut = (): void => {
 }
 
 const UserMenu = ({ user, onSignOut = defaultOnSignOut, showHours = isHoursConfigured() }: UserMenuProps) => {
-  const { apps } = usePermissions()
-  const showCalendar = apps.includes('meetings')
   const displayName = user.name || user.email || strings.userMenu.accountFallback
   const initial = displayName.charAt(0).toUpperCase()
   // Show the email as a secondary line only when we also have a distinct name.
@@ -127,28 +115,20 @@ const UserMenu = ({ user, onSignOut = defaultOnSignOut, showHours = isHoursConfi
       }
     >
       <Link to="/account" role="menuitem" className="menu-item">
-        {strings.userMenu.myProfile}
+        <Icon name="user" />{strings.userMenu.myProfile}
       </Link>
       <Link to="/devices" role="menuitem" className="menu-item">
-        {strings.userMenu.myDevices}
+        <Icon name="laptop" />{strings.userMenu.myDevices}
       </Link>
-      <Link to={MY_MEETINGS_PATH} role="menuitem" className="menu-item">
-        {strings.userMenu.myMeetings}
-      </Link>
-      {showCalendar && (
-        // `/meetings/$` is the typed splat route (the remote has an inner router), so — like MY_MEETINGS_PATH — the
-        // Calendar page's path is widened to a plain string; written inline on `to` (a technical attribute) so the
-        // no-hardcoded-strings scan reads it as wiring.
-        <Link to={'/meetings/calendar' as string} role="menuitem" className="menu-item">
-          {strings.userMenu.myCalendar}
-        </Link>
-      )}
       {showHours && (
         <Link to={MY_HOURS_PATH} role="menuitem" className="menu-item">
-          {strings.userMenu.myHours}
+          <Icon name="clock" />{strings.userMenu.timeTracking}
         </Link>
       )}
-      <MenuItem onClick={onSignOut}>{strings.userMenu.signOut}</MenuItem>
+      <MenuSeparator />
+      <MenuItem tone="danger" onClick={onSignOut}>
+        <Icon name="log-out" />{strings.userMenu.signOut}
+      </MenuItem>
     </Menu>
   )
 }

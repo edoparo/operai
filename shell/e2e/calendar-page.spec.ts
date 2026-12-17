@@ -2,8 +2,8 @@
  * T61 — The Calendar page journeys (specs/20261126-meeting-scheduling: AC-8.1, AC-8.2, AC-8.3, AC-8.6, AC-8.7), through the real
  * assembled shell and meetings-ui against meetings-api on the FAKE calendar provider.
  *
- *  1. "My calendar" is in the user menu, right after "My meetings", for a holder of `meetings:access` only; a person without the
- *     grant has "My meetings" and no "My calendar" (AC-8.1).
+ *  1. The header's calendar button leads to the Calendar page, for a holder of `meetings:access` only (AC-8.1, amended
+ *     2026-12-17: it was the user menu's "My calendar").
  *  2. Keyboard paging: Previous / Today / Next and Week / Day are real buttons in tab order, Enter pages, the period label and
  *     the URL follow, and the grid is a focusable, named region after them (AC-8.1). Nothing on the page creates an event (AC-8.7).
  *  3. An Operai meeting the viewer can open is marked in the grid, with a link to the meeting and one to its host (AC-8.2, AC-8.3).
@@ -82,28 +82,22 @@ test.describe('specs/20261126-meeting-scheduling T61: the Calendar page', () => 
     await cleanupPeople(runId)
   })
 
-  test('"My calendar" is in the user menu after "My meetings" for a meetings:access holder only (AC-8.1)', async ({ browser }) => {
+  test('the header calendar button leads to the Calendar page, for a meetings:access holder only (AC-8.1)', async ({ browser }) => {
     const holderCtx = await personContext(browser, holder)
     const page = await holderCtx.newPage()
     await page.goto('/')
-    await page.getByRole('button', { name: holder.name }).click()
-    const items = page.getByRole('menuitem')
-    await expect(page.getByRole('menuitem', { name: 'My meetings' })).toBeVisible()
-    await expect(page.getByRole('menuitem', { name: 'My calendar' })).toBeVisible()
-    // Right after "My meetings": the menu's own order is part of the design.
-    const names = (await items.allInnerTexts()).map((text) => text.trim())
-    expect(names.indexOf('My calendar')).toBe(names.indexOf('My meetings') + 1)
-    await page.getByRole('menuitem', { name: 'My calendar' }).click()
+    await page.getByRole('link', { name: 'Calendar', exact: true }).click()
     await expect(page).toHaveURL(/\/meetings\/calendar/)
     await expect(page.getByRole('heading', { name: 'Calendar', level: 2 })).toBeVisible({ timeout: 30_000 })
     await holderCtx.close()
 
-    // A person without meetings:access still has My meetings (AC-10.5 of the meetings spec) and no My calendar.
+    // A person without meetings:access has no calendar button (nor a My calendar row in the user menu).
     const otherCtx = await personContext(browser, noGrant)
     const other = await otherCtx.newPage()
     await other.goto('/')
+    await expect(other.getByRole('button', { name: noGrant.name })).toBeVisible({ timeout: 30_000 })
+    await expect(other.getByTestId('header-calendar')).toHaveCount(0)
     await other.getByRole('button', { name: noGrant.name }).click()
-    await expect(other.getByRole('menuitem', { name: 'My meetings' })).toBeVisible()
     await expect(other.getByRole('menuitem', { name: 'My calendar' })).toHaveCount(0)
     await otherCtx.close()
   })

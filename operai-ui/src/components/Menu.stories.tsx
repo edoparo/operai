@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { fn } from 'storybook/test'
 import { Icon } from './Icon'
-import { Menu, MenuItem } from './Menu'
+import { Menu, MenuItem, MenuSeparator } from './Menu'
 
 /**
  * A button that opens a short list of actions or links — the header's logo
@@ -49,9 +49,18 @@ export const UserMenu: Story = {
         }
       >
         <a href="#profile" role="menuitem" className="menu-item">
-          My profile
+          <Icon name="user" /> My profile
         </a>
-        <MenuItem onClick={onSelect}>Sign out</MenuItem>
+        <a href="#devices" role="menuitem" className="menu-item">
+          <Icon name="laptop" /> My devices
+        </a>
+        <a href="#hours" role="menuitem" className="menu-item">
+          <Icon name="clock" /> Time tracking
+        </a>
+        <MenuSeparator />
+        <MenuItem tone="danger" onClick={onSelect}>
+          <Icon name="log-out" /> Sign out
+        </MenuItem>
       </Menu>
     </div>
   ),

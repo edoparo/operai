@@ -95,10 +95,12 @@ const en = {
     accountFallback: 'Account',
     myProfile: 'My profile',
     myDevices: 'My devices',
-    myMeetings: 'My meetings',
-    myCalendar: 'My calendar',
-    myHours: 'My hours',
+    timeTracking: 'Time tracking',
     signOut: 'Sign out',
+  },
+  /** The header's calendar button (specs/20261126-meeting-scheduling, T51; moved from the user menu 2026-12-17). */
+  calendar: {
+    label: 'Calendar',
   },
   about: {
     title: (app: string) => `About ${app}`,
@@ -283,10 +285,11 @@ const it: typeof en = {
     accountFallback: 'Account',
     myProfile: 'Il mio profilo',
     myDevices: 'I miei dispositivi',
-    myMeetings: 'Le mie riunioni',
-    myCalendar: 'Il mio calendario',
-    myHours: 'Le mie ore',
+    timeTracking: 'Rilevazione ore',
     signOut: 'Esci',
+  },
+  calendar: {
+    label: 'Calendario',
   },
   about: {
     title: (app: string) => `Informazioni su ${app}`,

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { Menu, MenuItem, placeMenu } from './Menu'
+import { Menu, MenuItem, MenuSeparator, placeMenu } from './Menu'
 
 afterEach(cleanup)
 
@@ -118,5 +118,26 @@ describe('Menu — icon trigger', () => {
     expect(trigger).toHaveClass('btn', 'btn-secondary', 'btn-sm', 'btn-icon')
     await user.click(trigger)
     expect(screen.getByRole('menu').style.top).not.toBe('')
+  })
+})
+
+describe('MenuItem tone and MenuSeparator', () => {
+  it('a danger item carries the danger class; a separator is not an item, so the arrows skip it', async () => {
+    const user = userEvent.setup()
+    render(
+      <Menu triggerLabel="Account" trigger="A">
+        <MenuItem>Profile</MenuItem>
+        <MenuSeparator />
+        <MenuItem tone="danger">Sign out</MenuItem>
+      </Menu>,
+    )
+    await user.click(screen.getByRole('button', { name: 'Account' }))
+    const signOut = screen.getByRole('menuitem', { name: 'Sign out' })
+    expect(signOut).toHaveClass('menu-item', 'menu-item-danger')
+    expect(screen.getByRole('menuitem', { name: 'Profile' })).not.toHaveClass('menu-item-danger')
+    expect(screen.getByRole('separator')).toHaveClass('menu-separator')
+    expect(screen.getAllByRole('menuitem')).toHaveLength(2)
+    await user.keyboard('{ArrowDown}')
+    expect(signOut).toHaveFocus()
   })
 })

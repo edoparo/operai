@@ -7,8 +7,8 @@ describe('shell strings', () => {
     expect(catalogGaps(catalogs.en, catalogs.it)).toEqual([])
   })
 
-  it('names the "My calendar" menu row in both languages (specs/20261126-meeting-scheduling, T51, AC-8.1)', () => {
-    expect(catalogs.en.userMenu.myCalendar).toBe('My calendar')
-    expect(catalogs.it.userMenu.myCalendar).toBe('Il mio calendario')
+  it('names the header calendar button in both languages (specs/20261126-meeting-scheduling, T51, AC-8.1)', () => {
+    expect(catalogs.en.calendar.label).toBe('Calendar')
+    expect(catalogs.it.calendar.label).toBe('Calendario')
   })
 })

@@ -75,7 +75,7 @@ export { DateInput, DateTimeInput, MoneyInput, parseDecimal } from './components
 export type { DateInputProps, DateTimeInputProps, MoneyInputProps } from './components/MoneyInput'
 export { ListRows, listRowClassName, listRowMetaClassName } from './components/ListRows'
 export type { ListRowsProps } from './components/ListRows'
-export { Menu, MenuItem } from './components/Menu'
+export { Menu, MenuItem, MenuSeparator } from './components/Menu'
 export type { MenuItemProps, MenuProps } from './components/Menu'
 export { NoticeDialog } from './components/NoticeDialog'
 export type { NoticeDialogProps } from './components/NoticeDialog'

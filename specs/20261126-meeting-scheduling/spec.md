@@ -318,7 +318,9 @@ switching to another tab.
 
 **Acceptance criteria:**
 - AC-8.1: Given a user with `meetings:access`, then the Meetings tool has a Calendar page, reached
-  next to My meetings; a user without it has no Calendar page (A4). It shows a week (default: the current one) and a day view, navigable by week
+  next to My meetings; a user without it has no Calendar page (A4). *Amended 2026-12-17 (owner): it
+  is reached from a calendar button in the shell header, shown only with `meetings:access`, no
+  longer from the user menu.* It shows a week (default: the current one) and a day view, navigable by week
   and by day, from the keyboard.
 - AC-8.2: Given the Calendar page, then it shows every event of the viewer's own primary Google
   calendar in the shown period, with its title and time as in Google; an event the viewer declined

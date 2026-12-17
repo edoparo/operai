@@ -44,16 +44,16 @@ async function renderUserMenu() {
 
 describe('shell chrome in Italian', () => {
   it('labels the user menu in Italian (moved from UserMenu.test.tsx: the menu no longer reads navigator.language itself)', async () => {
-    // "Le mie ore" is offered only by a shell built with an hours-api origin (lib/hoursConfig).
+    // "Rilevazione ore" is offered only by a shell built with an hours-api origin (lib/hoursConfig).
     vi.stubEnv('VITE_HOURS_API_URL', 'http://hours-api.test')
     await renderUserMenu()
 
     expect(screen.getByRole('menuitem', { name: 'Il mio profilo' }).getAttribute('href')).toBe('/account')
     expect(screen.getByRole('menuitem', { name: 'I miei dispositivi' }).getAttribute('href')).toBe('/devices')
-    // specs/20261112-time-tracking (AC-5.5): "Le mie ore", right after "Le mie riunioni".
-    const hoursItem = screen.getByRole('menuitem', { name: 'Le mie ore' })
+    // specs/20261112-time-tracking (AC-5.5): "Rilevazione ore" ("Le mie ore" until 2026-12-17), after "I miei dispositivi".
+    const hoursItem = screen.getByRole('menuitem', { name: 'Rilevazione ore' })
     expect(hoursItem.getAttribute('href')).toBe('/hours')
-    expect(hoursItem.previousElementSibling?.textContent).toBe('Le mie riunioni')
+    expect(hoursItem.previousElementSibling?.textContent).toBe('I miei dispositivi')
     expect(screen.getByRole('menuitem', { name: 'Esci' })).not.toBeNull()
   })
 

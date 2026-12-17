@@ -17,7 +17,7 @@ import {
   deleteMeetingQuietly,
   meetingsCall,
   newRunId,
-  openMyMeetingsFromMenu,
+  openMyMeetings,
   seedPerson,
   seedReadyMeeting,
   sharedSeedUserRoles,
@@ -56,7 +56,7 @@ test.describe('specs/20261104-meetings T86: meetings harness smoke', () => {
     await signInContext(context, holder)
     await page.goto('/')
     await expect(page.getByRole('button', { name: holder.name })).toBeVisible({ timeout: 30_000 })
-    await openMyMeetingsFromMenu(page, holder.name)
+    await openMyMeetings(page)
 
     await expect(page).toHaveURL(/\/my-meetings$/)
     await expect(page.getByRole('heading', { name: 'My meetings', level: 2 })).toBeVisible({ timeout: 20_000 })

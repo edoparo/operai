@@ -201,15 +201,18 @@ describe('/my-meetings/$ — the ungated, identity-scoped route (AC-10.1, AC-10.
     expect(screen.getByRole('button', { name: 'Consultant' })).not.toBeNull()
   })
 
-  it('is reached through the "My meetings" menu row from any tool', async () => {
+  // 2026-12-17 (owner): the user menu no longer offers "My meetings" (the sidebar's Meetings is the way in). The route
+  // stays: every meeting link in the suite (notifications, calendar events, CRM, Hours) points at /my-meetings/m/<id>.
+  it('is no longer a user menu row, while the route still serves a meeting link', async () => {
     grantApps(['estimai'])
-    const { router } = await renderShellAt('/estimai')
+    await renderShellAt('/estimai')
     await screen.findByTestId('estimai-app')
-
     fireEvent.click(screen.getByRole('button', { name: 'Consultant' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'My meetings' }))
+    expect(screen.queryByRole('menuitem', { name: 'My meetings' })).toBeNull()
+    cleanup()
 
+    const { router } = await renderShellAt('/my-meetings/m/meeting-1')
     expect(await screen.findByTestId('my-meetings')).not.toBeNull()
-    expect(router.state.location.pathname).toBe('/my-meetings')
+    expect(router.state.location.pathname).toBe('/my-meetings/m/meeting-1')
   })
 })

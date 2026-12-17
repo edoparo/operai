@@ -27,7 +27,7 @@ import {
   deleteMeetingQuietly,
   meetingsAdmin,
   newRunId,
-  openMyMeetingsFromMenu,
+  openMyMeetings,
   personContext,
   seedPerson,
   seedReadyMeeting,
@@ -95,8 +95,8 @@ test.describe('specs/20261104-meetings T87: access journeys', () => {
       page.getByRole('navigation', { name: 'Tool navigation' }).getByRole('link', { name: 'Meetings' }),
     ).toHaveCount(0)
 
-    // ...but My meetings is one click away in the user menu (AC-10.1).
-    await openMyMeetingsFromMenu(page, reader.name)
+    // ...but My meetings is still theirs, at its address and through every meeting link (AC-10.1, amended 2026-12-17).
+    await openMyMeetings(page)
     await expect(page).toHaveURL(/\/my-meetings$/)
     await expect(page.getByRole('heading', { name: 'My meetings', level: 2 })).toBeVisible({ timeout: 30_000 })
 

@@ -189,9 +189,30 @@ export function Menu({
   )
 }
 
-export type MenuItemProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'role' | 'type'>
+export type MenuItemProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'role' | 'type'> & {
+  /**
+   * `danger`: an action that ends something (Sign out), drawn in the danger text colour so it stands apart from the
+   * places the menu leads to. A link item takes the same look with `className="menu-item menu-item-danger"`.
+   */
+  tone?: 'danger'
+}
 
-/** MenuItem — an action in a Menu. A link item is a `<Link role="menuitem" className="menu-item">`. */
-export function MenuItem({ className, ...rest }: MenuItemProps) {
-  return <button type="button" role="menuitem" className={cx('menu-item', className)} {...rest} />
+/**
+ * MenuItem — an action in a Menu. A link item is a `<Link role="menuitem" className="menu-item">`. An item may start
+ * with an `<Icon>` (decorative: the item's text names it); the item lays the icon and the text out in one row.
+ */
+export function MenuItem({ className, tone, ...rest }: MenuItemProps) {
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      className={cx('menu-item', tone === 'danger' && 'menu-item-danger', className)}
+      {...rest}
+    />
+  )
+}
+
+/** MenuSeparator — a rule between groups of items. Not an item: the arrows skip it. */
+export function MenuSeparator() {
+  return <div role="separator" className="menu-separator" />
 }
