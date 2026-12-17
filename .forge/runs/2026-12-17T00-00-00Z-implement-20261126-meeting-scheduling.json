@@ -1,0 +1,67 @@
+{
+  "schema": "wellforge-run/v1",
+  "run_id": "2026-12-17T00-00-00Z-implement-20261126-meeting-scheduling",
+  "command": "implement",
+  "feature": "20261126-meeting-scheduling",
+  "rigor": "production",
+  "started": "2026-12-17T00:00:00Z",
+  "finished": "2026-12-17T01:40:00Z",
+  "agents": [
+    {
+      "agent": "main-loop",
+      "tasks": [
+        "T61",
+        "T64"
+      ],
+      "outcome": "completed",
+      "commits": [
+        "4e568674",
+        "38dcb9b9",
+        "e38fc144",
+        "cc9501fe",
+        "562bde2a"
+      ],
+      "note": "first live e2e (12/12) on an isolated stack; production defect D-E1 fixed and released as meetings-api 0.6.5"
+    },
+    {
+      "agent": "evaluator",
+      "outcome": "PASS",
+      "score": 80.0
+    }
+  ],
+  "drift_events": [
+    {
+      "agent": "main-loop",
+      "artifact": "plan.md",
+      "summary": "origin-task read named GET /activities/{id}, a route activities-api never had; now GET /activities?ids= (amendment 8)",
+      "resolved": true
+    }
+  ],
+  "env_faults": [
+    {
+      "agent": "main-loop",
+      "class": "secret env",
+      "detail": "the e2e stack expects the shared :5435 Postgres and 1Password secrets",
+      "resolved_by": "isolated stack: own databases on :5446, throwaway secrets, private MinIO :9446, direnv shim"
+    }
+  ],
+  "verdicts": {
+    "qe": "PASS",
+    "security": "PASS",
+    "eval": "PASS"
+  },
+  "security": {
+    "notes": [
+      "owasp-report.md: PASS-WITH-FINDINGS at T62, F1-F7 low all closed; I2 (info) open: no guard that the calendar service account differs from the AI one",
+      "meetings-api 0.6.5 changed the origin-task access check (same read rules, fail closed) and was released without a separate OWASP pass; the eval flagged it"
+    ]
+  },
+  "qe": {
+    "source": "qe-report.md round 3 PASS plus \u00a7 Live e2e (T61) 2026-12-17, 12/12"
+  },
+  "result": "completed",
+  "tokens": null,
+  "cost_usd": null,
+  "terse": false,
+  "control_run_id": null
+}
