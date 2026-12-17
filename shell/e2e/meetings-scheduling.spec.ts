@@ -88,9 +88,28 @@ async function open(page: Page, url: string, heading: string | RegExp): Promise<
   await expect(page.getByRole('heading', { name: heading }).first()).toBeVisible({ timeout: 30_000 })
 }
 
-/** The CRM activity row of a meeting on a deal's timeline (its container, not the parts inside it). */
+/**
+ * Opens a project task's drawer from its card with the keyboard (focus, Enter) and returns the drawer's content. Not
+ * helpers/taskBoard's click helper: for a person who may not move the task, the shared Board spreads dnd-kit's attributes
+ * on a card it never drags, so the card says `aria-disabled="true"` (yet opens), and Playwright refuses to click a
+ * "disabled" element. Enter is the board's own way to open a card (operai-ui Board, `onKeyDown`).
+ */
+async function openProjectTask(page: Page, taskId: string) {
+  await page.getByTestId(`project-task-${taskId}`).focus()
+  await page.keyboard.press('Enter')
+  const details = page.getByTestId(`project-task-${taskId}-details`)
+  await expect(details).toBeVisible({ timeout: 15_000 })
+  return details
+}
+
+/**
+ * The CRM activity row of a meeting on a deal's timeline (its container, not the parts inside it). Its link is "Open meeting";
+ * the row of a task scheduled from links to the same meeting by its title, so the link's text is what tells the two apart.
+ */
 const activityOf = (page: Page, meetingId: string) =>
-  page.getByTestId(/^crm-activity-[a-z0-9]+$/).filter({ has: page.locator(`a[href="/my-meetings/m/${meetingId}"]`) })
+  page
+    .getByTestId(/^crm-activity-(?!card$|list$)[a-z0-9]+$/)
+    .filter({ has: page.locator(`a[href="/my-meetings/m/${meetingId}"]`, { hasText: 'Open meeting' }) })
 
 test.describe.configure({ mode: 'serial' })
 
@@ -201,7 +220,7 @@ test.describe('specs/20261126-meeting-scheduling T61: schedule from a task, the 
     const company = await createCompanyViaApi(admin, `Sched task Co ${runId}`)
     deal = await createDealViaApi(admin, company.id, `Sched task deal ${runId}`)
     crmSubject = `Call the buyer ${runId}`
-    crmTaskId = (await createTaskViaApi(admin, { subject: crmSubject, dealId: deal.id })).id
+    crmTaskId = (await createTaskViaApi(admin, { subject: crmSubject, companyId: company.id, dealId: deal.id })).id
     project = await setTeamViaApi(
       admin,
       await createProjectViaApi(admin, `Sched project ${runId}`),
@@ -261,7 +280,11 @@ test.describe('specs/20261126-meeting-scheduling T61: schedule from a task, the 
     await expect(otherLine).not.toContainText(title)
     await expect(other.getByTestId(`scheduled-meeting-${meetingId}-link`)).toHaveCount(0)
     await expect(otherLine.locator('a, button, [tabindex]')).toHaveCount(0)
-    await expect(other.getByText(title)).toHaveCount(0)
+    // A1 is about the TASK line only. The deal's timeline keeps showing the meeting activity with its title to every reader of the
+    // deal (specs/20261104-meetings AC-14.2, AC-14.4: "the activity still shows title and date"), so the title is on the page once,
+    // there and nowhere else.
+    await expect(other.getByText(title)).toHaveCount(1)
+    await expect(activityOf(other, meetingId)).toContainText(title)
     await otherCtx.close()
   })
 
@@ -270,7 +293,8 @@ test.describe('specs/20261126-meeting-scheduling T61: schedule from a task, the 
     const ctx = await personContext(browser, projectOpener)
     const page = await ctx.newPage()
     await open(page, `/projects/${project.id}`, `Sched project ${runId}`)
-    await page.getByTestId(`project-task-${projectTaskId}-schedule`).click()
+    // The project's tasks are a board: the task's actions and its meeting lines are in its drawer, opened from its card.
+    await (await openProjectTask(page, projectTaskId)).getByTestId(`project-task-${projectTaskId}-schedule`).click()
     await expect(page).toHaveURL(/\/meetings\/schedule\?.*hostApp=projects.*hostType=project/)
     await expect(page.getByTestId('meetings-schedule-form')).toBeVisible({ timeout: 30_000 })
     await expect(page.getByText('From task')).toBeVisible()
@@ -296,6 +320,7 @@ test.describe('specs/20261126-meeting-scheduling T61: schedule from a task, the 
     )
 
     await open(page, `/projects/${project.id}`, `Sched project ${runId}`)
+    await openProjectTask(page, projectTaskId)
     await expect(page.getByTestId(`scheduled-meeting-${first}`)).toBeVisible({ timeout: 60_000 })
     await expect(page.getByTestId(`scheduled-meeting-${second}`)).toBeVisible()
     await expect(page.getByTestId(`scheduled-meeting-${first}-link`)).toHaveText(title)
@@ -310,6 +335,7 @@ test.describe('specs/20261126-meeting-scheduling T61: schedule from a task, the 
     const otherCtx = await personContext(browser, projectReader)
     const other = await otherCtx.newPage()
     await open(other, `/projects/${project.id}`, `Sched project ${runId}`)
+    await openProjectTask(other, projectTaskId)
     for (const id of [first, second]) {
       const line = other.getByTestId(`scheduled-meeting-${id}`)
       await expect(line).toBeVisible({ timeout: 60_000 })
@@ -333,7 +359,7 @@ test.describe('specs/20261126-meeting-scheduling T61: cancel and delete (AC-4.3,
     const admin = await activitiesAdmin()
     const company = await createCompanyViaApi(admin, `Sched cancel Co ${runId}`)
     deal = await createDealViaApi(admin, company.id, `Sched cancel deal ${runId}`)
-    taskId = (await createTaskViaApi(admin, { subject: `Prepare the offer ${runId}`, dealId: deal.id })).id
+    taskId = (await createTaskViaApi(admin, { subject: `Prepare the offer ${runId}`, companyId: company.id, dealId: deal.id })).id
   })
 
   test.afterAll(async () => {
@@ -358,7 +384,7 @@ test.describe('specs/20261126-meeting-scheduling T61: cancel and delete (AC-4.3,
 
     // Keep meeting: the dialog closes, the meeting is as it was.
     await page.getByRole('button', { name: 'Cancel meeting' }).click()
-    const dialog = page.getByRole('dialog', { name: 'Cancel this meeting?' })
+    const dialog = page.getByRole('alertdialog', { name: 'Cancel this meeting?' })
     await expect(dialog).toBeVisible()
     await expect(dialog).toContainText('The calendar event is cancelled and Google tells the invitees.')
     await dialog.getByRole('button', { name: 'Keep meeting' }).click()
@@ -367,7 +393,7 @@ test.describe('specs/20261126-meeting-scheduling T61: cancel and delete (AC-4.3,
 
     // Cancel meeting: the page stays, read-only, with the cancelled state.
     await page.getByRole('button', { name: 'Cancel meeting' }).click()
-    await page.getByRole('dialog', { name: 'Cancel this meeting?' }).getByRole('button', { name: 'Cancel meeting' }).click()
+    await page.getByRole('alertdialog', { name: 'Cancel this meeting?' }).getByRole('button', { name: 'Cancel meeting' }).click()
     await expect(page.getByTestId('meetings-saved')).toContainText('Meeting cancelled. Google told the invitees.', { timeout: 30_000 })
     await expect(page.getByTestId('meetings-cancelled-banner')).toContainText('This meeting was cancelled.')
     await expect(page.getByText('Cancelled', { exact: true }).first()).toBeVisible()
@@ -399,7 +425,7 @@ test.describe('specs/20261126-meeting-scheduling T61: cancel and delete (AC-4.3,
 
     await open(page, `/meetings/m/${id}`, title)
     await page.getByRole('button', { name: 'Delete meeting' }).click()
-    const dialog = page.getByRole('dialog')
+    const dialog = page.getByRole('alertdialog')
     await expect(dialog).toContainText('Its calendar event is cancelled and Google tells the invitees.')
     await dialog.getByRole('checkbox').check()
     await dialog.getByRole('button', { name: 'Delete meeting' }).click()
@@ -422,7 +448,7 @@ test.describe('specs/20261126-meeting-scheduling T61: cancel and delete (AC-4.3,
     const page = await ctx.newPage()
     await open(page, `/meetings/m/${id}`, title)
     await page.getByRole('button', { name: 'Delete meeting' }).click()
-    const dialog = page.getByRole('dialog')
+    const dialog = page.getByRole('alertdialog')
     await expect(dialog).toBeVisible()
     await expect(dialog).not.toContainText('calendar event')
     await dialog.getByRole('button', { name: /^Cancel$/ }).click()
@@ -477,7 +503,7 @@ test.describe('specs/20261126-meeting-scheduling T61: a move made in Google (AC-
     await expect(announcement).toContainText('The planned time changed in Google Calendar:', { timeout: 150_000 })
     await expect(focus).toBeFocused()
     // The page now shows the moved range too (the planned time fact), not only the announcement.
-    await expect(page.getByText('Planned time')).toBeVisible()
+    await expect(page.getByTestId('meetings-details-card').getByText('Planned time', { exact: true })).toBeVisible()
     await ctx.close()
   })
 })

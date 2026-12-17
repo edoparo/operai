@@ -160,7 +160,9 @@ test.describe('specs/20261126-meeting-scheduling T61: the Calendar page', () => 
     // After the toolbar the next stop is the grid: a named, focusable region (so the keyboard can scroll it).
     await page.getByRole('button', { name: 'Day', exact: true }).focus()
     await page.keyboard.press('Tab')
-    await expect(page.getByRole('region', { name: 'Calendar' })).toBeFocused()
+    // The grid region (named "Calendar", design.md S6); the page <section> is a region with the same name, so pin it by test id.
+    await expect(page.getByTestId('calendar-grid')).toBeFocused()
+    await expect(page.getByTestId('calendar-grid')).toHaveAttribute('role', 'region')
 
     // Read only: nothing on the page creates an event (AC-8.7).
     await expect(page.getByTestId('meetings-calendar-page').getByRole('button', { name: /create|new event|add event|schedule/i })).toHaveCount(0)

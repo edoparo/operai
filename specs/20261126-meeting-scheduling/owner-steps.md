@@ -204,7 +204,7 @@ verdict PASS; T63 passed with your go recorded.
 the webhook and the jobs stop acting on Google, existing meetings and their data stay (an event already in Google stays there and is
 not touched). To also stop pushes for good, stop the active channels first (or let them expire, at most about a week) and, if the key
 may be compromised, delete it (step 2) and remove the delegation (step 3). The UIs tolerate `off`; no UI rollback is required.
-- Verify: scheduling a meeting now answers the not-available message; `GET` of the notifications route still answers 204.
+- Verify: scheduling a meeting now answers the not-available message; a `POST` to the notifications route still answers 204 (the route takes POST only; a GET gets 404).
 
 ## 8. Deactivating a person (R5)
 

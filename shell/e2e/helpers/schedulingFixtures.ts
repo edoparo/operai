@@ -141,8 +141,8 @@ export interface ScheduleInput {
   originTaskId?: string
 }
 
-let keyCounter = 0
-const newKey = (): string => `e2e-${Date.now()}-${Math.floor(Math.random() * 1e9)}-${++keyCounter}`
+/** meetings-api takes a UUID as the key (scheduleService.ts, 422 `invalid` otherwise), like the form sends. */
+const newKey = (): string => crypto.randomUUID()
 
 /** Schedules a meeting through the API (setup only: the journeys that test the form use the form). One fresh idempotency key. */
 export async function scheduleViaApi(session: SeededSession, input: ScheduleInput): Promise<ScheduledMeetingRow> {
@@ -237,8 +237,13 @@ export async function simulateGoogleMove(
   const meetingUrl = new RegExp(`/meetings/${meetingId}(\\?.*)?$`)
 
   await page.route(stateUrl, async (route) => {
-    const real = await route.fetch()
-    if (!armed || real.status() !== 200) return route.fulfill({ response: real })
+    if (!armed) return route.fulfill({ response: await route.fetch() })
+    // The page asks with `If-None-Match` (the tag of what it shows), and the server rightly answers 304: nothing moved on ITS
+    // side. Armed, the stand-in asks without the tag, so it has the full state to move (the moved version is a new tag anyway).
+    const headers = { ...route.request().headers() }
+    delete headers['if-none-match']
+    const real = await route.fetch({ headers })
+    if (real.status() !== 200) return route.fulfill({ response: real })
     const state = (await real.json()) as { scheduleVersion: number } & Json
     return route.fulfill({
       response: real,
