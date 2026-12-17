@@ -1,5 +1,6 @@
 /**
- * The seven wizard seeds (specs/20261115-crm-offer-wizard T24; AC-9.1, AC-9.2): lazy, idempotent, welld_ch only,
+ * The seven wizard seeds (specs/20261115-crm-offer-wizard T24; AC-9.1, AC-9.2): lazy, idempotent, welld_ch and, since
+ * 2026-12-17, welld_it with Italian terms,
  * triggered only by `formats` including `wizard`, followed by supersession of the Italian legacy templates.
  */
 
@@ -7,6 +8,7 @@ import { beforeEach, describe, expect, it } from "bun:test";
 import { parseTemplate } from "../offers/engine/syntax";
 import { call, db, makeWizardTemplate, resetWorld } from "../test-support/world";
 import { WELLD_CH_IT_V1, WELLD_CH_IT_V1_RENAMES } from "./wizardSeeds/welldChIt";
+import { SWISS, WELLD_IT_IT_V1 } from "./wizardSeeds/welldItIt";
 
 /** Name, description and uses as the mockup's `window.__WIZ__.templates` carries them (the mockup is not imported). */
 const EXPECTED = [
@@ -84,13 +86,44 @@ describe("the wizard seeds (AC-9.1, AC-9.2)", () => {
     expect(await wizardRows()).toHaveLength(0);
   });
 
-  it("welld_it gets none", async () => {
+  it("welld_it gets the same seven, made Italian, under its own keys, and its Italian legacy templates are archived (owner 2026-12-17)", async () => {
     const res = await read("entity=welld_it&formats=wizard");
     expect(res.status).toBe(200);
-    expect(res.json.items).toHaveLength(0);
-    expect(await wizardRows("welld_it")).toHaveLength(0);
-    // and its legacy defaults stay active
-    expect(await db.offerTemplate.count({ where: { entity: "welld_it", archivedAt: null } })).toBeGreaterThan(0);
+    const items = res.json.items as { name: string; description: string; uses: string[]; language: string; seeded: boolean }[];
+    expect(items).toHaveLength(7);
+    for (const [code, name, description, uses] of EXPECTED) {
+      expect(items.find((item) => item.name === name), code).toMatchObject({ description, uses, language: "it", seeded: true });
+    }
+    const rows = await wizardRows("welld_it");
+    expect(rows.map((row) => row.seedKey).sort()).toEqual(EXPECTED.map(([code]) => `welld-it-it-v1:${code}`).sort());
+    for (const row of rows) {
+      expect(row.source, row.name).not.toMatch(SWISS);
+      expect(parseTemplate(row.source ?? "").problems.filter((problem) => problem.severity === "error"), row.name).toEqual([]);
+    }
+    const legacy = await db.offerTemplate.findMany({ where: { entity: "welld_it", format: "sections" } });
+    expect(legacy.length).toBeGreaterThan(0);
+    for (const row of legacy) expect(row.archivedAt !== null, `${row.language} ${row.name}`).toBe(row.language === "it");
+    // welld_ch is untouched by welld_it's read
+    expect(await wizardRows("welld_ch")).toHaveLength(0);
+    // idempotent
+    const before = await db.offerTemplate.findMany({ orderBy: { id: "asc" }, select: { id: true, version: true, archivedAt: true } });
+    await read("entity=welld_it&formats=wizard");
+    expect(await db.offerTemplate.findMany({ orderBy: { id: "asc" }, select: { id: true, version: true, archivedAt: true } })).toEqual(before);
+  });
+
+  it("welld_it's texts carry the owner's Italian terms in place of the Swiss ones, and nothing else differs in shape", () => {
+    const all = WELLD_IT_IT_V1.map((seed) => seed.source).join("\n");
+    expect(all).toContain("il foro competente è quello di Milano.");
+    expect(all).toContain("Si applica il diritto italiano.");
+    expect(all).toContain("le trasferte in Lombardia.");
+    expect(all).toContain("giorni festivi nazionali italiani");
+    expect(all).toContain("data center nell'Unione europea");
+    expect(all).toContain("Garante per la protezione dei dati personali");
+    expect(all).toContain("140 [VALUTA]/ora + IVA");
+    expect(all).not.toMatch(SWISS);
+    for (const [i, seed] of WELLD_IT_IT_V1.entries()) {
+      expect(seed.source.split("\n").length, seed.code).toBe(WELLD_CH_IT_V1[i]!.source.split("\n").length);
+    }
   });
 
   it("an active template that already has a seed's name does not fail the read: that seed waits, the rest are created", async () => {

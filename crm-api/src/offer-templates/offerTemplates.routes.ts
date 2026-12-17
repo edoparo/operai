@@ -66,6 +66,7 @@ import { DEFAULT_TEMPLATES_IT } from "../offers/defaultTemplates";
 import { behindWhere, reviseWizardSeeds } from "./wizardSeeds/revise";
 import { upgradeWizardSeeds } from "./wizardSeeds/upgrade";
 import { WELLD_CH_IT_V1 } from "./wizardSeeds/welldChIt";
+import { WELLD_IT_IT_V1 } from "./wizardSeeds/welldItIt";
 import {
   assertNotLastActive,
   assertNotSuperseded,
@@ -324,7 +325,8 @@ export async function seedTemplatesIfEmpty(entity: Entity): Promise<void> {
 }
 
 /**
- * Inserts the wizard seeds of an entity (specs/20261115-crm-offer-wizard AC-9.1, DD-10): only `welld_ch`, only the
+ * Inserts the wizard seeds of an entity (specs/20261115-crm-offer-wizard AC-9.1, DD-10): `welld_ch` here, `welld_it`
+ * through `seedItalianWizardTemplates` (since 2026-12-17); only the
  * seeds whose `seedKey` has NO row at all (an archived seed is never re-created), as `system:crm-api`, and the
  * Italian legacy templates archived in the same transaction (supersession, AC-9.2), BEFORE the insert so a legacy
  * "Formazione" does not refuse the new one. Lazy and idempotent: the common case is one count and no lock.
@@ -334,6 +336,7 @@ export async function seedTemplatesIfEmpty(entity: Entity): Promise<void> {
  * archived unless at least one seed goes in, so an (entity, language) never ends with no active template.
  */
 export async function seedWizardTemplates(entity: Entity): Promise<void> {
+  if (entity === "welld_it") return seedItalianWizardTemplates();
   if (entity !== "welld_ch") return;
   const total = WELLD_CH_IT_V1.length;
   // The common case, no lock: no row still carries a first-set key (nothing to upgrade) and every code has a row under
@@ -380,6 +383,47 @@ export async function seedWizardTemplates(entity: Entity): Promise<void> {
         }),
         seedKey: seed.seedKey,
         seedRevision: seed.revision,
+        createdBy: SEED_AUTHOR,
+        updatedBy: SEED_AUTHOR,
+      })),
+    });
+  });
+}
+
+/**
+ * welld_it's seven wizard templates (owner, 2026-12-17; AC-9.1 as amended): the welld_ch texts made Italian
+ * (`wizardSeeds/welldItIt.ts`), inserted under `welld-it-it-v1:<code>` by the same rules as welld_ch's — only the keys
+ * with no row at all (an archived seed is never re-created), a name an active non-legacy template holds waits, and the
+ * Italian legacy templates are archived in the same transaction, before the insert. welld_it never held a first set,
+ * so there is nothing to upgrade or revise.
+ */
+async function seedItalianWizardTemplates(): Promise<void> {
+  const entity: Entity = "welld_it";
+  const keys = WELLD_IT_IT_V1.map((seed) => seed.seedKey);
+  if ((await db.offerTemplate.count({ where: { entity, seedKey: { in: keys } } })) >= keys.length) return;
+  await inTemplateTransaction(entity, async (tx) => {
+    const have = new Set(
+      (await tx.offerTemplate.findMany({ where: { entity, seedKey: { in: keys } }, select: { seedKey: true } })).map((row) => row.seedKey),
+    );
+    const missing = WELLD_IT_IT_V1.filter((seed) => !have.has(seed.seedKey));
+    if (missing.length === 0) return;
+    const staying = new Set(
+      (
+        await tx.offerTemplate.findMany({
+          where: { entity, archivedAt: null, NOT: { format: "sections", language: "it" } },
+          select: { name: true },
+        })
+      ).map((row) => row.name.toLowerCase()),
+    );
+    const insertable = missing.filter((seed) => !staying.has(seed.name.toLowerCase()));
+    if (insertable.length === 0) return;
+    await supersedeLegacy(tx, entity, "it", SEED_AUTHOR);
+    await tx.offerTemplate.createMany({
+      data: insertable.map((seed) => ({
+        entity,
+        ...wizardDataOf({ name: seed.name, language: "it", description: seed.description, uses: [...seed.uses], source: seed.source }),
+        seedKey: seed.seedKey,
+        seedRevision: 1,
         createdBy: SEED_AUTHOR,
         updatedBy: SEED_AUTHOR,
       })),

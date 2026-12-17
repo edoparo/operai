@@ -13,7 +13,6 @@ describe.each(['en', 'it'] as const)('the offer wizard names its text buttons wi
     ['Sections: restore wizard text', t.sections.restore('H'), t.edit.restore],
     ['Changed template: copy the text written for a section', t.sections.orphanCopy('H'), t.changed.dialog.copy],
     ['Template step: use template', t.template.useOf('N'), t.template.use],
-    ['Template step: use classic form', t.template.classic.useOf('N'), t.template.classic.use],
   ]
   it.each(pairs)('%s', (_what, name, visible) => {
     expect(name.toLowerCase()).toContain(visible.toLowerCase())

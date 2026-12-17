@@ -119,12 +119,6 @@ const en = {
     current: 'Current template',
     starting: 'Starting…',
     openSettings: 'Open Settings',
-    classic: {
-      title: 'Classic templates',
-      intro: 'These use the previous offer form.',
-      use: 'Use classic form',
-      useOf: (name: string) => `Use classic form for ${name}`,
-    },
     empty: {
       title: (entity: string) => `No offer templates for ${entity}`,
       body: 'Ask someone who manages deals for this entity to add one in Settings.',
@@ -554,12 +548,6 @@ const it: typeof en = {
     current: 'Template attuale',
     starting: 'Avvio…',
     openSettings: 'Apri Impostazioni',
-    classic: {
-      title: 'Template classici',
-      intro: 'Usano il modulo di offerta precedente.',
-      use: 'Usa il modulo classico',
-      useOf: (name: string) => `Usa il modulo classico per ${name}`,
-    },
     empty: {
       title: (entity: string) => `Nessun template di offerta per ${entity}`,
       body: 'Chiedi a chi gestisce i deal di questa entità di aggiungerne uno in Impostazioni.',

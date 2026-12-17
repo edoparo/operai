@@ -289,51 +289,19 @@ describe('OffersCard — Edit and New revision by origin (AC-7.1, AC-7.2, AC-7.3
     expect(window.location.search).toContain('offer=o2')
   })
 
-  it('a classic offer goes to the wizard’s Template step when its language has a wizard template', async () => {
-    await mount({ offers: [{ ...OFFER, origin: 'sections' }] })
-    fireEvent.click(await screen.findByTestId('crm-offer-edit-o2'))
-    await waitFor(() => expect(window.location.pathname).toBe('/deals/d1/offer'))
-    expect(window.location.search).toContain('kind=edit')
-    expect(window.location.search).toContain('offer=o2')
-    expect(requests()).not.toContain('POST /deals/d1/offer-draft')
-  })
-
-  it('a classic offer opens the legacy dialog when its language has no wizard template', async () => {
-    await mount({
-      offers: [{ ...OFFER, origin: 'sections', language: 'en' }],
-      routes: {
-        'GET /contacts': () => ({ status: 200, body: page([]) }),
-        'GET /deals/d1/offers/o2/form': () => ({
-          status: 200,
-          body: {
-            templateId: 't-en',
-            templateName: 'Standard EN',
-            language: 'en',
-            currency: 'CHF',
-            salutation: 'Dear Sir or Madam,',
-            clientLines: ['Acme SA'],
-            opening: 'As sent.',
-            sections: [{ heading: 'Object', body: 'Rebuild.', costs: false }],
-            costColumns: { position: true, unit: true },
-            showTotal: true,
-            costLines: [{ description: 'Development', kind: 'one_off', unitCents: 1_000_000, percentBp: null, quantity: 10 }],
-            acceptanceLabel: null,
-            annex: false,
-            validityDays: 30,
-            aiAssisted: false,
-            manDays: 10,
-            contactIds: [],
-            attachmentIds: [],
-            version: 3,
-            sent: false,
-          },
-        }),
-      },
-    })
-    fireEvent.click(await screen.findByTestId('crm-offer-edit-o2'))
-    expect(await screen.findByRole('dialog', { name: /Edit offer/ })).not.toBeNull()
-    expect(window.location.pathname).toBe('/deals/d1')
-  })
+  it.each(['it', 'en'] as const)(
+    'a classic offer in %s goes to the wizard’s Template step, never a legacy form, without asking for the templates (owner 2026-12-17)',
+    async (language) => {
+      await mount({ offers: [{ ...OFFER, origin: 'sections', language }] })
+      fireEvent.click(await screen.findByTestId('crm-offer-edit-o2'))
+      await waitFor(() => expect(window.location.pathname).toBe('/deals/d1/offer'))
+      expect(window.location.search).toContain('kind=edit')
+      expect(window.location.search).toContain('offer=o2')
+      expect(requests()).not.toContain('POST /deals/d1/offer-draft')
+      expect(requests().some((request) => request.startsWith('GET /offer-templates'))).toBe(false)
+      expect(screen.queryByRole('dialog')).toBeNull()
+    },
+  )
 
   it('an offer from before the origin existed counts as classic', async () => {
     const { origin: _origin, ...older } = OFFER // eslint-disable-line @typescript-eslint/no-unused-vars

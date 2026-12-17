@@ -644,7 +644,6 @@ function Workspace({ deal, titleId }: { deal: Deal; titleId: string }) {
     currentTemplateId: meta?.template.id ?? null,
     onChoose: choose,
     onEditLatest: editLatest,
-    onClassicGenerated: generated,
   }
 
   const header = {

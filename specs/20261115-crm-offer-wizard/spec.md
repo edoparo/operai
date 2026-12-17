@@ -392,6 +392,10 @@ so that I do not re-enter what it already says.
   or revises it, then it opens the way it did before this spec (the dialog of specs/20261102-crm-offer-document)
   while its entity and language have no wizard template; otherwise the wizard opens on the
   Template step, with the client block and contacts of that offer prefilled.
+  *Amended 2026-12-17 (owner): the dialog of specs/20261102-crm-offer-document is removed from
+  crm-ui. Every offer made before this spec opens the wizard on the Template step, whatever its
+  entity and language, and the Template step lists wizard templates only (no classic template,
+  no legacy form). An entity with no wizard template shows the step's empty state.*
 
 ### US-8 wellD maintains its templates in Settings
 
@@ -436,6 +440,12 @@ ever left unable to make an offer.
   Formazione, Consulenza e assessment, Servizi a canone, Progetto a corpo con SLA. Their
   texts, labels, hints, defaults and steps are the mockup's, except for the differences
   listed in AC-9.6. *(delegated amendment SA-4, 2026-11-15 — confirmed by the owner 2026-11-15)*
+  *Amended 2026-12-17 (owner): entity `welld_it` gets the same seven, in Italian, under its own seed
+  keys (`welld-it-it-v1:<code>`), made from the welld_ch texts with every Swiss reference replaced
+  as the owner chose: court of Milan and Italian law, travel in Lombardy, Italian national holidays,
+  data centres in the European Union, the GDPR, the Italian data-protection law and the Garante
+  instead of the LPD and the IFPDT, and the rate written "140 [VALUTA]/ora + IVA". The first wizard
+  read of `welld_it` seeds them and archives its Italian legacy templates (AC-9.2).*
 - **AC-9.2** For each entity and language, the existing templates of specs/20261102-crm-offer-document are
   archived when that entity and language get their first wizard template, and not before
   *(owner)*. Until then, offers for that entity and language are generated with the dialog

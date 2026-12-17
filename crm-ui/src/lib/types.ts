@@ -203,9 +203,6 @@ export type Offer = {
 
 export type OfferOrigin = 'summary' | 'sections' | 'wizard'
 
-/** The dialog's prefill from an existing offer: to edit it, or to start its next revision. */
-export type OfferForm = OfferDraft & { contactIds: string[]; attachmentIds: string[]; version: number; sent: boolean }
-
 export type Attachment = {
   id: string
   fileName: string
@@ -261,33 +258,6 @@ export type OfferTemplate = OfferTemplateContent & {
   updatedBy: PersonRef
   updatedAt: string
   createdAt: string
-}
-
-export type DraftCostLine = {
-  description: string
-  kind: CostKind
-  unitCents: number | null
-  percentBp: number | null
-  quantity: number
-}
-
-export type OfferDraft = {
-  templateId: string
-  templateName: string
-  language: OfferLanguage
-  currency: Currency
-  salutation: string
-  clientLines: string[]
-  opening: string
-  sections: OfferSection[]
-  costColumns: CostColumns
-  showTotal: boolean
-  costLines: DraftCostLine[]
-  acceptanceLabel: string | null
-  annex: boolean
-  validityDays: number
-  aiAssisted: boolean
-  manDays: number
 }
 
 export type PipelineTotal = { currency: Currency; amountCents: number; weightedCents: number }

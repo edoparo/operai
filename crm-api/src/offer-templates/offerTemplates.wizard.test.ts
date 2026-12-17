@@ -22,7 +22,7 @@ describe("wizard templates: the formats filter (AC-1.1)", () => {
   beforeEach(resetWorld);
 
   it("lists legacy rows only without `formats`, wizard rows with `formats=wizard`, both with `sections,wizard`", async () => {
-    await list("entity=welld_it"); // the first read of an entity seeds the legacy defaults (welld_it: no wizard seeds, T24)
+    await list("entity=welld_it"); // the first read of an entity seeds the legacy defaults (its wizard seeds come with `formats=wizard`)
     const wizard = await makeWizardTemplate({ entity: "welld_it", name: "Wizard one", description: "One line", uses: ["a", "b"] });
 
     const plain = (await list("entity=welld_it")).json.items as { id: string; format: string }[];
@@ -30,7 +30,8 @@ describe("wizard templates: the formats filter (AC-1.1)", () => {
     expect(plain.every((t) => t.format === "sections")).toBe(true);
     expect(plain.some((t) => t.id === wizard.id)).toBe(false);
 
-    const only = (await list("entity=welld_it&formats=wizard")).json.items;
+    // welld_it's seven seeds (owner 2026-12-17) are listed too; the hand-made one is the only unseeded row
+    const only = ((await list("entity=welld_it&formats=wizard")).json.items as { seeded: boolean }[]).filter((t) => !t.seeded);
     expect(only).toHaveLength(1);
     expect(only[0]).toMatchObject({
       id: wizard.id,
@@ -49,8 +50,9 @@ describe("wizard templates: the formats filter (AC-1.1)", () => {
 
     const both = (await list("entity=welld_it&formats=sections,wizard")).json.items as { format: string }[];
     expect(new Set(both.map((t) => t.format))).toEqual(new Set(["sections", "wizard"]));
-    expect(both).toHaveLength(plain.length + 1);
-    expect((await list("entity=welld_it&formats=sections")).json.items).toHaveLength(plain.length);
+    // the wizard read archived the Italian legacy rows (supersession), so the legacy count is taken after it
+    const sections = (await list("entity=welld_it&formats=sections")).json.items as unknown[];
+    expect(both).toHaveLength(sections.length + 8);
   });
 
   it("a legacy row carries the new members as nothing: no description, no uses, no source, not seeded", async () => {
@@ -166,8 +168,8 @@ describe("wizard templates: create, duplicate (AC-8.1, AC-9.3)", () => {
     });
     expect(it.status).toBe(201);
     expect(it.json).toMatchObject({ entity: "welld_it", language: "en", format: "wizard", seeded: false });
-    const items = (await list("entity=welld_it&formats=wizard")).json.items;
-    expect(items.map((t: { name: string }) => t.name)).toEqual(["English project"]);
+    const items = (await list("entity=welld_it&formats=wizard")).json.items as { name: string; seeded: boolean }[];
+    expect(items.filter((t) => !t.seeded).map((t) => t.name)).toEqual(["English project"]);
   });
 
   it("duplicates a wizard template as a wizard template under a fresh name, never seeded", async () => {

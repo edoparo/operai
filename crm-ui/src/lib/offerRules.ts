@@ -1,16 +1,12 @@
 /**
  * offerRules — the offer document's client-side rules (specs/20261102-crm-offer-document AC-3.3), the
- * same limits crm-api enforces on a template and on a generate body, so a form
- * never submits what the server will refuse. Pure: no React, no I/O. The
- * server stays the authority.
- *
- * Money is integer cents; a percentage discount is basis points. The totals use
- * the server's rules (`crm-api/src/offers/costs.ts`): line = unit × quantity,
- * percentage discount = round half up of (one-off sum × bp / 10 000).
+ * same limits crm-api enforces on a classic template, so a form never submits what the server will refuse.
+ * Pure: no React, no I/O. The server stays the authority. Money is integer cents; a percentage discount is
+ * basis points. (The 018 offer form and its live totals were removed on 2026-12-17.)
  */
 import { parseDecimal } from '@operai/ui'
 import { centsToInput } from './money'
-import type { CostColumns, CostKind, DraftCostLine, OfferSection, TemplateCostLine } from './types'
+import type { CostColumns, CostKind, OfferSection, TemplateCostLine } from './types'
 
 export const LIMITS = {
   sections: { min: 1, max: 15 },
@@ -184,94 +180,5 @@ export function templateLineToWire(line: TemplateLineDraft): TemplateCostLine {
   }
 }
 
-// ─── Offer cost lines (dialog state) ────────────────────────────────────────
-
-export type OfferLineDraft = {
-  description: string
-  kind: CostKind
-  /** A percentage is for discounts only. */
-  mode: 'fixed' | 'percent'
-  amount: string
-  quantity: string
-}
-
-export const blankOfferLine = (): OfferLineDraft => ({
-  description: '',
-  kind: 'one_off',
-  mode: 'fixed',
-  amount: '',
-  quantity: '1',
-})
-
-export function draftLineToState(line: DraftCostLine): OfferLineDraft {
-  return {
-    description: line.description,
-    kind: line.kind,
-    mode: line.percentBp !== null ? 'percent' : 'fixed',
-    amount:
-      line.percentBp !== null
-        ? basisPointsToText(line.percentBp)
-        : line.unitCents !== null
-          ? centsToInput(line.unitCents)
-          : '',
-    quantity: String(line.quantity),
-  }
-}
-
-export function checkOfferLines(lines: readonly OfferLineDraft[], columns: CostColumns): LinesCheck {
-  const items = lines.map((line) =>
-    checkLineShape(
-      {
-        description: line.description,
-        amountOk: line.mode === 'percent' ? basisPointsOfText(line.amount) !== null : centsOfText(line.amount) !== null,
-        quantityOk: quantityOfText(line.quantity) !== null,
-        quantityIsOne: line.mode === 'percent' ? true : quantityOfText(line.quantity) === 1,
-      },
-      columns.unit,
-    ),
-  )
-  const oneOff = lines.some((line) => line.kind === 'one_off')
-  return { list: countIssue(lines.length) ?? (oneOff ? null : 'oneOff'), items }
-}
-
 export const linesValid = (check: LinesCheck): boolean => check.list === null && check.items.every((item) => item === null)
 
-/** What the dialog sends for a valid line: a discount carries `unitCents` OR `percentBp`, never both and never null. */
-export function offerLineToWire(line: OfferLineDraft): {
-  description: string
-  kind: CostKind
-  unitCents?: number
-  percentBp?: number
-  quantity: number
-} {
-  const description = line.description.trim()
-  if (line.mode === 'percent') return { description, kind: line.kind, percentBp: basisPointsOfText(line.amount)!, quantity: 1 }
-  return { description, kind: line.kind, unitCents: centsOfText(line.amount)!, quantity: Number(line.quantity) }
-}
-
-// ─── Totals (the server's rules, for the live preview) ──────────────────────
-
-export type Totals = { oneOffCents: number; yearlyCents: number; discountsExceed: boolean }
-
-/** Totals of lines that are individually valid; invalid lines count as zero. */
-export function computeTotals(lines: readonly OfferLineDraft[]): Totals {
-  const fixed = lines.map((line) => {
-    if (line.mode === 'percent') return null
-    const unit = centsOfText(line.amount)
-    const quantity = quantityOfText(line.quantity)
-    return unit === null || quantity === null ? 0n : BigInt(unit) * BigInt(quantity)
-  })
-  const oneOffSum = lines.reduce((sum, line, index) => (line.kind === 'one_off' ? sum + (fixed[index] ?? 0n) : sum), 0n)
-  const totals = lines.map((line, index) => {
-    if (line.mode !== 'percent') return fixed[index]!
-    const bp = basisPointsOfText(line.amount)
-    return bp === null ? 0n : (oneOffSum * BigInt(bp) + 5_000n) / 10_000n
-  })
-  const sumOf = (kind: CostKind) => lines.reduce((sum, line, index) => (line.kind === kind ? sum + totals[index]! : sum), 0n)
-  const discounts = sumOf('discount')
-  return {
-    oneOffCents: Number(oneOffSum - discounts),
-    yearlyCents: Number(sumOf('yearly')),
-    discountsExceed: discounts > oneOffSum,
-  }
-}

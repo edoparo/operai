@@ -26,10 +26,7 @@ import type {
   EntityProfile,
   LeadSource,
   Offer,
-  OfferDraft,
-  OfferForm,
   OfferLanguage,
-  OfferSection,
   OfferTemplate,
   OfferTemplateContent,
   OfferTemplateRow,
@@ -40,8 +37,6 @@ import type {
   WizardContextResponse,
   WizardTemplate,
   WizardTemplateInput,
-  CostColumns,
-  CostKind,
   Page,
   PageQuery,
   PersonRef,
@@ -237,37 +232,7 @@ export const unlinkEstimate = (dealId: string) => sendJson<Deal>(estimatePath(de
 
 const offersPath = (dealId: string) => `/deals/${encodeURIComponent(dealId)}/offers`
 
-/** A cost line as sent: a discount carries `unitCents` OR `percentBp`, every other kind `unitCents` (never null). */
-export type OfferCostLineInput = {
-  description: string
-  kind: CostKind
-  unitCents?: number
-  percentBp?: number
-  quantity: number
-}
-
-export type OfferInput = {
-  templateId: string
-  salutation: string
-  clientLines: string[]
-  contactIds: string[]
-  opening: string
-  sections: OfferSection[]
-  costColumns: CostColumns
-  showTotal: boolean
-  costLines: OfferCostLineInput[]
-  acceptanceLabel: string | null
-  annex: boolean
-  attachmentIds: string[]
-  validityDays: number
-  aiAssisted: boolean
-}
-
-export const getOfferDraft = (dealId: string, templateId: string, aiAssisted: boolean, init?: Init) =>
-  getJson<OfferDraft>(`${offersPath(dealId)}/draft${query({ templateId, aiAssisted })}`, init)
-
 export const listOffers = (dealId: string, init?: Init) => getJson<{ items: Offer[] }>(offersPath(dealId), init)
-export const generateOffer = (dealId: string, input: OfferInput) => sendJson<Offer>(offersPath(dealId), 'POST', input)
 /** specs/20261101-crm US-7: the details already written for a source, most used first (matched in the browser). */
 export type SourceDetailSuggestion = { value: string; count: number }
 export const listSourceDetails = (source: 'event' | 'referral' | 'other', init?: Init) =>
@@ -278,12 +243,6 @@ export const getOfferSequence = (entity: Entity, init?: Init) =>
   getJson<OfferSequence>(`/offer-sequences/${encodeURIComponent(entity)}`, init)
 export const setOfferSequence = (entity: Entity, year: number, next: number) =>
   sendJson<OfferSequence>(`/offer-sequences/${encodeURIComponent(entity)}`, 'PUT', { year, next })
-/** specs/20261102-crm-offer-document US-7: an offer's own content, to edit it or to start the next revision from it. */
-export const getOfferForm = (dealId: string, offerId: string, init?: Init) =>
-  getJson<OfferForm>(`${offersPath(dealId)}/${encodeURIComponent(offerId)}/form`, init)
-/** Re-generates an offer that has not been sent: same reference, new PDF. */
-export const editOffer = (dealId: string, offerId: string, version: number, input: OfferInput) =>
-  sendJson<Offer>(`${offersPath(dealId)}/${encodeURIComponent(offerId)}`, 'PUT', input, version)
 /** Freezes the offer; the deal moves to "Offer sent" when it was before it. */
 export const markOfferSent = (dealId: string, offerId: string) =>
   sendJson<Offer>(`${offersPath(dealId)}/${encodeURIComponent(offerId)}/sent`, 'POST')
@@ -408,8 +367,6 @@ export async function fetchLetterheadBytes(url: string, init: { signal?: AbortSi
 export type OfferTemplateInput = OfferTemplateContent
 
 const templatePath = (id: string) => `/offer-templates/${encodeURIComponent(id)}`
-export const listOfferTemplates = (entity: Entity, includeArchived: boolean, init?: Init) =>
-  getJson<{ items: OfferTemplate[] }>(`/offer-templates${query({ entity, includeArchived })}`, init)
 export const getOfferTemplate = (id: string, init?: Init) => getJson<OfferTemplate>(templatePath(id), init)
 export const createOfferTemplate = (entity: Entity, input: OfferTemplateInput) =>
   sendJson<OfferTemplate>('/offer-templates', 'POST', { ...input, entity })

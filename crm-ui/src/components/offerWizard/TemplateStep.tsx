@@ -14,9 +14,7 @@ import {
 import { listOfferTemplatesOf } from '../../lib/crmApi'
 import { offerFailure } from '../../lib/offerErrors'
 import type {
-  ClassicTemplateRow,
   Deal,
-  Offer,
   OfferLanguage,
   OfferTemplateRow,
   WizardContextResponse,
@@ -25,7 +23,6 @@ import type {
 import { useCrmCapabilities } from '../../hooks/scopeContext'
 import { useResource } from '../../hooks/useResource'
 import { strings } from '../../strings'
-import GenerateOfferDialog from '../GenerateOfferDialog'
 import { LoadFailure, Loading } from '../LoadState'
 
 const t = strings.offerWizard
@@ -55,16 +52,14 @@ export interface TemplateStepProps {
   onChoose: (template: WizardTemplate) => Promise<void>
   /** "Edit it instead" on the unsent-offer notice. */
   onEditLatest: () => void
-  /** A classic offer was generated through the legacy dialog. */
-  onClassicGenerated: (offer: Offer) => void
 }
 
 const isWizard = (row: OfferTemplateRow): row is WizardTemplate => row.format === 'wizard'
 
 /**
  * The Template step (design S2; AC-1.1, AC-2.4, AC-6.5, AC-7.3, DD-9): the entity's active wizard templates as cards
- * grouped by language; below them the classic templates of a language that has none, which open the 018 form
- * unchanged. A new offer needs a ready estimate (or an admin's override) and no unsent newest offer; both leave the
+ * grouped by language. The 018 form is gone (owner, 2026-12-17): a classic offer is edited or revised here too, on a
+ * wizard template of any language. A new offer needs a ready estimate (or an admin's override) and no unsent newest offer; both leave the
  * cards `aria-disabled`, reachable, with the reason in their description. With a draft, choosing another template
  * asks first: the answers specific to the template are replaced, the client block is kept (the hook does that).
  */
@@ -76,13 +71,12 @@ export default function TemplateStep({
   currentTemplateId,
   onChoose,
   onEditLatest,
-  onClassicGenerated,
 }: TemplateStepProps) {
   const { entity } = deal
   const entityLabel = strings.badges.entity[entity]
   const { canManageDealsOf } = useCrmCapabilities()
   const load = useCallback(
-    (signal: AbortSignal) => listOfferTemplatesOf(entity, false, 'sections,wizard', { signal }),
+    (signal: AbortSignal) => listOfferTemplatesOf(entity, false, 'wizard', { signal }),
     [entity],
   )
   const templates = useResource(load)
@@ -97,7 +91,6 @@ export default function TemplateStep({
   const [switchBusy, setSwitchBusy] = useState(false)
   const [switchError, setSwitchError] = useState<string | null>(null)
   const [switched, setSwitched] = useState<string | null>(null)
-  const [classicOpen, setClassicOpen] = useState(false)
 
   const unsent = target === null && latestOffer !== null && !latestOffer.sent
   const blockedBy = [estimateState === 'missing' ? estimateId : null, unsent ? unsentId : null].filter(
@@ -108,17 +101,12 @@ export default function TemplateStep({
   const groups = useMemo(() => {
     const items = templates.data?.items ?? []
     const wizard = items.filter((row): row is WizardTemplate => isWizard(row) && !row.archived)
-    const wizardLanguages = new Set(wizard.map((row) => row.language))
-    const classic = items.filter(
-      (row): row is ClassicTemplateRow => !isWizard(row) && !row.archived && !wizardLanguages.has(row.language),
-    )
     const preferred = resolveLocale()
     const order = (languages: Iterable<OfferLanguage>) =>
       [...new Set(languages)].sort((a, b) => Number(b === preferred) - Number(a === preferred))
     return {
       languages: order(wizard.map((row) => row.language)),
       wizard,
-      classic: [...classic].sort((a, b) => a.name.localeCompare(b.name)),
     }
   }, [templates.data])
 
@@ -162,7 +150,7 @@ export default function TemplateStep({
   if (templates.status === 'loading') return <Loading label={t.page.loading} rows={3} />
   if (templates.status === 'error') return <LoadFailure error={templates.error} onRetry={templates.retry} />
 
-  const empty = groups.wizard.length === 0 && groups.classic.length === 0
+  const empty = groups.wizard.length === 0
   const uiLanguage = resolveLocale()
   const describedBy = blocked ? blockedBy.join(' ') : undefined
 
@@ -294,34 +282,6 @@ export default function TemplateStep({
         </LanguageGroup>
       ))}
 
-      {groups.classic.length > 0 ? (
-        <Card headingLevel={4} title={t.template.classic.title} data-testid="crm-wizard-template-classic">
-          <div className="flex flex-col gap-3">
-            <p className="text-sm text-soft">{t.template.classic.intro}</p>
-            <ul className="m-0 flex list-none flex-col gap-2 p-0">
-              {groups.classic.map((template) => (
-                <li key={template.id} className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="flex flex-wrap items-center gap-2 text-sm text-text">
-                    <span>{template.name}</span>
-                    <Badge>{strings.offers.languageName[template.language]}</Badge>
-                  </span>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    aria-label={t.template.classic.useOf(template.name)}
-                    aria-disabled={blocked || undefined}
-                    aria-describedby={describedBy}
-                    onClick={() => (blocked ? undefined : setClassicOpen(true))}
-                  >
-                    {t.template.classic.use}
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </Card>
-      ) : null}
-
       {switching ? (
         <ConfirmDialog
           title={t.template.switch.title}
@@ -339,16 +299,6 @@ export default function TemplateStep({
         </ConfirmDialog>
       ) : null}
 
-      {classicOpen ? (
-        <GenerateOfferDialog
-          deal={deal}
-          onCancel={() => setClassicOpen(false)}
-          onGenerated={(offer) => {
-            setClassicOpen(false)
-            onClassicGenerated(offer)
-          }}
-        />
-      ) : null}
     </div>
   )
 }

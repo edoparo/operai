@@ -1,7 +1,7 @@
 ---
 spec: 20261115
 generated: 2026-11-15
-synced: 2026-11-24
+synced: 2026-12-17
 ---
 
 
@@ -616,3 +616,12 @@ Handled by a `deps:` edge (the later task waits), or declared a shared append-on
 | `crm-ui/src/components/offerWizard/OfferWizard.tsx`, `DocumentPreview.tsx` | T65 (after D19 ab54f5f5) | — |
 
 No overlap was merged away: every chained pair is a different reviewable unit.
+
+## Amendment 2026-12-17 — WellD Italia's wizard templates and no legacy form (AC-9.1, AC-7.3 amended)
+
+- [x] T80: [BE] crm-api: welld_it's seven Italian wizard seeds, derived from the welld_ch texts by checked replacements (`wizardSeeds/welldItIt.ts`, throws when an anchor is missing or a Swiss reference survives), seeded on the first wizard read under `welld-it-it-v1:<code>` with the Italian legacy templates archived in the same transaction — refs: AC-9.1, AC-9.2 — deps: T24
+  - touch: `crm-api/src/offer-templates/wizardSeeds/welldItIt.ts`, `crm-api/src/offer-templates/offerTemplates.routes.ts`, `crm-api/src/offer-templates/offerTemplates.{seed,wizard}.test.ts`
+  - done when: `bun run typecheck && bun test` pass on the test database
+- [x] T81: [FE] crm-ui: the 018 offer dialog (`GenerateOfferDialog`) and everything only it used (API calls, cost-line editor, totals, strings) removed; a classic offer's Edit or New revision always opens the wizard's Template step; the Template step lists wizard templates only — refs: AC-7.3 — deps: T49, T51
+  - touch: `crm-ui/src/components/{OffersCard,CostLinesEditor}.tsx`, `crm-ui/src/components/offerWizard/TemplateStep.tsx`, `crm-ui/src/pages/OfferWizardPage.tsx`, `crm-ui/src/lib/{crmApi,offerRules,types}.ts`, `crm-ui/src/strings/{offers,offerWizard}.ts`, tests
+  - done when: `pnpm lint && pnpm build && pnpm test` pass

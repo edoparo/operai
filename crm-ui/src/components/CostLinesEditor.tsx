@@ -2,11 +2,10 @@ import type { ReactNode } from 'react'
 import { Button, Field, Icon, MoneyInput } from '@operai/ui'
 import {
   LIMITS,
-  blankOfferLine,
   blankTemplateLine,
   modesFor,
 } from '../lib/offerRules'
-import type { AmountMode, LineIssue, LinesCheck, OfferLineDraft, TemplateLineDraft } from '../lib/offerRules'
+import type { AmountMode, LineIssue, LinesCheck, TemplateLineDraft } from '../lib/offerRules'
 import { COST_KINDS } from '../lib/offerRules'
 import type { CostKind } from '../lib/types'
 import { strings } from '../strings'
@@ -217,124 +216,6 @@ export function TemplateCostLinesEditor({
           disabled={lines.length >= LIMITS.costLines.max}
           onClick={() => onChange([...lines, blankTemplateLine()])}
           data-testid="crm-template-costline-add"
-        >
-          {t.add}
-        </Button>
-      </div>
-    </fieldset>
-  )
-}
-
-/**
- * OfferCostLinesEditor — the cost lines of the offer being prepared, with the
- * amounts as decimal major units of the deal currency (converted to cents when
- * posted). Quantity is editable only when the unit columns are on.
- */
-export function OfferCostLinesEditor({
-  lines,
-  onChange,
-  check,
-  unitColumns,
-  currency,
-  disabled = false,
-}: {
-  lines: OfferLineDraft[]
-  onChange: (lines: OfferLineDraft[]) => void
-  check?: LinesCheck
-  unitColumns: boolean
-  currency: string
-  disabled?: boolean
-}) {
-  const t = strings.templates.costLines
-  const update = (index: number, patch: Partial<OfferLineDraft>) =>
-    onChange(lines.map((line, at) => (at === index ? { ...line, ...patch } : line)))
-  const setKind = (index: number, kind: CostKind) => {
-    // A percentage is for discounts only.
-    update(index, kind === 'discount' ? { kind } : { kind, mode: 'fixed' })
-  }
-  const error = check ? listText(check.list) : null
-  return (
-    <fieldset className="flex flex-col gap-3" disabled={disabled} data-testid="crm-offer-costlines">
-      <legend className="field-label">{t.legend}</legend>
-      {error && (
-        <p className="form-error" role="alert" data-testid="crm-offer-costlines-error">
-          {error}
-        </p>
-      )}
-      {lines.map((line, index) => {
-        const n = index + 1
-        const issue = check?.items[index] ?? null
-        const text = issueText(issue)
-        const percent = line.mode === 'percent'
-        return (
-          <Row
-            key={index}
-            n={n}
-            testId={`crm-offer-costline-${index}`}
-            removable={lines.length > LIMITS.costLines.min}
-            onRemove={() => onChange(lines.filter((_, at) => at !== index))}
-          >
-            <Field
-              label={`${t.description} (${n})`}
-              required
-              error={issue === 'descriptionRequired' || issue === 'descriptionTooLong' ? text : undefined}
-            >
-              {(control) => (
-                <input {...control} value={line.description} onChange={(event) => update(index, { description: event.target.value })} />
-              )}
-            </Field>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <KindSelect n={n} value={line.kind} onChange={(kind) => setKind(index, kind)} />
-              {line.kind === 'discount' && (
-                <Field label={`${t.amountMode} (${n})`}>
-                  {(control) => (
-                    <select
-                      {...control}
-                      value={line.mode}
-                      onChange={(event) => update(index, { mode: event.target.value as 'fixed' | 'percent' })}
-                    >
-                      <option value="fixed">{t.modes.fixed}</option>
-                      <option value="percent">{t.modes.percent}</option>
-                    </select>
-                  )}
-                </Field>
-              )}
-              <Field
-                label={`${percent ? t.percent : `${t.amount} (${currency})`} (${n})`}
-                hint={percent ? t.percentHint : undefined}
-                error={issue === 'amountInvalid' ? text : undefined}
-              >
-                {(control) => (
-                  <MoneyInput {...control} value={line.amount} onChange={(event) => update(index, { amount: event.target.value })} />
-                )}
-              </Field>
-              {unitColumns && !percent && (
-                <Field
-                  label={`${t.quantity} (${n})`}
-                  error={issue === 'quantityInvalid' || issue === 'quantityOne' ? text : undefined}
-                >
-                  {(control) => (
-                    <input
-                      {...control}
-                      inputMode="numeric"
-                      className="font-mono"
-                      value={line.quantity}
-                      onChange={(event) => update(index, { quantity: event.target.value })}
-                    />
-                  )}
-                </Field>
-              )}
-            </div>
-          </Row>
-        )
-      })}
-      <div>
-        <Button
-          size="sm"
-          variant="secondary"
-          disabled={lines.length >= LIMITS.costLines.max}
-          onClick={() => onChange([...lines, blankOfferLine()])}
-          data-testid="crm-offer-costline-add"
         >
           {t.add}
         </Button>

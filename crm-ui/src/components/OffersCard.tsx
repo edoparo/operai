@@ -25,7 +25,6 @@ import {
   getDeal,
   getOfferDownload,
   getWizardDraftSummary,
-  listOfferTemplatesOf,
   listOffers,
   markOfferSent,
   moveDealStage,
@@ -39,8 +38,6 @@ import { useCrmCapabilities } from '../hooks/scopeContext'
 import { useCurrentUserId } from '../hooks/useCurrentUserId'
 import { useResource } from '../hooks/useResource'
 import { strings } from '../strings'
-import GenerateOfferDialog from './GenerateOfferDialog'
-import type { OfferSource } from './GenerateOfferDialog'
 import { LoadFailure, Loading, Saved } from './LoadState'
 import LegalEntityNotice from './offerWizard/LegalEntityNotice'
 
@@ -52,7 +49,6 @@ type Dialog =
   | 'discard'
   | { delete: Offer }
   | { sent: Offer }
-  | { source: OfferSource }
   | { exists: Start }
   | null
 
@@ -225,7 +221,10 @@ export default function OffersCard({
       ...(start ? { search: { kind: start.kind, offer: start.offer.id } } : {}),
     })
 
-  /** Starts the wizard on `offer` by the way it was made (design F11): its own template, a template to pick, or the legacy form. */
+  /**
+   * Starts the wizard on `offer` by the way it was made (design F11): its own template, or, for a classic offer, the
+   * Template step to pick one. The 018 form is gone (owner, 2026-12-17): every offer is edited and revised in the wizard.
+   */
   const begin = async ({ offer, kind }: Start) => {
     setNotice(null)
     setStarting(true)
@@ -240,11 +239,8 @@ export default function OffersCard({
         }
         return void (await wizardAddress())
       }
-      // a classic offer: the wizard only if the offer's language has an active wizard template; otherwise the 018 form
-      const listed = await listOfferTemplatesOf(deal.entity, false, 'wizard').catch(() => null)
-      const wizard = listed?.items.some((row) => row.format === 'wizard' && !row.archived && row.language === offer.language)
-      if (wizard) return void (await wizardAddress({ offer, kind }))
-      setDialog({ source: { offer, mode: kind === 'edit' ? 'edit' : 'revise' } })
+      // a classic offer: the Template step, where a wizard template is picked
+      await wizardAddress({ offer, kind })
     } catch (failure) {
       setNotice(noticeOf(failure, deal.entity))
     } finally {
@@ -575,20 +571,6 @@ export default function OffersCard({
             />
           ))}
       </div>
-      {typeof dialog === 'object' && dialog !== null && 'source' in dialog && (
-        <GenerateOfferDialog
-          deal={deal}
-          source={dialog.source}
-          onCancel={close}
-          onGenerated={(offer) => {
-            offers.retry()
-            setNotice(null)
-            onDealChanged(deal, t.generated(offer.reference))
-            if (deal.stage === 'qualified') setDialog('proposal')
-            else close()
-          }}
-        />
-      )}
       {dialog === 'proposal' && (
         <ConfirmDialog
           title={t.proposalDialog.title}

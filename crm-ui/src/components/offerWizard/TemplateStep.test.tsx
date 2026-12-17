@@ -2,8 +2,8 @@
  * @vitest-environment jsdom
  *
  * The Template step (specs/20261115-crm-offer-wizard T49; AC-1.1, AC-2.4, AC-6.5, AC-7.3, DD-9): the active wizard
- * templates of the deal's entity as cards grouped by language, the classic templates of a language that has no
- * wizard template, the estimate gate, the unsent-newest-offer notice, and the confirmed switch of a draft's template.
+ * templates of the deal's entity as cards grouped by language (never a classic one: the 018 form is gone, 2026-12-17),
+ * the estimate gate, the unsent-newest-offer notice, and the confirmed switch of a draft's template.
  */
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -14,7 +14,7 @@ import TemplateStep, { type TemplateStepProps } from './TemplateStep'
 import { sampleAnswers, sampleContext } from '../../lib/offerEngine/answers'
 import { parseTemplate } from '../../lib/offerEngine/syntax'
 import { ApiError } from '../../lib/api'
-import type { Deal, Offer, WizardTemplate } from '../../lib/types'
+import type { Deal, WizardTemplate } from '../../lib/types'
 import { ScopeContext } from '../../hooks/scopeContext'
 import { ADA, fakeApi, problemAnswer, type FakeHandler } from '../../test-support/fakeApi'
 import { strings } from '../../strings'
@@ -33,18 +33,6 @@ vi.mock('@tanstack/react-router', () => ({
     <a href={to} className={className}>
       {children}
     </a>
-  ),
-}))
-
-// The legacy dialog is the 018 form, unchanged and tested elsewhere: here it only has to be opened with the deal.
-vi.mock('../GenerateOfferDialog', () => ({
-  default: ({ deal, onCancel }: { deal: Deal; onCancel: () => void }) => (
-    <div role="dialog" aria-label="Classic offer form" data-testid="classic-dialog">
-      {deal.id}
-      <button type="button" onClick={onCancel}>
-        Close classic
-      </button>
-    </div>
   ),
 }))
 
@@ -93,7 +81,6 @@ const CLASSIC_IT = classicRow({ id: 'k2', name: 'Vecchio a corpo', language: 'it
 
 let onChoose: ReturnType<typeof vi.fn<(template: WizardTemplate) => Promise<void>>>
 let onEditLatest: ReturnType<typeof vi.fn<() => void>>
-let onClassicGenerated: ReturnType<typeof vi.fn<(offer: Offer) => void>>
 
 const mount = (
   overrides: Partial<TemplateStepProps> = {},
@@ -116,7 +103,6 @@ const mount = (
         currentTemplateId={null}
         onChoose={onChoose}
         onEditLatest={onEditLatest}
-        onClassicGenerated={onClassicGenerated}
         {...overrides}
       />
     </ScopeContext.Provider>,
@@ -126,7 +112,6 @@ const mount = (
 beforeEach(() => {
   onChoose = vi.fn(async () => undefined)
   onEditLatest = vi.fn()
-  onClassicGenerated = vi.fn()
 })
 
 afterEach(() => {
@@ -137,11 +122,11 @@ afterEach(() => {
 const useButton = (name: string) => screen.findByRole('button', { name: t.template.useOf(name) })
 
 describe('the template cards (AC-1.1)', () => {
-  it('asks for both formats of the deal’s entity and groups the wizard templates by language, with name, description and uses', async () => {
+  it('asks for the wizard templates of the deal’s entity and groups the wizard templates by language, with name, description and uses', async () => {
     mount()
     const group = await screen.findByRole('region', { name: t.template.heading('Italian') })
     expect(apiFetch).toHaveBeenCalledWith(
-      expect.stringContaining('/offer-templates?entity=welld_ch&includeArchived=false&formats=sections%2Cwizard'),
+      expect.stringContaining('/offer-templates?entity=welld_ch&includeArchived=false&formats=wizard'),
       expect.anything(),
     )
     const fixed = within(group).getByRole('region', { name: 'Progetto a corpo' })
@@ -207,24 +192,13 @@ describe('the template cards (AC-1.1)', () => {
   })
 })
 
-describe('classic templates (DD-9)', () => {
-  it('lists the classic templates of a language with no wizard template and opens the legacy dialog', async () => {
+describe('no classic templates (owner, 2026-12-17)', () => {
+  it('offers only wizard templates: a classic template of any language is never listed or opened', async () => {
     mount()
-    const classic = await screen.findByRole('region', { name: t.template.classic.title })
-    expect(classic.textContent).toContain(t.template.classic.intro)
-    expect(within(classic).getByText('Fixed price')).not.toBeNull()
-    // Italian has wizard templates: its classic template is not offered
-    expect(within(classic).queryByText('Vecchio a corpo')).toBeNull()
-    await userEvent.click(within(classic).getByRole('button', { name: t.template.classic.useOf('Fixed price') }))
-    expect((await screen.findByTestId('classic-dialog')).textContent).toContain('d1')
-    await userEvent.click(screen.getByRole('button', { name: 'Close classic' }))
-    expect(screen.queryByTestId('classic-dialog')).toBeNull()
-  })
-
-  it('has no classic card when every language has a wizard template', async () => {
-    mount({}, { 'GET /offer-templates': () => ({ status: 200, body: { items: [FIXED] } }) })
     await useButton('Progetto a corpo')
-    expect(screen.queryByRole('region', { name: t.template.classic.title })).toBeNull()
+    expect(screen.queryByText('Fixed price')).toBeNull()
+    expect(screen.queryByText('Vecchio a corpo')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 })
 
@@ -239,10 +213,6 @@ describe('the estimate gate (AC-2.4)', () => {
     expect(button.getAttribute('aria-describedby')).toBeTruthy()
     await userEvent.click(button)
     expect(onChoose).not.toHaveBeenCalled()
-    const classic = screen.getByRole('button', { name: t.template.classic.useOf('Fixed price') })
-    expect(classic.getAttribute('aria-disabled')).toBe('true')
-    await userEvent.click(classic)
-    expect(screen.queryByTestId('classic-dialog')).toBeNull()
   })
 
   it('names the reason for the disabled card in its description', async () => {
@@ -429,7 +399,6 @@ label: Object
             currentTemplateId: 'w1',
             onChoose,
             onEditLatest,
-            onClassicGenerated,
           }}
         />
       </ScopeContext.Provider>,
