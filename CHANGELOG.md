@@ -1,5 +1,10 @@
 # Operai — suite changelog
 
+## operai 0.20.0 — 2026-12-17
+
+- @operai/crm-api → 0.11.0 (minor)
+- @operai/crm-ui → 0.12.0 (minor)
+
 ## operai 0.19.0 — 2026-12-17
 
 - @operai/shell → 0.9.0 (minor)
