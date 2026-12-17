@@ -76,7 +76,7 @@ describe("refusals", () => {
     }
   });
 
-  it("an unknown task (404) → origin_task_not_found", async () => {
+  it("an unknown task (left out of the page) → origin_task_not_found", async () => {
     await expect(verify("nope", DEAL)).rejects.toMatchObject(refusal(422, "origin_task_not_found"));
   });
 
@@ -114,9 +114,23 @@ describe("refusals", () => {
     expect(fake.reads).toHaveLength(0);
   });
 
-  it("an id is one path segment: a traversal reaches no other route", async () => {
+  it("an id is one query value: a traversal reaches no other route", async () => {
     await expect(verify("../system/v1/x", DEAL)).rejects.toMatchObject(refusal(422, "origin_task_not_found"));
-    expect(fake.reads.map((r) => r.path)).toEqual(["/activities/..%2Fsystem%2Fv1%2Fx"]);
+    expect(fake.reads.map((r) => r.path)).toEqual(["/activities?ids=..%2Fsystem%2Fv1%2Fx"]);
+  });
+
+  it("an id that would be two ids in `?ids=` (a comma) or holds a NUL is not found, with no call", async () => {
+    fake.setTask({ id: "t1", kind: "pre_sales", deal: { id: "deal-1" } });
+    fake.setTask({ id: "t2", kind: "pre_sales", deal: { id: "deal-1" } });
+    await expect(verify("t1,t2", DEAL)).rejects.toMatchObject(refusal(422, "origin_task_not_found"));
+    await expect(verify("t1\u0000", DEAL)).rejects.toMatchObject(refusal(422, "origin_task_not_found"));
+    expect(fake.reads).toHaveLength(0);
+  });
+
+  it("the read is activities-api's list by ids: its page leaves the hidden task out, and that is not found", async () => {
+    fake.setTask({ id: "t1", kind: "pre_sales", deal: { id: "deal-1" }, hiddenFor: ["user-1"] });
+    await expect(verify("t1", DEAL)).rejects.toMatchObject(refusal(422, "origin_task_not_found"));
+    expect(fake.reads.map((r) => r.path)).toEqual(["/activities?ids=t1"]);
   });
 });
 
@@ -149,8 +163,16 @@ describe("activities-api cannot answer: fail closed, never an allow", () => {
 
   it("an answer about another activity than the one asked → activities_unavailable", async () => {
     fake.setTask({ id: "other", kind: "pre_sales", deal: { id: "deal-1" } });
-    const swapped = (async () => Response.json({ id: "other", kind: "pre_sales", type: "task", deal: { id: "deal-1" } })) as unknown as typeof fetch;
+    const page = (items: unknown[]) => Response.json({ items, total: items.length, page: 1, pageSize: 50 });
+    const task = (id: string) => ({ id, kind: "pre_sales", type: "task", deal: { id: "deal-1" } });
+    const swapped = (async () => page([task("other")])) as unknown as typeof fetch;
     await expect(verify("t1", DEAL, AUTH, { fetchImpl: swapped })).rejects.toMatchObject(unavailable);
+    // the one asked plus another: not an answer to the question either
+    const extra = (async () => page([task("t1"), task("other")])) as unknown as typeof fetch;
+    await expect(verify("t1", DEAL, AUTH, { fetchImpl: extra })).rejects.toMatchObject(unavailable);
+    // the bare task view (the shape of a read-by-id route activities-api does not have) breaks the contract
+    const bare = (async () => Response.json(task("t1"))) as unknown as typeof fetch;
+    await expect(verify("t1", DEAL, AUTH, { fetchImpl: bare })).rejects.toMatchObject(unavailable);
   });
 
   it("a redirect is not followed (the caller's token would travel on) → activities_unavailable", async () => {
@@ -174,10 +196,10 @@ describe("activities-api cannot answer: fail closed, never an allow", () => {
 });
 
 describe("as the caller", () => {
-  it("forwards the caller's Bearer verbatim, GET /activities/{taskId}", async () => {
+  it("forwards the caller's Bearer verbatim, GET /activities?ids={taskId}", async () => {
     fake.setTask({ id: "t1", kind: "pre_sales", deal: { id: "deal-1" } });
     await verify("t1", DEAL);
-    expect(fake.reads).toEqual([{ path: "/activities/t1", authorization: AUTH, sub: "user-1" }]);
+    expect(fake.reads).toEqual([{ path: "/activities?ids=t1", authorization: AUTH, sub: "user-1" }]);
   });
 
   it("asks every time (nothing cached): a task the caller lost sight of is refused the second time", async () => {
@@ -192,13 +214,13 @@ describe("as the caller", () => {
     const calls: string[] = [];
     const spy = spyOn(globalThis, "fetch").mockImplementation((async (input: string | URL | Request) => {
       calls.push(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
-      return Response.json({ id: "t1", kind: "operational", type: "task", project: { id: "pr-1" } });
+      return Response.json({ items: [{ id: "t1", kind: "operational", type: "task", project: { id: "pr-1" } }], total: 1, page: 1, pageSize: 50 });
     }) as unknown as typeof fetch);
     try {
       expect(await verifyOriginTask("t1", PROJECT, AUTH)).toEqual(PROJECT);
     } finally {
       spy.mockRestore();
     }
-    expect(calls).toEqual([`${env.ACTIVITIES_API_URL!.replace(/\/+$/, "")}/activities/t1`]);
+    expect(calls).toEqual([`${env.ACTIVITIES_API_URL!.replace(/\/+$/, "")}/activities?ids=t1`]);
   });
 });

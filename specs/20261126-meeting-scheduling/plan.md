@@ -46,7 +46,7 @@ automatic Meet link; everything in meetings-api) are taken as given and are not 
                        │   assertion; interface CalendarClient)                 │
                        │                                                         │ push: X-Goog-* headers
                        ├──▶ crm-api / projects-api   resolve, invitees (caller JWT)│
-                       ├──▶ activities-api           GET /activities/{id} (caller JWT, origin task check)
+                       ├──▶ activities-api           GET /activities?ids={id} (caller JWT, origin task check; § Amendment 8)
                        ├──▶ auth                     directory (caller JWT, invitee emails),
                        │                             /system/users/status (service JWT)
                        ├──outbox──▶ crm-api notices ──▶ activities-api meeting mirror
@@ -280,7 +280,7 @@ Google call (AC-4.4). If the transaction fails after Google cancelled, the next 
   calls `PUT /system/v1/task-meetings/{meetingId}` `{ seq, taskId, plannedStart, cancelled }` on link/change/cancel and
   `DELETE /system/v1/task-meetings/{meetingId}?seq=` on delete. activities-api applies by seq (tombstone in `task_meeting_state`,
   so a late `PUT` cannot resurrect a deleted line). A task deleted meanwhile: 200 `{ applied: false }`, settled.
-- **Payload**: every task view (`GET /tasks`, `GET /activities`, `GET /activities/{id}`, CRM and project, My tasks) gains
+- **Payload**: every task view (`GET /tasks`, `GET /activities`, including `?ids=`, CRM and project, My tasks) gains
   `scheduledMeetings: [{ meetingId, plannedStart, cancelled }]`, ordered by planned start, **no title**, shown to every reader of the
   task (A1 lets every reader see the date-time).
 - **Title and link only for those who can open the meeting** (A1): `ScheduledMeetingLine` in crm-ui/projects-ui calls meetings-api
@@ -1071,3 +1071,10 @@ Drift reported by the development tasks; the plan text above is already updated.
        was (a "ghost" draft the sync no longer touches); the creator cancels or deletes it from Operai.
    - **e. § Security 8** names the identifiers that log lines may carry and the sync's in-memory pass over personal events (OWASP
      I9); updated above.
+8. **(T64 e2e, 2026-12-17) The origin-task read is activities-api's list by ids.** The plan named `GET /activities/{id}`; activities-api
+   has no read-by-id route (a GET there is its 404), and meetings-api's test fake implemented the route, so every unit test passed while
+   every "Schedule a meeting" from a task failed in production with `origin_task_not_found` (found by the first live run of T61, whose
+   journeys from a CRM and a project task could not submit). meetings-api now asks `GET /activities?ids=<id>` with the caller's JWT:
+   the same read rules (the task's host decides, as the caller), and a task the caller may not read is left out of the page exactly as
+   a missing one, so the identical-answer rule (A5) holds. An id holding a comma or a NUL is refused before any call (it would be two
+   ids, or activities-api's 422). The fake now implements only the list by ids, with the real page shape. Released as meetings-api 0.6.5.

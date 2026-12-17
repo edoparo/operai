@@ -2,8 +2,12 @@
  * A fake activities-api for tests (specs/20261126-meeting-scheduling plan.md § Tasks and § activities-api contract). A `Bun.serve`
  * over in-memory tables, implementing the two things meetings-api asks of activities-api, and nothing else:
  *
- *   GET    {base}/activities/{id}                       the CALLER's JWT (origin-task check): 404 for an unknown task and
- *                                                       for one hidden from that caller (`hiddenFor`, by JWT `sub`)
+ *   GET    {base}/activities?ids=<id>                   the CALLER's JWT (origin-task check). activities-api has NO read-by-id
+ *                                                       route (a GET of /activities/{id} is its 404); the list by ids answers one
+ *                                                       page `{ items, total, page, pageSize }` that simply leaves out an unknown task
+ *                                                       and one hidden from that caller (`hiddenFor`, by JWT `sub`), like the real one
+ *                                                       (activities-api `listByIds`). An empty element, one over 64 characters or a
+ *                                                       NUL is its 422 on `ids`.
  *   PUT    {base}/system/v1/task-meetings/{meetingId}   a service JWT with scope `task-meetings.write`, sub `system:meetings-api`;
  *                                                       strict body `{ seq, taskId, plannedStart, cancelled }`
  *   DELETE {base}/system/v1/task-meetings/{meetingId}?seq=<digits>
@@ -25,7 +29,7 @@ export interface FakeTask {
   readonly deal?: { id: string };
   readonly company?: { id: string };
   readonly project?: { id: string };
-  /** JWT `sub`s that cannot open it: they get the 404 of a missing task. */
+  /** JWT `sub`s that cannot open it: it is left out of their page, like a missing task. */
   readonly hiddenFor?: readonly string[];
 }
 
@@ -122,19 +126,24 @@ export function startFakeActivities(): FakeActivities {
   const tombstoned = new Set<string>();
   const mode: FakeActivities["mode"] = { activity: {}, line: {} };
 
-  async function handleActivity(req: Request, id: string, path: string): Promise<Response> {
+  async function handleActivity(req: Request, rawIds: string | null, path: string): Promise<Response> {
     if (mode.activity.delayMs) await sleep(mode.activity.delayMs);
     const authorization = req.headers.get("Authorization");
     const { sub } = claimsOf(authorization);
     reads.push({ path, authorization, sub });
     if (mode.activity.redirect) return Response.redirect("http://127.0.0.1:1/elsewhere", 302);
     if (mode.activity.status) return problem(mode.activity.status);
-    if (mode.activity.malformed) return Response.json({ id, kind: "sideways", type: 7 });
+    if (mode.activity.malformed) return Response.json({ items: [{ id: rawIds, kind: "sideways", type: 7 }], total: 1, page: 1, pageSize: 50 });
     if (!authorization) return problem(401);
-    const task = tasks.get(id);
-    if (!task || (sub !== null && task.hiddenFor?.includes(sub))) return problem(404);
+    // The real one takes exactly one filter; here only `ids` is implemented (meetings-api sends nothing else).
+    if (rawIds === null || rawIds === "") return problem(422);
+    const ids = rawIds.split(",");
+    if (ids.length > 50 || ids.some((id) => id === "" || id.length > 64 || id.includes("\u0000"))) return problem(422);
+    const visible = [...new Set(ids)]
+      .map((id) => tasks.get(id))
+      .filter((task): task is FakeTask => task !== undefined && !(sub !== null && task.hiddenFor?.includes(sub)));
     // The view carries far more than meetings-api reads; the client must ignore it.
-    return Response.json({
+    const items = visible.map((task) => ({
       id: task.id,
       kind: task.kind ?? "pre_sales",
       type: task.type ?? "task",
@@ -144,7 +153,8 @@ export function startFakeActivities(): FakeActivities {
       project: task.project ? { ...task.project, name: "Plant" } : null,
       deal: task.deal ? { ...task.deal, title: "Big deal" } : null,
       scheduledMeetings: [],
-    });
+    }));
+    return Response.json({ items, total: items.length, page: 1, pageSize: 50 });
   }
 
   async function handleLine(req: Request, meetingId: string, url: URL): Promise<Response> {
@@ -235,8 +245,7 @@ export function startFakeActivities(): FakeActivities {
     hostname: "127.0.0.1",
     async fetch(req) {
       const url = new URL(req.url);
-      const activity = /^\/activities\/([^/]+)$/.exec(url.pathname);
-      if (activity && req.method === "GET") return handleActivity(req, decodeURIComponent(activity[1]!), url.pathname);
+      if (url.pathname === "/activities" && req.method === "GET") return handleActivity(req, url.searchParams.get("ids"), url.pathname + url.search);
       const line = /^\/system\/v1\/task-meetings\/([^/]+)$/.exec(url.pathname);
       if (line && (req.method === "PUT" || req.method === "DELETE")) return handleLine(req, decodeURIComponent(line[1]!), url);
       return problem(404);

@@ -377,7 +377,7 @@ describe("the origin task (AC-1.2)", () => {
     expect(view.id).toBeString();
 
     expect(kit.activities.reads).toHaveLength(1);
-    expect(kit.activities.reads[0]).toMatchObject({ path: "/activities/t1", sub: "ann" });
+    expect(kit.activities.reads[0]).toMatchObject({ path: "/activities?ids=t1", sub: "ann" });
     const row = await kit.db.meeting.findUniqueOrThrow({ where: { id: view.id } });
     expect(row.originTaskId).toBe("t1");
     expect(row.taskNoticeSeq).toBe(1);

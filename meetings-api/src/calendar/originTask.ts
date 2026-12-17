@@ -2,8 +2,10 @@
  * The origin task of a scheduled meeting (specs/20261126-meeting-scheduling plan.md § Tasks; AC-1.2, A5).
  *
  * A meeting planned from a task (`originTaskId`) is verified AS THE CALLER, before anything is created:
- * `GET {ACTIVITIES_API_URL}/activities/{taskId}` with the caller's own JWT forwarded verbatim (no new secret; activities-api decides
- * readability through the task's host, ADR 20261110-activities-service-access-delegated-to-host). The host of the new meeting is
+ * `GET {ACTIVITIES_API_URL}/activities?ids={taskId}` with the caller's own JWT forwarded verbatim (no new secret; activities-api decides
+ * readability through the task's host, ADR 20261110-activities-service-access-delegated-to-host). activities-api has no read-by-id
+ * route: its list by ids is the read, and it leaves out an id the caller may not read exactly as one that does not exist (fixed
+ * 2026-12-17: the first version asked `GET /activities/{taskId}`, which is activities-api's 404 for every task). The host of the new meeting is
  * DERIVED from the task and must equal the one the request names:
  *
  *   pre-sales task   its deal (`crm/deal/<id>`), else its company (`crm/company/<id>`)
@@ -12,7 +14,7 @@
  *
  * Answers (thrown as `ProblemError`, like `verifyHostReference`):
  *
- *   422 `origin_task_not_found`        404, 403 or any other refusal for this caller, or not a task: one answer, so a
+ *   422 `origin_task_not_found`        left out of the page, any refusal for this caller, or not a task: one answer, so a
  *                                      caller cannot tell "missing" from "not yours" (the identical-404 rule)
  *   422 `origin_task_without_parent`   the task has no deal, company or project
  *   422 `origin_task_host_mismatch`    the derived host is not the request's `host`
@@ -61,6 +63,8 @@ const taskView = z.object({
   company: ref.nullable().optional(),
   project: ref.nullable().optional(),
 });
+/** `GET /activities?ids=` answers one page; only `items` is read. */
+const taskPage = z.object({ items: z.array(taskView) });
 
 /** The host a task hangs on, or `null` for a task with no parent. */
 export function hostOfTask(task: Pick<z.infer<typeof taskView>, "kind" | "deal" | "company" | "project">): HostReference | null {
@@ -91,7 +95,10 @@ export async function verifyOriginTask(
   };
 
   // A value the column could never hold names no task; nothing to ask.
-  if (taskId.length === 0 || taskId.length > MAX_TASK_ID_LENGTH) throw originTaskNotFound();
+  // A comma would make one id two in `?ids=` (and a NUL is refused there): neither can be a task id, so no call is made.
+  if (taskId.length === 0 || taskId.length > MAX_TASK_ID_LENGTH || taskId.includes(",") || taskId.includes("\u0000")) {
+    throw originTaskNotFound();
+  }
 
   const baseUrl = (deps.baseUrl !== undefined ? deps.baseUrl : env.ACTIVITIES_API_URL)?.replace(/\/+$/, "");
   if (!baseUrl) return unavailable("not_configured");
@@ -99,7 +106,8 @@ export async function verifyOriginTask(
   let res: Response;
   try {
     res = await (deps.fetchImpl ?? ((...args: Parameters<typeof fetch>) => globalThis.fetch(...args)))(
-      `${baseUrl}/activities/${encodeURIComponent(taskId)}`,
+      // activities-api has no read-by-id route: its list by ids (one page, an id the caller may not read left out) is the read.
+      `${baseUrl}/activities?${new URLSearchParams({ ids: taskId }).toString()}`,
       {
         method: "GET",
         headers: { Authorization: authorization, Accept: "application/json" },
@@ -116,21 +124,24 @@ export async function verifyOriginTask(
     await res.body?.cancel().catch(() => {});
     // 401 is OUR fault (the caller's token was verified before this call): an outage, not "no such task".
     if (res.status === 401 || res.status === 429 || res.status >= 500) return unavailable(`http_${res.status}`);
-    // 404, 403 and every other refusal: the caller cannot open it, indistinguishably from "it does not exist".
+    // 422 (an id it refuses), 404, 403 and every other refusal: the caller cannot open it, indistinguishably from "it does not exist".
     throw originTaskNotFound();
   }
 
-  let task: z.infer<typeof taskView>;
+  let items: z.infer<typeof taskView>[];
   try {
-    const parsed = taskView.safeParse(await res.json());
+    const parsed = taskPage.safeParse(await res.json());
     if (!parsed.success) return unavailable("malformed");
-    task = parsed.data;
+    items = parsed.data.items;
   } catch (error) {
     return unavailable(error instanceof Error && error.name === "TimeoutError" ? "timeout" : "malformed");
   }
 
   // An answer about another activity than the one asked is not an answer.
-  if (task.id !== taskId) return unavailable("malformed");
+  if (items.some((item) => item.id !== taskId) || items.length > 1) return unavailable("malformed");
+  // Left out of the page: it does not exist, or the caller may not read it (one answer, by design).
+  const task = items[0];
+  if (task === undefined) throw originTaskNotFound();
   if (task.type !== "task") throw originTaskNotFound();
 
   const derived = hostOfTask(task);

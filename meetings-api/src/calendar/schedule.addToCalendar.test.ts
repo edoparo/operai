@@ -251,7 +251,7 @@ describe("a hosted draft becomes a scheduled meeting (AC-7.1)", () => {
     expect((await kit.addToCalendar("ann", draft.id, body)).status).toBe(201);
     // The task is checked again, as the caller, like a create's.
     expect(kit.activities.reads).toHaveLength(1);
-    expect(kit.activities.reads[0]).toMatchObject({ path: "/activities/t1", sub: "ann" });
+    expect(kit.activities.reads[0]).toMatchObject({ path: "/activities?ids=t1", sub: "ann" });
     const outbox = await kit.db.taskMeetingNotice.findMany();
     expect(outbox).toHaveLength(1);
     expect(outbox[0]).toMatchObject({ meetingId: draft.id, taskId: "t1", seq: 1, event: "linked", cancelled: false });
