@@ -270,11 +270,11 @@ Google call (AC-4.4). If the transaction fails after Google cancelled, the next 
 ### Tasks (question 6; AC-1.2, AC-6.6, AC-6.7, A1)
 
 - **Stored in meetings-api**: `meeting.originTaskId` (activities-api activity id, set only at creation, never changed).
-- **Verified at scheduling**: meetings-api `GET {ACTIVITIES_API_URL}/activities/{taskId}` with the caller's JWT (activities-api
-  decides readability through the task's host, ADR 20261110-activities-service-access-delegated-to-host). Must be 200 and
-  `type = task`; the host is derived from it (pre-sales: its deal, else its company; operational: its project) and must equal the
+- **Verified at scheduling**: meetings-api `GET {ACTIVITIES_API_URL}/activities?ids={taskId}` with the caller's JWT (activities-api
+  decides readability through the task's host, ADR 20261110-activities-service-access-delegated-to-host; amendment 8). The page must
+  hold that task, with `type = task`; the host is derived from it (pre-sales: its deal, else its company; operational: its project) and must equal the
   request's `host` (422 `origin_task_host_mismatch`); a task with neither (no parent) is 422 `origin_task_without_parent`
-  (AC-1.2, A5); 404 → 422 `origin_task_not_found`; activities-api down → 503 `activities_unavailable` (fail closed).
+  (AC-1.2, A5); left out of the page (missing, or not readable by the caller) or any refusal → 422 `origin_task_not_found`; activities-api down → 503 `activities_unavailable` (fail closed).
 - **The line is mirrored to activities-api**, which serves it under its own access rules: meetings-api's new outbox
   `task_meeting_notice` (same pattern as `host_notice`, policy until-delivered for every event, own per-meeting `taskNoticeSeq`)
   calls `PUT /system/v1/task-meetings/{meetingId}` `{ seq, taskId, plannedStart, cancelled }` on link/change/cancel and
@@ -1076,5 +1076,5 @@ Drift reported by the development tasks; the plan text above is already updated.
    every "Schedule a meeting" from a task failed in production with `origin_task_not_found` (found by the first live run of T61, whose
    journeys from a CRM and a project task could not submit). meetings-api now asks `GET /activities?ids=<id>` with the caller's JWT:
    the same read rules (the task's host decides, as the caller), and a task the caller may not read is left out of the page exactly as
-   a missing one, so the identical-answer rule (A5) holds. An id holding a comma or a NUL is refused before any call (it would be two
+   a missing one, so the identical answer for "missing" and "not yours" holds. An id holding a comma or a NUL is refused before any call (it would be two
    ids, or activities-api's 422). The fake now implements only the list by ids, with the real page shape. Released as meetings-api 0.6.5.

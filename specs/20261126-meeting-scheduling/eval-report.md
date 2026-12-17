@@ -1,103 +1,133 @@
 ---
 spec: 20261126
-evaluated: 2026-12-16
+evaluated: 2026-12-17
 rubric: default-v4            # central rubric; no specs/20261126-meeting-scheduling/eval.md overrides exist
-score: 81.6
+score: 80.0
 verdict: PASS
 ---
 # Eval report: Meeting scheduling — plan a meeting in Google Calendar from a deal, a company, a project or a task
 
-**Previous run:** 2026-11-26 at `c7a5ac50`, rubric `default-v2`, **70.4, FAIL**. `ac_satisfaction` was 3, under its floor of 4, because
-the ACs that depend on Google had evidence only against `FakeGoogleCalendar`: T1, T60 and T63 had not run and the live e2e had not
-run either. That report also asked for spec-fidelity ratifications (fix #4), which plan amendment 7 and T83 to T85 delivered.
+**Previous runs.**
+- 2026-11-26, `default-v2`: 70.4 FAIL.
+- 2026-12-16 at `d126cbb1`: 81.6 PASS. `ac_satisfaction` was at its floor because the live Playwright e2e had never run. That
+  verdict was wrong about AC-1.2: scheduling from a task could not work in production (D-E1 below), and neither that eval nor
+  QE rounds 1–3 nor OWASP caught it.
 
-**This run.** Evaluated at `d126cbb1`, which is `origin/main`. Inputs: spec.md (62 ACs, A1 to A10, O1 amended 2026-12-16), plan.md
-(amendments 1 to 7 and the dated spike outcome under § Risks), design.md, tasks.md (85 of 86 checked; T64, the close, is open by design),
-qe-report.md (round 3 PASS at `69b80e7f`), qe-manual.md (T63), owasp-report.md, the C1 to C7 ADRs (now `Accepted (2026-12-16)`), the
-run trace and `git log` since the previous eval.
+**This run.** I evaluated `cc9501fe` (feat/calendar-scheduling, `origin/main` plus the T64 docs commit). The new material since the
+last eval:
+- `da339788`: the previous eval's follow-ups.
+- `4e568674`: the D-E1 production fix (plan amendment 8).
+- `38dcb9b9`: test-side e2e fixes.
+- `e38fc144`: release operai 0.18.5 / meetings-api 0.6.5.
+- `cc9501fe`: qe-report § "Live e2e (T61) at T64", T64 ticked.
 
-**Rubric.** `gates/configs/eval-rubric.yml` of the WellForge repository, `version: default-v4`, byte-identical to the plugin's bundled
-`wellforge-plugin/config/eval-rubric.yml`. Neither this repo nor `.wellforge-gates/` has a copy, and no plugin is installed. Under v4,
-`design_fidelity` applies (design.md exists) and `ui_craft` applies (the diff touches `.tsx`). The weight pool is therefore
-35+20+20+15+15+10+10 = 125.
+**Rubric.** `gates/configs/eval-rubric.yml` of the WellForge repository, `version: default-v4`. It is byte-identical (sha1
+`7176273…`) to the plugin's bundled `config/eval-rubric.yml` (synced plugin 2.80.0) and to `wellforge-plugin/config/eval-rubric.yml`.
+Neither this repo nor `.wellforge-gates/` has a copy, and `installed_plugins.json` lists no wellforge entry. `design_fidelity`
+applies because design.md exists. `ui_craft` applies because the feature diff touches `.tsx`. Weight pool: 35+20+20+15+15+10+10 = 125.
 
-**Verification I ran myself.** QE round 3 predates T60, the release and the four production fixes, so I re-ran:
-- **meetings-api:** typecheck exit 0. `bun test` gave 3655 pass, 30 skip, 0 fail across 127 files. It ran on a fresh database
-  `eval4_meetings_test` on `operai-sched-pg` :5446, migrated with `db:deploy` (all migrations incl. `20261126150000_calendar_event_detached`)
-  and dropped afterwards. `DATABASE_URL` was asserted to be :5446; :5435 was not touched.
-- **meetings-ui:** `vitest run` 1764 pass (78 files), `tsc -b` 0, `eslint .` 0.
-- **crm-ui:** 1931 pass.
-- **projects-ui:** 1148 pass and 2 expected-fail.
-- **Repo checks:** `check-shared-copies` 37 groups in sync. `env-doctor` all checks passed.
-- **Not run:** the shell unit suite and the live Playwright run.
+**Verification I ran myself (2026-12-17).**
+- **meetings-api `bun test`:** 3657 pass, 30 skip, 0 fail (127 files). Run on my own database `eval5_meetings_test` on
+  `operai-sched-pg` :5446, migrated with `db:deploy` (all migrations). `DATABASE_URL` was asserted to be :5446 before every bun
+  command, and :5435 was not touched. A hook blocked the `DROP DATABASE`, so `eval5_meetings_test` is left on :5446 for the owner
+  to remove.
+- **Typecheck:** meetings-api `tsc` and the evals tsconfig both exit 0. `shell` `tsc -p tsconfig.e2e.json` exits 0.
+- **eslint:** exit 0 on the three changed e2e files.
+- **Mutation check of the fix.** I ran this in a throwaway copy of meetings-api outside the repo; nothing in the repo was edited.
+  - Restoring the pre-fix `originTask.ts` against the corrected fake gives 34 failures across `originTask`, `schedule.create`,
+    `schedule.addToCalendar` and `taskNotices`, so the D-E1 regression is caught.
+  - Four targeted mutants of the fixed code: three are killed (comma guard, NUL guard, empty page → `unavailable`).
+  - One survives: dropping `|| items.length > 1` at `originTask.ts:141`. The "extra item" test uses a different id, which the
+    `some(id !== taskId)` clause already rejects. This is near-equivalent, because a page holding the asked task twice is still
+    that task. No AC depends on it.
+- **Route-existence sweep (the D-E1 class).** I checked every outbound call meetings-api makes against the receiving service's
+  router. Each one exists:
+  - `/meeting-host/v1/resolve|invitees` and `/system/meeting-host/v1/notices` in crm-api and projects-api;
+  - `/system/v1/task-meetings/{meetingId}` in activities-api;
+  - `/authz/users/directory`, `/authz/users/identities`, `/authz/resolve`, `/system/users/status` and `/system/service-token` in auth;
+  - `/system/notifications` in notify-api.
+
+  `GET /activities/{id}` never existed in activities-api: the only GET at `4f8e70fd`, where the service was created, is
+  `/activities`.
+- **slop-check:** `slop-check.py --diff-base baca508f^ --json` (plugin script) scanned 45 UI files and found one sign.
+- **Not run:** the live e2e. Its stack is not available to me, and I did not start services.
 
 ## Claims checked
 
 | Claim | Result |
 |---|---|
-| T1 spike run 2026-12-08, recordings committed | True. `283145f2`; 24 scrubbed recordings + `recorded/matrix.md` (`.owned` → `events.patch` 412 failedPrecondition; all else pass). Addresses in recordings are `person-N@example.test` only |
-| Outcome note in plan § Risks | True. plan.md "Spike outcome, 2026-12-08" (R1/R2/R12) |
-| T60 adopted recordings, default scopes, runbook/ADR | True. `3943a100`. The contract test replays recordings and pins the hand-built list (`googleCalendar.contract.test.ts:165`). The real 412 sits behind `changed` (`:275`, `:960`). `DEFAULT_CALENDAR_SCOPES` = `calendar.events` + `calendar.events.freebusy` (`lib/env.ts:51`). The C1 ADR has a dated amendment explaining that confinement is now enforced by code rather than by the scope |
-| Shipped 0.17.0; T63 recorded, M1–M10 pass, ~30 s push, owner's go | True. `9a641abe`; qe-manual.md M1–M10 pass, M4 "about 30 seconds", § Go dated 2026-12-16 |
-| D-M1 meeting-page crash fixed with tests | True. `99e1f723`: the `Meeting` type omits the row-only fields, the fake answers the server shape, and `fakeApi.test.ts:114-116` pins it |
-| Webhook per-source key fixed | True after two attempts. `1a101c03` (0.6.3) was based on a wrong idea of how Railway forwards the client address and did not fix the limit. `75ff5d23` (0.6.4) keys on `X-Real-IP` and has a test (`webhook.test.ts` "X-Real-IP … is the source first"). Production re-check recorded: 120 × 204 then 10 × 429 |
-| Recording notice reworded (O1 amendment) | True. `a8f457f2`. spec.md O1 dated amendment; `recordingNotice.test.ts` byte-for-byte. No stale copy remains in code |
-| T64 owner decisions, ADRs Accepted | True. plan.md 7c "confirmed by the owner on 2026-12-16". Six ADR files are `Accepted (2026-12-16, by the owner at T64)`. **Partly false for C2:** its amendment of `docs/adr/20261104-meeting-host-contract-resolve-and-notices.md` still reads "the amendment is Proposed until the owner accepts it" (line 4). `d126cbb1` did not touch it, although qe-manual § Go records the acceptance of C1 to C7 |
-| Run trace tracked in git | True, with a caveat. `.forge/runs/2026-11-26T21-19-18Z-orchestrate-20261126-meeting-scheduling.json` is tracked (`ebd289e1`). It was written after eval round 1 and did not exist when that eval ran. Its schema is `wellforge-run/v1`, its `started` value is a round placeholder (`09:00:00Z`), and `result` is `partial`. Nothing after 2026-11-26 is traced |
+| D-E1: the origin-task check asked a route activities-api does not have, and the fake implemented it | **True.** activities-api has no GET-by-id route at `9a641abe` (0.17.0), `d126cbb1` or HEAD, and never had one. The real read is `GET /activities?ids=` → `listByIds` (`activities-api/src/activities/activities.routes.ts:298-322`, mounted at `:412`). Before `4e568674`, the fake matched `^/activities/([^/]+)$` |
+| The fix keeps the identical-answer rule | **True.** `listByIds` leaves out a task that is missing, one whose host answers 404 for this caller, and one whose host no longer knows it. All three give the same empty page (`:288-296`). `originTask.ts:144` turns an empty page into the same `origin_task_not_found` as a non-task (`:145`) or any 4xx (`:127-128`). Tests: `originTask.test.ts:83` (hidden = missing), `:130` (hidden left out of the page). Two residual distinguishers belong to `listByIds` itself and are not new: during a host outage an existing task gives 503 while a missing one gives 422, and an existing task costs a host round-trip. **Mis-citation:** plan amendment 8 calls this rule "A5". Spec A5 is the list of consequential amendments. The rule actually comes from plan § Tasks ("404 → 422") and AC-1.8 |
+| The corrected fake matches the real `GET /activities?ids=` | **True for everything meetings-api sends.** Both return page shape `{items,total,page:1,pageSize:50}` (fake `:157`, real `:321`). Both silently omit hidden or unknown ids. Both answer 422 on an empty element, more than 64 characters, a NUL or more than 50 ids (fake `:141`, real `parseIds` `:270-280`). Both dedupe. The view fields read (`id`, `kind`, `type`, `deal`/`company`/`project`.`id`) match `ActivitySchema` (`activities-api/src/activities/view.ts:28-41`). Not mirrored, all irrelevant to a single 1–64-char id: the 3250-char raw bound, the "exactly one filter" rule, and ordering. Nothing ties the fake to the real router, so a future change to `listByIds` would not turn these unit tests red |
+| Unit tests went red on the corrected fake before the fix | **True** (reproduced: 34 fail) |
+| e2e 12/12 on an isolated stack | **Consistent, not reproducible by me.** The two specs hold exactly 12 tests (8 + 4). `shell/test-results/.last-run.json` says `"status":"passed"` with mtime 2026-12-17 01:07, one minute before the fix and test commits. The `38dcb9b9` changes (alertdialog role, the server's 304, `aria-disabled` cards, the duplicate "Calendar" region) are the kind that only a real run exposes |
+| Test-side fixes change no product assertion | **True, with one deliberate change.** At `meetings-scheduling.spec.ts:286`, the non-opener now sees the title once, on the deal timeline's meeting activity. This matches specs/20261104-meetings AC-14.4 ("the activity still shows title and date"). The task line itself is still asserted without title and link (`:279-282`). The 304 bypass changes only the stand-in harness. The grid's accessible name moved from the e2e to the component test (`CalendarGrid.test.tsx:57`) |
+| T63 "did not schedule from a task" (qe-report:20) | **True, and it contradicts qe-manual.md:24.** M2 records "In-person meeting from a company or project task … the task shows the planned-meeting line — pass". Before 0.6.5, no meeting could be scheduled from a task, so the task-line half of M2 was never observed. `cc9501fe` did not correct M2 |
+| Previous eval's follow-ups (`da339788`) | **Mostly done.** The webhook comments now match X-Real-IP (`webhook.routes.ts:97-110`, `webhook.test.ts:347`). The C2 ADR amendment is Accepted. OWASP I3, I5 and I9 are closed. Plan 7d carries the ghost-event decision. The spec's Amends section has 7a. design.md F2 and N9 name `TaskCard`/`TaskDrawer`. **Still stale:** design.md S5 (`:303`, `:397`) still describes a `TaskRow` `meta` line. OWASP I2 is still open (optional) |
+| T64 ticked | **Premature.** T64's done-when is "`/wellforge:done` accepts the transition", and its gates include this eval. spec.md is still `status: in-progress` |
 
 | Dimension | Weight | Score (/5) | Floor | Weighted | Evidence |
 |---|---|---|---|---|---|
-| AC satisfaction | 35 | 4 | 4 | 28.0 | Every AC has an executed passing test (QE 62/62; re-run green today). The Google-dependent ACs now have observed real-Workspace behaviour: AC-1.4/1.9 scopes granted, AC-1.7 Meet link M1, AC-3.1 notice M1, AC-4.3/4.4 M7, AC-5.1–5.4 M4–M6 with ~30 s push, AC-8.2/8.4 M3/M8, AC-10.1 M9. Not 5: the live Playwright journeys (`shell/e2e/meetings-scheduling.spec.ts`, `calendar-page.spec.ts`) were never run, so AC-1.3 (form refusal), AC-6.2, AC-6.7, AC-8.6 and AC-8.7 rest on component tests only. D-M1 showed that a component test can pass against a fake whose shape differs from the server's |
-| Spec fidelity / no drift | 20 | 4 | 3 | 16.0 | All four drifts from the previous eval are now owned by the plan: amendment 7a (erase rows), 7b (PATCH budget order), 7c (`refused` → left to Google, owner-confirmed) and 7d (permanent detach, built by T83: `merge.ts:136`, `scheduleChange.ts:62`, `sync.test.ts:527-541`). The scope change is documented in plan R1, ADR C1 and `env.ts:39-41`. O1 is amended in spec.md by the owner. Residuals are documentation only: the 7a wording for the spec's `## Amends` list is still unwritten (spec.md:372+); the "ghost event after a detached series is deleted in Google" decision exists only in qe-manual.md:50, not in plan 7d; the C2 ADR amendment is still marked Proposed (`20261104-meeting-host-contract-resolve-and-notices.md:4`) |
-| Test quality | 20 | 4 | 3 | 16.0 | The adapter contract now replays real Google answers (`googleCalendar.contract.test.ts:275` recorded 412; README list pinned at `:165`). Each production fix came with a test: the X-Real-IP bucket test in `webhook.test.ts`, the fake-shape pin at `fakeApi.test.ts:114`, and the detach tests at `schedule.change.test.ts:574`. Gaps: no `mutation.json`, so the meetings-ui (Vitest) score has no mutation evidence; D-M1 escaped because the UI fake disagreed with the server, and the fix pins two fields, not the shape; the comment at `webhook.test.ts:348` ("As observed on production: the edge appends the client…") describes the behaviour that 75ff5d23 disproved; e2e unexecuted |
-| Code quality & conventions | 15 | 4 | 3 | 12.0 | The earlier nits are fixed by T84 `5f4f14b5`: `db.ts` comment deduped, accounting-api/hours-api changesets added. No new dependency. Every fix commit is Conventional, names the spec, and ships a changeset. New nits: `webhook.routes.ts:98` and `:110` still say "Railway's edge appends the client … found on production, 2026-12-16", which 75ff5d23's own comment (`:125-127`) contradicts; the `X-Forwarded-For` fallback is client-controlled when `X-Real-IP` is absent. OWASP I2 is still open (`env.ts:255-258` checks only the key's shape, with no guard that the calendar SA differs from the AI SA). `SchedulePage.tsx` (889 lines) and `scheduleService.ts` (906) remain large |
-| Design fidelity (UI) | 15 | 4 | 3 | 12.0 | design.md is complete: F1–F12, S1–S8 with loading, empty and error states, § Accessibility, an inventory and copy keys. F4 has been refreshed to the ratified D3 (design.md:106-107, T85 `0703ee1c`). The Calendar keyboard paging was observed live (M8). Thin: F2 and S5 still describe `ProjectTaskItem` / `MyTasksPageRow` rows (design.md:81, 312-313, 643), while T86 built the line on `TaskBoard`/`TaskCard`/`TaskDrawer`; only the sources line (:12) was updated. The live axe walk has not been done |
-| UI craft | 10 | 5 | 2 | 10.0 | `slop-check.py --diff-base baca508f^` scanned 45 UI files and found one sign, `tracked-uppercase` at `projects-ui/src/components/TaskDrawer.tsx:46`, from unrelated `ad7a0719`, not this feature. The inline `style={{…}}` in the added lines are computed grid and percentage placements for the calendar and availability strip, not one-off design values |
-| Trajectory | 10 | 4 | 2 | 8.0 | The trace shows product-owner → designer → architect → backend/frontend/devops/adr-writer → QE (T31/T61) → OWASP (T62) → QE rounds 1 FAIL and 2 PASS → evaluator FAIL. Git continues it: T83–T86 → rebase + QE round 3 `b5321709` → T1 `283145f2` → T60 `3943a100` → release `9a641abe` → T63 → fixes → T64 `d126cbb1`. Gaps: the trace is a retroactive v1 summary, and nothing after 2026-11-26 is traced. The production fixes (0.18.1–0.18.4) went out with their tests but without a QE round or an OWASP re-look at the webhook key change, and 0.6.3 shipped a hypothesis that was disproved four minutes later. T61 is `[x]` although its "done when" includes the owner run |
-| **Total** | 125 | | | **102.0 / 125 = 81.6/100** | |
+| AC satisfaction | 35 | 4 | 4 | 28.0 | All 62 ACs have executed passing tests (3657/0 today). The UI journeys have now been observed live: AC-1.1, AC-1.2 (CRM and project task), AC-1.3 form refusal, AC-4.3, AC-4.4, AC-5.1 (UI announcement), AC-6.1, AC-6.4–AC-6.7 with A1, AC-8.1–8.3, AC-8.6, AC-8.7 (12/12, qe-report:13). The Google-dependent ACs were observed in T63 (M1, M3–M10). AC-1.2 was **unmet in production** from 0.17.0 until 0.6.5. It is met now (`originTask.ts:110`, e2e from both kinds of task), which is why the score is not 2. Not 5: AC-1.2 has not been observed in production since the fix (qe-report:21 asks for it); AC-6.2 has no live evidence, although the e2e header (`:3`) and T61 refs claim it; AC-7.x and AC-9.x rest on integration tests only; and M2, the manual record for task scheduling, is unreliable |
+| Spec fidelity / no drift | 20 | 4 | 3 | 16.0 | Behaviour matches spec intent exactly: AC-1.2 host derivation, refusal codes and fail-closed handling are unchanged. The one contract change (route) is a forced correction of an impossible plan contract, documented as amendment 8 (`plan.md:1074-1080`), with the diagram (`:49`) and payload line (`:283`) updated. Residuals are documentation only. § Tasks still says `GET {ACTIVITIES_API_URL}/activities/{taskId}` and "404 → 422" (`plan.md:273-277`), although the amendments preface claims "the plan text above is already updated". The amendment calls the identical-answer rule "A5". The e2e header and T61 refs list AC-6.2, which no journey covers |
+| Test quality | 20 | 4 | 3 | 16.0 | **Strengths.** The fix's tests are discriminating: 34 go red on revert and 3 of 4 targeted mutants are killed. New cases cover the comma/NUL guard (`originTask.test.ts:122`), hidden-left-out (`:130`), extra item and bare-view contract break (`:170-175`). The e2e layer has now run and caught what the unit layer could not. **Weaknesses.** This is the second fake-fidelity escape to production (D-M1 in the UI fake, D-E1 in the API fake, which broke an AC's main path through three QE rounds). The previous eval's "pin the fake to the server" recommendation was not applied: the fake is still hand-mirrored and the only check against the real service is a manual e2e. There is no `mutation.json`, so the meetings-ui Vitest half has no mutation evidence; my mutation check covers only `originTask.ts`. One near-equivalent survivor: `originTask.ts:141` `items.length > 1` |
+| Code quality & conventions | 15 | 4 | 3 | 12.0 | The fix is idiomatic and fails closed. The query is built with `URLSearchParams` (`:110`). The comma/NUL guard means no call is made (`:99`). The page is Zod-parsed with only the needed fields (`:67`). `redirect: "error"` and the timeout are kept, and log lines carry closed reasons only. It ships a changeset, a Conventional commit naming the spec, and plan amendment 8. The route sweep found no other nonexistent endpoint. Nits: a dated history note in the module header (`originTask.ts:6-8`) belongs in the changelog; OWASP I2 is still open; `SchedulePage.tsx` and `scheduleService.ts` are still about 900 lines. The shipped defect was itself a hallucinated endpoint (anchor 2). It is fixed, so it counts here only as context |
+| Design fidelity (UI) | 15 | 4 | 3 | 12.0 | design.md is complete (F1–F12, S1–S8, § Accessibility, inventory). The live run confirms the designed keyboard paging, grid focus order (S6, `calendar-page.spec.ts:111-165`), polite move announcement without a focus move (F8, `meetings-scheduling.spec.ts:476`) and confirm dialogs as `alertdialog`. Thin: (1) O-E2. The duplicate "Calendar" landmark name is **this feature's**, contrary to qe-report's "not this feature": design.md S6 names the grid region "Calendar" (`:325`) next to the page `<section>` labelled by the "Calendar" heading, and the build realised it. (2) O-E1. The shared Board's `aria-disabled` on openable cards (`operai-ui/src/board/Board.tsx:243,264`, upstream `d5b9ad82`) sits on F2's path for project tasks: a screen reader hears "disabled" on the card that leads to Schedule meeting. (3) S5 still describes a `TaskRow` meta line (`:303`). (4) The live axe walk has still not been done |
+| UI craft | 10 | 5 | 2 | 10.0 | 45 UI files scanned, one sign: `tracked-uppercase` at `projects-ui/src/components/TaskDrawer.tsx:46`. That line comes from `ad7a0719`, an ancestor of the feature's first commit `baca508f`, so it is not this feature's. This round added no UI file |
+| Trajectory | 10 | 3 | 2 | 6.0 | **What the trace and git show.** The trace (`.forge/runs/2026-11-26T21-19-18Z-…json`, `wellforge-run/v1`, retroactive, `result: partial`) shows PO → designer → architect → devs → QE (FAIL, then PASS) → OWASP → evaluator. Git continues correctly: QE round 3 → T1/T60 → release → T63 → eval → e2e → fix with tests → release → docs. **Why not 4.** Nothing after 2026-11-26 is traced. A fifth production fix (0.6.5, an access-control path) was released 22 s after its commit without a QE round or an OWASP look. Verification was by its author (unit + e2e), and no owner go for 0.18.5 is recorded in the spec dir. T64 is ticked ahead of its gates, repeating T61's earlier premature tick. qe-manual M2 records a pass that could not have been observed and was left uncorrected after the contradiction was noticed. **Why not 1.** No step was skipped: QE, OWASP, T63 and the e2e all ran, the fix was verified before release, and the gap was disclosed in qe-report |
+| **Total** | 125 | | | **100.0 / 125 = 80.0/100** | |
 
-**Verdict: PASS**. The total of 81.6 is above `pass_score` 80, and every applicable dimension meets its floor. `ac_satisfaction` sits
-exactly on its floor of 4, so the margin is small. A drop of one anchor on any 15- or 20-weight dimension would take the total below 80.
+**Verdict: PASS.** The total is 80.0, exactly `pass_score` 80, and every applicable dimension meets its floor (`ac_satisfaction` 4/4,
+`trajectory` 3/2). There is **no margin**. One anchor lower on any dimension except `ui_craft` (for example trajectory 2) gives a
+total below 80 and a FAIL.
 
 ## Findings
 
-- **AC satisfaction (4).** What was missing last time is now present: the Workspace scopes are proven, the Meet link was observed, push
-  arrives in about 30 seconds (well inside 5 minutes), and deactivation and invitee answers were seen live. Two items keep it from 5:
-  - the e2e layer the plan designed for the UI journeys has never run;
-  - the production crash (D-M1) proved that layer matters. `meetings-scheduling.spec.ts:116-147` opens the meeting page and checks
-    "Planned time", so a live run would have caught the crash before production.
-
-  What raises it to 5: run both Playwright specs on the fake provider (T61 owner step) and the axe walk, and record the outcome.
-- **Spec fidelity (4).** Two items keep it from 5, both documentation:
-  1. Write plan 7a's proposed sentence into spec.md `## Amends` (and the base spec 20261104 AC-4.7) or record that the owner declined.
-  2. Add the "ghost event deleted in Google" decision to plan 7d, which currently says only that "cancel and delete keep their rules".
-  3. Set the C2 amendment in `docs/adr/20261104-meeting-host-contract-resolve-and-notices.md:4` to Accepted (2026-12-16), as the
-     other six were.
-- **Test quality (4).** No mutation evidence exists. The structural lesson from D-M1 is only partly applied:
-  - the UI fakes are still hand-shaped, and only the planned-range fields are pinned;
-  - a fake-vs-server shape check (for example the fake's `Meeting` validated against the API's view schema or OpenAPI) would close
-    this class of bug;
-  - the `webhook.test.ts:348` comment should no longer present the disproved theory as an observation.
-- **Code quality (4).** Correct the stale Railway comments (`webhook.routes.ts:97-99, 106-112`) so that the next reader is not misled
-  about which header is trusted. Decide whether the `X-Forwarded-For` fallback should exist at all behind Railway. OWASP I2 (the
-  equal-SA guard) is still open. It is optional, but cheap.
-- **Design fidelity (4).** Refresh design.md F2 and S5 to the T86 task board (card hint, drawer lines), which closes QE round 3
-  observation 1. Then run the live axe walk.
-- **Trajectory (4).** The process gaps are after release:
-  - the owasp-report disposition table still shows I3 and I5 as OPEN and I9 as OPEN (doc), although T64 accepted the ADRs, 0.6.4
-    fixed I5 and plan 7e covers I9;
-  - no QE re-verification round followed the four production fixes. Today's evaluator re-run is green, but it is not a QE record;
-  - no run trace covers T1 to T64.
+- **AC satisfaction (4).** The live e2e closed the gap the last eval named, and it found what three QE rounds, OWASP and two evals
+  missed. AC-1.2 holds today on code, unit tests and a live run. What keeps it at 4:
+  - AC-1.2 has not been observed in production after 0.6.5. One schedule from a CRM task and one from a project task in
+    production, recorded in qe-manual, would close it.
+  - AC-6.2 (company Meetings section) has no live evidence, although the e2e and T61 claim it.
+  - AC-7.x (Add to calendar) and AC-9.x (reminders) have never been observed live. Reminders use the same `deliverNotification`
+    client as the production transcription notices, so the risk is low.
+- **Spec fidelity (4).** Rewrite plan § Tasks `:273-277` to the list-by-ids read and its "left out of the page → 422" rule, so the body
+  agrees with amendment 8. Cite the identical-answer rule by its real source, not "A5". Drop AC-6.2 from the e2e header and T61 refs,
+  or add a company journey.
+- **Test quality (4, the bottom of 4).**
+  - The class "a fake answers a route or shape that the real service does not" has now reached production twice. The fix
+    corrected one fake by hand, but nothing stops the next drift.
+  - Cheapest closure: a contract test per fake that runs the real router (activities-api's `activitiesRouter` with an in-memory
+    host session) or validates the fake's answers against the receiving service's OpenAPI. The rest of the class would be
+    covered by running the T61 e2e in CI on the isolated-stack recipe in qe-report.
+  - Add a case for a page that repeats the asked id, or remove the `items.length > 1` clause as redundant.
+  - No `mutation.json` exists for meetings-ui.
+- **Code quality (4).** Move the dated history note out of `originTask.ts`'s header. I2 (an equal-SA guard) is still the one cheap
+  hardening left.
+- **Design fidelity (4).**
+  - O-E2 is a design-level a11y defect of this feature. Name the grid "Calendar grid" in design.md S6 and in the strings.
+  - O-E1 needs a fix in the shared Board (spread dnd attributes only on draggable cards), because this feature's F2 path depends
+    on it.
+  - Refresh S5 to the drawer lines.
+  - Run the axe walk.
+- **Trajectory (3).**
+  - **Correct qe-manual M2** to what was observed (company scheduling; task line not observed), dated, so the manual record does
+    not certify an unobserved behaviour.
+  - **Untick T64** until `/wellforge:done` accepts the transition, or record that its tick means only "gates collected".
+  - Record a QE re-verification for the 0.18.1–0.18.5 fixes, and record the owner's go for 0.18.5 (or its absence).
+  - Ask owasp-reviewer for a narrow look at `originTask.ts`. It is a caller-JWT, access-deciding read, and it went to production
+    with only its author's review.
 
 ## Recommended next step
 
-- **PASS:** the spec may move to `done` through T64 once its own gates are met. T64's "done when" still lists **e2e** among the gates
-  that must be green. Either the owner runs `shell/e2e/meetings-scheduling.spec.ts` and `calendar-page.spec.ts` first (recommended:
-  it is the layer that would have caught D-M1), or the owner records at T64 that e2e is waived. Do not close the gate silently.
+- **PASS, at the threshold.** The spec may move to `done` through T64 once T64's own done-when is genuinely met. Before running
+  `/wellforge:done`, do these first, because each is cheap and the margin is zero:
+  1. One production schedule from a CRM task and one from a project task, recorded in qe-manual.
+  2. Correct M2.
+  3. Untick T64 until the transition is accepted.
 - Non-blocking follow-ups:
-  - fix the stale webhook comments and the `webhook.test.ts:348` comment (dev);
-  - refresh design.md F2/S5 (designer);
-  - write the Amends sentence and the ghost-event line into the spec and plan, and set the C2 ADR amendment to Accepted
-    (architect/PO);
-  - update the owasp-report disposition table for I3, I5 and I9 (owasp-reviewer);
-  - optionally add the I2 guard (dev).
+  - plan § Tasks rewrite and the A5 citation (architect);
+  - a contract test or CI e2e for the activities fake (dev/QE);
+  - Calendar grid name and S5 refresh (designer);
+  - Board `aria-disabled` fix (operai-ui owner);
+  - an OWASP glance at `originTask.ts`;
+  - drop `eval5_meetings_test` on :5446.

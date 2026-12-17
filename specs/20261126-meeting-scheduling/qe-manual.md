@@ -21,7 +21,7 @@ Items 1, 2 and 5 to 10 were run or re-run after the fix.
 | # | Item | Result |
 |---|---|---|
 | M1 | Online meeting scheduled from a deal, with a colleague and an external address: the event is in the organiser's calendar with a Meet link, the invitations arrive, the description carries the notice and the link, and the meeting is a draft linked to the deal. | pass (meeting page re-checked after D-M1) |
-| M2 | In-person meeting from a company or project task: no Meet link, and the task shows the planned-meeting line. | pass |
+| M2 | In-person meeting from a company or project task: no Meet link, and the task shows the planned-meeting line. | **partial (corrected 2026-12-17)**: the in-person meeting without a Meet link passed, but it was not scheduled from a task. Scheduling from a task could not work before meetings-api 0.6.5 (qe-report § Live e2e, D-E1), so the task line was never observed live. Re-check in production: one meeting from a CRM task and one from a project task. |
 | M3 | Colleague's availability in the form: busy slots only, no event details. | pass |
 | M4 | Move from a phone in Google Calendar: Operai shows the new time. | pass. **Observed push latency: about 30 seconds**, within the 5-minute limit. |
 | M5 | Answer from another account: the participant's answer becomes "accepted". | pass |
