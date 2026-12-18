@@ -3,8 +3,7 @@
  * (specs/20261115-crm-offer-wizard DD-76, security M-4; ADR 20261102-crm-api-reads-attachment-bytes-for-offer-annexes' bounded read).
  *
  * Every path that uses a stored letterhead goes through here: the link route (`assertLetterheadUsable`, which keeps
- * no bytes) and both generate routes through `prepareOffer` / the wizard's generate (`usableLetterhead`, which returns
- * the checked bytes). A stored file that fails the check is 409 `letterhead_unusable` `{ entity, reason }`, with a body
+ * no bytes) and the wizard's generate (`usableLetterhead`, which returns the checked bytes). A stored file that fails the check is 409 `letterhead_unusable` `{ entity, reason }`, with a body
  * that depends on the entity and the reason only.
  *
  * The verdict is remembered per object key for the life of the process. That is sound because a stored key is

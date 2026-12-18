@@ -1,7 +1,7 @@
 ---
 spec: 20261115
 generated: 2026-11-15
-synced: 2026-12-17
+synced: 2026-12-18
 ---
 
 
@@ -624,4 +624,10 @@ No overlap was merged away: every chained pair is a different reviewable unit.
   - done when: `bun run typecheck && bun test` pass on the test database
 - [x] T81: [FE] crm-ui: the 018 offer dialog (`GenerateOfferDialog`) and everything only it used (API calls, cost-line editor, totals, strings) removed; a classic offer's Edit or New revision always opens the wizard's Template step; the Template step lists wizard templates only — refs: AC-7.3 — deps: T49, T51
   - touch: `crm-ui/src/components/{OffersCard,CostLinesEditor}.tsx`, `crm-ui/src/components/offerWizard/TemplateStep.tsx`, `crm-ui/src/pages/OfferWizardPage.tsx`, `crm-ui/src/lib/{crmApi,offerRules,types}.ts`, `crm-ui/src/strings/{offers,offerWizard}.ts`, tests
+  - done when: `pnpm lint && pnpm build && pnpm test` pass
+- [x] T82: [BE] crm-api: the 018 dialog's routes removed (draft, generate, form, edit: 404) with the code only they used; a classic template answers 409 `template_legacy` to PUT, duplicate and restore, archive still allowed; tests that used the classic generate as a fixture insert offer rows or use the wizard — refs: AC-7.3, AC-9.2, AC-9.4 — deps: T80
+  - touch: `crm-api/src/offers/offers.routes.ts`, `crm-api/src/offer-templates/offerTemplates.routes.ts`, tests
+  - done when: `bun run typecheck && bun test` pass on the test database
+- [x] T83: [FE] crm-ui: the classic template editor removed (Settings lists wizard templates only, a classic template's address shows a notice and a link back), with its section and cost-line editors, rules, API calls and strings; e2e cases that made classic offers through the removed routes deleted — refs: AC-9.2 — deps: T81
+  - touch: `crm-ui/src/pages/TemplateEditorPage.tsx`, `crm-ui/src/components/{TemplatesCard,SectionsEditor,CostLinesEditor}.tsx`, `crm-ui/src/lib/{crmApi,offerRules}.ts`, `crm-ui/src/strings/templates.ts`, `shell/e2e/{crm-legal-entities,crm-offer-wizard-revise}.spec.ts`, `shell/e2e/helpers/crmOfferFixtures.ts`, tests
   - done when: `pnpm lint && pnpm build && pnpm test` pass

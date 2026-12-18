@@ -396,6 +396,10 @@ so that I do not re-enter what it already says.
   crm-ui. Every offer made before this spec opens the wizard on the Template step, whatever its
   entity and language, and the Template step lists wizard templates only (no classic template,
   no legacy form). An entity with no wizard template shows the step's empty state.*
+  *Amended 2026-12-18 (owner): crm-api no longer serves the dialog's routes either: `GET
+  /deals/{id}/offers/draft`, `POST /deals/{id}/offers`, `GET /deals/{id}/offers/{offerId}/form` and
+  `PUT /deals/{id}/offers/{offerId}` are removed (404). An offer made before this spec is still
+  listed, downloaded, marked sent and deleted as before (AC-9.4).*
 
 ### US-8 wellD maintains its templates in Settings
 
@@ -450,6 +454,10 @@ ever left unable to make an offer.
   archived when that entity and language get their first wizard template, and not before
   *(owner)*. Until then, offers for that entity and language are generated with the dialog
   of specs/20261102-crm-offer-document.
+  *Amended 2026-12-18 (owner): classic templates are no longer edited or used. Settings lists
+  wizard templates only; an old link to a classic template says it is no longer used and leads
+  back; crm-api refuses to change, duplicate or restore a classic template (409
+  `template_legacy`, nothing written) and still lets one be archived.*
 - **AC-9.3** The other versions (WellD CH in English, WellD IT in Italian and in English)
   are added as templates from Settings when their texts are ready, with no further
   development *(owner)*. Every template feature of US-8 works for any entity, language and

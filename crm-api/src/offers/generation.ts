@@ -1,10 +1,9 @@
 /**
- * The generation core of an offer (specs/20261102-crm-offer-document; specs/20261115-crm-offer-wizard T27):
- * what drafting, generating and editing share, moved out of `offers.routes.ts` unchanged so the wizard's generate
- * route (T32) reads the same rules instead of copying them:
+ * The generation core of an offer (specs/20261102-crm-offer-document; specs/20261115-crm-offer-wizard T27): the rules the
+ * wizard's generate route (`src/offer-drafts/`) reads. The classic dialog that also used them was removed on 2026-12-18.
  *
- *   loadContext    the deal, its scope, the ready estimate (or the admin's override), the entity profile, an active template
- *   prepareOffer   contacts, costs, the chosen deal PDFs, the letterhead and the estimate's annex
+ *   the deal       the deal in the caller's scope, the ready estimate (or the admin's override), the issuer from the registry
+ *   attachments    the chosen deal PDFs, bounded from the database before any byte is read
  *   numbering      018's gap-free `number` and `NNNN/YYYY[rN]` reference, taken under the deal's advisory lock
  *   storage        the PDF is put in the CRM's bucket, and removed again when the row does not land (compensation)
  *   the service    with the switch on (`LETTERHEAD_SERVICE_ENABLED`) the pages are the layout service's, drawn inside the same
@@ -15,13 +14,11 @@
 
 import type { dealScope } from "../auth/guards";
 import { assertInScope } from "../deals/deals.routes";
-import { usableLetterhead } from "../entity-profiles/letterheadUse";
 import { PDFDocument } from "pdf-lib";
 import { boundPdfIsolated } from "../entity-profiles/isolatedPdfCheck";
 import type { MiddlewareHandler } from "hono";
 import { db } from "../lib/db";
 import { env } from "../lib/env";
-import { getEstimate, type EstimateDocument } from "../lib/estimai";
 import type { Prisma } from "../lib/generated/prisma/client";
 import { LAYOUT_SERVICE_UNAVAILABLE, LETTERHEAD_TIMEOUT_MS, LegalEntityVersionMismatch, letterhead } from "../lib/letterheadClient";
 import {
@@ -30,20 +27,16 @@ import {
   legalEntities,
   type LegalEntityDetails,
 } from "../lib/legalEntities";
-import { loadPeople } from "../lib/people";
-import { ProblemError, conflict, notFound, unprocessable } from "../lib/problem";
-import { MAX_OFFER_ATTACHMENT_BYTES, requireStorage, type Storage } from "../lib/storage";
+import { ProblemError, notFound, unprocessable } from "../lib/problem";
+import { MAX_OFFER_ATTACHMENT_BYTES, type Storage } from "../lib/storage";
 import type { LetterheadContent, LetterheadProfile } from "./blocks";
 import { overflowOf } from "./contentSchema";
-import { computeCosts } from "./costs";
 import type { WizardAnswers } from "./engine/answers";
 import type { ResolvedOffer } from "./engine/resolve";
 import type { ContractSnapshot, OfferAttachmentRef, OfferCostLine, OfferLanguage } from "./contract";
 import { renderContractPdf } from "./contractPdf";
-import type { GenerateOfferSchema } from "./offerSchemas";
-import { scopeLabels, type OfferSnapshot } from "./pdf";
-import { buildScope, type Scope } from "./scope";
-import type { z } from "@hono/zod-openapi";
+import type { OfferSnapshot } from "./pdf";
+import type { Scope } from "./scope";
 
 export type OfferRow = Awaited<ReturnType<typeof db.dealOffer.findMany>>[number];
 export type OfferTx = Prisma.TransactionClient;
@@ -56,14 +49,6 @@ export function offerOrigin(snapshot: StoredSnapshot): "summary" | "sections" | 
   return snapshot.wizard === undefined ? "sections" : "wizard";
 }
 
-/** The classic routes take a legacy (`sections`) template only: a wizard template is 409 `template_format_mismatch`. */
-export function assertLegacyTemplate(template: { readonly id: string; readonly format: "sections" | "wizard" }): void {
-  if (template.format !== "sections") {
-    throw conflict("template_format_mismatch", "This template is not a legacy (sections) template", { templateId: template.id });
-  }
-}
-
-const DEFAULT_PLACE = "Lugano";
 type Entity = "welld_ch" | "welld_it";
 
 export const isoDate = (date: Date) => date.toISOString().slice(0, 10);
@@ -76,27 +61,6 @@ export const offerReferenceOf = (no: number, year: number, revision: number) =>
 export const offerReference = (dealId: string, number: number, issued: Date) =>
   `OF-${issued.getUTCFullYear()}-${dealId.slice(-6).toUpperCase()}-${number}`;
 
-
-/**
- * Everything draft and generate share: the deal, its scope, the ready estimate, the issuer (the registry's values, which
- * must be complete) and an active template of the deal's entity. A deal whose estimate gate an admin overrode
- * (specs/20261101-crm-sales-flow AC-3.7) has an offer without an estimate: `link` is then null and the scope, man-days and
- * timeline are empty. `profile` is the CRM's own row of the entity (terms, place of issue, classic letterhead): it may not
- * exist, and an offer is made without it (E4).
- */
-export async function loadContext(dealId: string, templateId: string, scope: ReturnType<typeof dealScope>) {
-  const { deal } = await loadDealInScope(dealId, scope);
-  const link = estimateLinkOf(deal);
-  const issuer = await loadIssuer(deal.entity, { requireComplete: true });
-  const profile = await loadProfile(deal.entity);
-  const template = await db.offerTemplate.findUnique({ where: { id: templateId } });
-  // Another entity's template is "not found", like a missing one: no existence leak across entities.
-  if (!template || template.entity !== deal.entity) throw notFound("Template not found");
-  if (template.archivedAt) {
-    throw conflict("template_archived", "This template is archived; choose an active one", { templateId });
-  }
-  return { deal, link, issuer, profile, template };
-}
 
 /** The deal with its company and estimate link; 404 when it does not exist, 403 `out_of_scope` outside the caller's entities. */
 export async function loadDealInScope(dealId: string, scope: ReturnType<typeof dealScope>) {
@@ -309,98 +273,6 @@ export async function loadAttachments(
 }
 
 
-export type GenerateBody = z.infer<typeof GenerateOfferSchema>;
-
-/**
- * What generating and editing an offer share (US-3, US-7): the context checks,
- * the contacts, the costs, the chosen PDFs, the letterhead and the annex.
- */
-export async function prepareOffer(
-  c: Parameters<typeof getEstimate>[0] & { get(key: "userId"): string },
-  scope: ReturnType<typeof dealScope>,
-  dealId: string,
-  body: GenerateBody,
-) {
-  const { deal, link, issuer, profile, template } = await loadContext(dealId, body.templateId, scope);
-  assertLegacyTemplate(template);
-  const language: OfferLanguage = template.language;
-
-  const contactRows = body.contactIds.length ? await db.contact.findMany({ where: { id: { in: body.contactIds } } }) : [];
-  const contactById = new Map(contactRows.map((contact) => [contact.id, contact]));
-  const contacts = body.contactIds.map((contactId) => {
-    const contact = contactById.get(contactId);
-    if (!contact || contact.companyId !== deal.companyId) {
-      throw unprocessable("A contact is not one of the company's", { field: "contactIds" }, "contact_not_in_company");
-    }
-    return `${contact.firstName} ${contact.lastName}`.trim();
-  });
-
-  const costs = computeCosts({
-    currency: deal.currency,
-    columns: body.costColumns,
-    showTotal: body.showTotal,
-    lines: body.costLines,
-  });
-
-  const storage = requireStorage();
-  const { refs: attachments, bytes: attachmentBytes } = await loadAttachments(storage, dealId, body.attachmentIds);
-  // A stored letterhead is used only once checked in this process: 409 `letterhead_unusable` before any render (DD-76).
-  // With the switch on nothing reads the uploaded letterhead (AC-10.11): it is neither read nor checked, so that answer cannot
-  // be given even in the window before the retirement script has deleted the object (specs/20261116-letterhead-service T30).
-  // No profile row: no letterhead, a plain page (E4).
-  const letterhead =
-    !env.LETTERHEAD_SERVICE_ENABLED && profile?.letterheadKey ? await usableLetterhead(storage, deal.entity, profile.letterheadKey) : null;
-  const estimate: EstimateDocument | null = link ? await getEstimate(c, link.estimateId) : null;
-  const userId = c.get("userId");
-  const { person } = await loadPeople(c, [userId]);
-  const annex = body.annex && estimate ? buildScope(estimate, { aiAssisted: body.aiAssisted, ...scopeLabels(language) }) : null;
-  return {
-    deal,
-    issuer,
-    profile,
-    template,
-    language,
-    contacts,
-    costs,
-    storage,
-    attachments,
-    attachmentBytes,
-    letterhead,
-    annex,
-    preparedBy: person(userId).name,
-  };
-}
-
-export type Prepared = Awaited<ReturnType<typeof prepareOffer>>;
-
-export function snapshotOf(prepared: Prepared, body: GenerateBody, reference: string, issued: Date): ContractSnapshot {
-  const { profile, template } = prepared;
-  return {
-    kind: "contract",
-    template: { id: template.id, name: template.name },
-    language: prepared.language,
-    reference,
-    issuedOn: isoDate(issued),
-    validUntil: isoDate(new Date(issued.getTime() + body.validityDays * 86_400_000)),
-    validityDays: body.validityDays,
-    place: profile?.placeOfIssue ?? DEFAULT_PLACE,
-    issuer: issuerPrintOf(issuerValuesOf(prepared.issuer, prepared.language)),
-    legalEntityVersion: prepared.issuer.version,
-    salutation: body.salutation,
-    clientLines: body.clientLines,
-    contacts: prepared.contacts,
-    contactIds: body.contactIds,
-    opening: body.opening,
-    sections: body.sections,
-    costs: prepared.costs,
-    acceptanceLabel: body.acceptanceLabel ?? null,
-    annex: prepared.annex,
-    attachments: prepared.attachments,
-    aiAssisted: body.aiAssisted,
-    preparedBy: prepared.preparedBy,
-  };
-}
-
 /** What a wizard offer's snapshot is made of (T31): the resolved offer WITH its reference, and what only the server knows. */
 export interface WizardSnapshotInput {
   readonly template: { readonly id: string; readonly name: string };
@@ -508,9 +380,13 @@ export function wizardSnapshotOf(input: WizardSnapshotInput): ContractSnapshot {
   };
 }
 
-export async function renderOffer(snapshot: ContractSnapshot, prepared: Pick<Prepared, "letterhead" | "attachmentBytes">): Promise<Uint8Array> {
+/** The PDF crm-api draws itself (switch off): the snapshot on the classic letterhead (or a plain page), then the chosen deal PDFs. */
+export async function renderOffer(
+  snapshot: ContractSnapshot,
+  inputs: { readonly letterhead: Uint8Array | null; readonly attachmentBytes: readonly Uint8Array[] },
+): Promise<Uint8Array> {
   try {
-    return await renderContractPdf(snapshot, { letterhead: prepared.letterhead, attachments: prepared.attachmentBytes });
+    return await renderContractPdf(snapshot, { letterhead: inputs.letterhead, attachments: inputs.attachmentBytes });
   } catch (error) {
     if (isUnreadable(error)) throw attachmentUnreadable(error.fileName ?? "");
     throw error;

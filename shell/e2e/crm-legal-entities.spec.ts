@@ -56,7 +56,6 @@ import {
   archiveTemplateViaApi,
   createDraftViaApi,
   crmCall,
-  generateClassicOfferViaApi,
   generateWizardOfferViaApi,
   getDraftViaApi,
   listOffersViaApi,
@@ -308,7 +307,6 @@ test.describe('specs/20261117-legal-entities T43: the CRM and the registry', () 
 
   let itTemplate: TemplateRow
   let enTemplate: TemplateRow
-  let classicTemplate: TemplateRow | null = null
 
   /** What each stage printed, by what made it. */
   const made: Record<string, OfferRow> = {}
@@ -362,12 +360,7 @@ test.describe('specs/20261117-legal-entities T43: the CRM and the registry', () 
     }
     enTemplate = english.body
 
-    if (service) {
-      await ensureIssuerFooter(people.admin)
-    } else {
-      const listed = await crmCall<{ items: TemplateRow[] }>(crm, 'GET', '/offer-templates?entity=welld_it&formats=sections')
-      classicTemplate = listed.body.items?.find((row) => row.format === 'sections' && row.language === 'en' && !row.archived) ?? null
-    }
+    if (service) await ensureIssuerFooter(people.admin)
   })
 
   test.afterAll(async () => {
@@ -509,27 +502,6 @@ test.describe('specs/20261117-legal-entities T43: the CRM and the registry', () 
         }
       }
     })
-
-    test(`stage ${stage}: a classic English offer of welld_it prints the registry in its plain letterhead: name, the English address, VAT and the grouped IBAN (AC-6.2)`, async () => {
-      test.skip(service, 'the classic path is the stack without the letterhead service: run this spec there')
-      test.skip(classicTemplate === null, 'welld_it has no active classic English template to make an offer from')
-      test.setTimeout(120_000)
-      const want = stageDetails('welld_it', stage)
-      const deal = await createDealOf(crm, 'welld_it', `classic-${stage}`, runId)
-      const offer = await generateClassicOfferViaApi(crm, deal.id, classicTemplate!)
-      expect(offer.origin).toBe('sections')
-      deals[`classic-${stage}`] = deal
-      made[`classic-${stage}`] = offer
-
-      const words = await pdfWords(deal, offer)
-      const text = squash(words)
-      expect(text, 'the legal name').toContain(squash(want.legalName))
-      expect(text, "the address in the OFFER'S language (English)").toContain(squash(want.address.en.join('')))
-      expect(text, 'not the Italian address').not.toContain(squash(want.address.it[0]!))
-      expect(text, 'the VAT number').toContain(squash(`VAT ${want.vatNumber}`))
-      expect(words, 'the IBAN in groups of four').toContain(`IBAN ${groupIban(want.iban)}`)
-      expect(words, 'the electronic form is not what prints').not.toContain(want.iban)
-    })
   }
 
   test('an offer made before the change keeps what it printed; the next one prints the change and never both (AC-6.4, AC-6.2)', async () => {
@@ -546,14 +518,6 @@ test.describe('specs/20261117-legal-entities T43: the CRM and the registry', () 
       expect(after).toContain(squash(b.legalName))
       expect(after).not.toContain(squash(a.legalName))
       expect(after).not.toContain(squash(a.address[key][0]!))
-    }
-    if (!service && classicTemplate) {
-      const a2 = await pdfText(deals['classic-A']!, made['classic-A']!)
-      const b2 = await pdfText(deals['classic-B']!, made['classic-B']!)
-      expect(a2).toContain(squash(stageDetails('welld_it', 'A').legalName))
-      expect(a2).not.toContain(squash(stageDetails('welld_it', 'B').legalName))
-      expect(b2).toContain(squash(stageDetails('welld_it', 'B').legalName))
-      expect(b2).not.toContain(squash(stageDetails('welld_it', 'A').legalName))
     }
   })
 

@@ -515,44 +515,40 @@ export async function makeDeal(companyId: string, overrides: Record<string, unkn
 }
 
 /**
- * The generate body a dialog would send after loading the draft of `templateName`
- * (specs/20261102-crm-offer-document): the entity's seeded templates are listed, the draft fetched, the
- * draft's fields mapped onto the body, and `overrides` applied last.
+ * Makes an offer the only way left (specs/20261115-crm-offer-wizard; the classic dialog's routes were removed on 2026-12-18):
+ * a draft of `templateId` (a fresh `DRAFT_SOURCE` template of the deal's entity when absent), its answers changed by `change`
+ * when given, then generated. Returns the generate response, or the draft's own refusal (e.g. 409 `offer_not_sent`).
  */
-export async function offerBody(
+export async function generateWizardOffer(
   dealId: string,
-  entity: "welld_ch" | "welld_it",
-  templateName: string,
-  overrides: Record<string, unknown> = {},
-  as: PersonaName = "admin",
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  options: { templateId?: string; as?: PersonaName; change?: (answers: any) => void } = {},
 ) {
-  const list = await call("GET", `/offer-templates?entity=${entity}`, { as });
-  const template = list.json.items.find((t: { name: string }) => t.name === templateName);
-  if (!template) throw new Error(`offerBody: no template "${templateName}"`);
-  const res = await call("GET", `/deals/${dealId}/offers/draft?templateId=${template.id}`, { as });
-  if (res.status !== 200) throw new Error(`offerBody: draft ${res.status} ${JSON.stringify(res.json)}`);
-  const d = res.json;
-  return {
-    templateId: d.templateId,
-    salutation: d.salutation,
-    clientLines: d.clientLines,
-    opening: d.opening,
-    sections: d.sections,
-    costColumns: d.costColumns,
-    showTotal: d.showTotal,
-    costLines: d.costLines.map((l: { description: string; kind: string; unitCents: number | null; percentBp: number | null; quantity: number }) => ({
-      description: l.description,
-      kind: l.kind,
-      ...(l.unitCents !== null ? { unitCents: l.unitCents } : {}),
-      ...(l.percentBp !== null ? { percentBp: l.percentBp } : {}),
-      quantity: l.quantity,
-    })),
-    acceptanceLabel: d.acceptanceLabel,
-    annex: d.annex,
-    validityDays: d.validityDays,
-    aiAssisted: d.aiAssisted,
-    ...overrides,
-  };
+  const as = options.as ?? "admin";
+  let templateId = options.templateId;
+  if (!templateId) {
+    const { entity } = await db.deal.findUniqueOrThrow({ where: { id: dealId }, select: { entity: true } });
+    templateId = (await makeDraftTemplate({ entity })).id as string;
+  }
+  const created = await call("POST", `/deals/${dealId}/offer-draft`, { as, body: { templateId }, headers: { "If-None-Match": "*" } });
+  if (created.status !== 201) return created;
+  let draft = created.json;
+  if (options.change) {
+    const answers = structuredClone(draft.answers);
+    options.change(answers);
+    const saved = await call("PUT", `/deals/${dealId}/offer-draft`, {
+      as,
+      ifMatch: draft.version,
+      body: {
+        templateVersion: draft.templateVersion,
+        target: draft.target.kind === "new" ? { kind: "new" } : { kind: draft.target.kind, offerId: draft.target.offerId },
+        answers,
+      },
+    });
+    if (saved.status !== 200) throw new Error(`generateWizardOffer: save ${saved.status} ${JSON.stringify(saved.json)}`);
+    draft = saved.json;
+  }
+  return call("POST", `/deals/${dealId}/offer-draft/generate`, { as, ifMatch: draft.version });
 }
 
 // ─── Wizard templates (specs/20261115-crm-offer-wizard) ──────────────────────

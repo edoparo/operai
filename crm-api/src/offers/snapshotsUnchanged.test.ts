@@ -4,15 +4,16 @@
  * they are still listed and downloadable. A new offer made after the save prints the new details, so the test is not a
  * world where nothing changed.
  *
- * "Before the switch" is made of three offers: a wizard offer and a legacy-template offer generated through the app and then
- * put back in the shape the old code stored (no `legalEntityVersion`: the key is new, additive, plan § Data model), and a
+ * "Before the switch" is made of three offers: a wizard offer generated through the app and then put back in the shape the old
+ * code stored (no `legalEntityVersion`: the key is new, additive, plan § Data model), a legacy-template offer as the classic
+ * dialog stored it (that route was removed on 2026-12-18, so the row and its PDF are written as it left them), and a
  * specs/20261101 summary offer (no `kind`) written as it was.
  */
 
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { createHash } from "node:crypto";
 import { PDFDocument } from "pdf-lib";
-import { bucket, call, db, makeReadyDeal, makeWizardTemplate, offerBody, registry, resetWorld, worldIssuer } from "../test-support/world";
+import { bucket, call, db, makeReadyDeal, makeWizardTemplate, registry, wizardOfferSnapshot, resetWorld, worldIssuer } from "../test-support/world";
 import { env } from "../lib/env";
 
 const switchWas = env.LETTERHEAD_SERVICE_ENABLED;
@@ -39,21 +40,44 @@ async function wizardOffer(dealId: string, entity: "welld_ch" | "welld_it") {
   return generated.json.id as string;
 }
 
-async function legacyOffer(dealId: string, entity: "welld_ch" | "welld_it") {
-  const res = await call("POST", `/deals/${dealId}/offers`, { body: await offerBody(dealId, entity, "Formazione") });
-  expect(res.status).toBe(201);
-  return res.json.id as string;
+/** A PDF of one page, stored in the bucket under `objectKey`. */
+async function storedPdf(objectKey: string) {
+  const doc = await PDFDocument.create();
+  doc.addPage([595.28, 841.89]);
+  const bytes = await doc.save();
+  bucket.objects.set(objectKey, { bytes, contentType: "application/pdf", sizeBytes: bytes.byteLength });
+  return bytes;
+}
+
+/** A legacy-template (classic dialog) offer as that route stored it: a contract snapshot with no `wizard` and no `legalEntityVersion`. */
+async function legacyOffer(dealId: string) {
+  const objectKey = `offers/${dealId}/classic.pdf`;
+  const bytes = await storedPdf(objectKey);
+  const { wizard: _wizard, ...snapshot } = wizardOfferSnapshot({
+    template: { id: "template-classic", name: "Formazione" },
+    issuer: { legalName: "wellD Srl", addressLines: ["Via Example 1"], vatNumber: "IT00000000000", iban: "IT00 0000 0000 0000 0000 0000 000" },
+  });
+  const row = await db.dealOffer.create({
+    data: {
+      dealId,
+      number: 1,
+      language: "it",
+      priceCents: 100n,
+      currency: "EUR",
+      validityDays: 30,
+      snapshot: snapshot as object,
+      objectKey,
+      sizeBytes: bytes.byteLength,
+      createdBy: "user-admin",
+    },
+  });
+  return row.id;
 }
 
 /** The 018 summary offer, as specs/20261101-crm-sales-flow stored it: no `kind`, no `legalEntityVersion`. */
 async function summaryOffer(dealId: string) {
-  const bytes = await (async () => {
-    const doc = await PDFDocument.create();
-    doc.addPage([595.28, 841.89]);
-    return doc.save();
-  })();
   const objectKey = `offers/${dealId}/summary.pdf`;
-  bucket.objects.set(objectKey, { bytes, contentType: "application/pdf", sizeBytes: bytes.byteLength });
+  const bytes = await storedPdf(objectKey);
   const row = await db.dealOffer.create({
     data: {
       dealId,
@@ -117,11 +141,10 @@ describe("an offer generated before the change (AC-6.4)", () => {
     const summaryDeal = (await makeReadyDeal()).deal;
     const offers = [
       { dealId: wizardDeal.id, id: await wizardOffer(wizardDeal.id, "welld_ch") },
-      { dealId: legacyDeal.id, id: await legacyOffer(legacyDeal.id, "welld_it") },
+      { dealId: legacyDeal.id, id: await legacyOffer(legacyDeal.id) },
       { dealId: summaryDeal.id, id: await summaryOffer(summaryDeal.id) },
     ];
     await asBeforeTheChange(offers[0]!.id);
-    await asBeforeTheChange(offers[1]!.id);
     const before = await Promise.all(offers.map((offer) => witness(offer.id)));
     // They print what the registry held when they were made.
     expect(before[0]!.snapshotJson).toContain(worldIssuer("welld_ch").legalName);

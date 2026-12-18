@@ -7,15 +7,12 @@
  */
 
 import { beforeEach, describe, expect, it } from "bun:test";
-import { app, call, makeCompany, makeDeal, readyDealWithProfiles, resetWorld, signServiceToken, storedPdfAttachment } from "../test-support/world";
+import { app, call, makeCompany, makeDeal, makeDraftTemplate, readyDealWithProfiles, resetWorld, signServiceToken, storedPdfAttachment } from "../test-support/world";
 
 const NUL = "\u0000";
 const enc = encodeURIComponent(`x${NUL}`);
 
 beforeEach(resetWorld);
-
-/** A legacy (sections) template of the entity: the classic offer routes refuse a wizard one with a 409. */
-const legacyTemplate = async () => (await call("GET", "/offer-templates?entity=welld_ch&formats=sections")).json.items[0] as { id: string };
 
 type Result = { status: number; json: any };
 type Case = [name: string, run: () => Promise<Result>];
@@ -45,31 +42,14 @@ async function verdict(cases: readonly Case[]): Promise<string[]> {
 describe("a NUL in an id or a filter is a 4xx naming the NUL, never a 500 (QE D9)", () => {
   it("offers, attachments and the offer draft: path ids, template id and the ids of a body", async () => {
     const { deal } = await readyDealWithProfiles({ entity: "welld_ch" });
-    const t = await legacyTemplate();
     const d = `/deals/${deal.id}`;
-    const generate = (over: Record<string, unknown>) => ({
-      templateId: t.id,
-      salutation: "To",
-      clientLines: ["Client"],
-      opening: "Opening",
-      sections: [{ heading: "Costs", body: "Notes", costs: true }],
-      costColumns: { position: true, unit: false },
-      showTotal: false,
-      costLines: [{ description: "Work", kind: "one_off", unitCents: 100, quantity: 1 }],
-      annex: false,
-      ...over,
-    });
+    const noMatch = { "If-None-Match": "*" };
     const wrong = await verdict([
-      ["draft?templateId", () => call("GET", `${d}/offers/draft?templateId=${enc}`)],
-      ["POST offers templateId", () => call("POST", `${d}/offers`, { body: generate({ templateId: `x${NUL}` }) })],
-      ["POST offers contactIds", () => call("POST", `${d}/offers`, { body: generate({ contactIds: [`x${NUL}`] }) })],
-      ["POST offers attachmentIds", () => call("POST", `${d}/offers`, { body: generate({ attachmentIds: [`x${NUL}`] }) })],
-      ["PUT offers templateId", () => call("PUT", `${d}/offers/someid`, { ifMatch: 1, body: generate({ templateId: `x${NUL}` }) })],
+      ["offer-draft templateId", () => call("POST", `${d}/offer-draft`, { headers: noMatch, body: { templateId: `x${NUL}` } })],
+      ["offer-draft target offerId", () => call("POST", `${d}/offer-draft`, { headers: noMatch, body: { target: { kind: "edit", offerId: `x${NUL}` } } })],
       ["download offerId", () => call("GET", `${d}/offers/${enc}/download`)],
-      ["form offerId", () => call("GET", `${d}/offers/${enc}/form`)],
       ["DELETE offerId", () => call("DELETE", `${d}/offers/${enc}`)],
       ["sent offerId", () => call("POST", `${d}/offers/${enc}/sent`, { ifMatch: 1 })],
-      ["PUT offerId", () => call("PUT", `${d}/offers/${enc}`, { ifMatch: 1, body: generate({}) })],
       ["attachment download aid", () => call("GET", `${d}/attachments/${enc}/download`)],
       ["attachment confirm aid", () => call("POST", `${d}/attachments/${enc}/confirm`, { body: {} })],
       ["attachment delete aid", () => call("DELETE", `${d}/attachments/${enc}`)],
@@ -133,14 +113,14 @@ describe("a NUL in an id or a filter is a 4xx naming the NUL, never a 500 (QE D9
 
   it("controls: the same requests without a NUL are not refused for one", async () => {
     const { deal } = await readyDealWithProfiles({ entity: "welld_ch" });
-    const t = await legacyTemplate();
+    const t = await makeDraftTemplate();
     const att = await storedPdfAttachment(deal.id);
     const ok = [
-      await call("GET", `/deals/${deal.id}/offers/draft?templateId=${t.id}`),
+      await call("POST", `/deals/${deal.id}/offer-draft`, { headers: { "If-None-Match": "*" }, body: { templateId: t.id } }),
       await call("GET", `/deals?q=x&companyId=none&ownerId=none`),
       await call("DELETE", `/deals/${deal.id}/attachments/${att.id}`),
     ];
     for (const res of ok) expect(JSON.stringify(res.json ?? {})).not.toMatch(/NUL/);
-    expect(ok[0]!.status).toBe(200);
+    expect(ok[0]!.status).toBe(201);
   });
 });

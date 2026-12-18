@@ -253,7 +253,7 @@ describe("wizard templates: edit (AC-8.1)", () => {
     expect((await call("PUT", `/offer-templates/${t.id}`, { body: edit({ name: "other" }), ifMatch: 1 })).json.code).toBe("template_name_taken");
   });
 
-  it("takes the body of the row's format: a wizard row refuses a legacy body, a legacy row a wizard body", async () => {
+  it("takes only the wizard body: a wizard row refuses a legacy body; a legacy row refuses any change (template_legacy)", async () => {
     const legacy = (await list()).json.items[0];
     const wizard = await makeWizardTemplate();
     const legacyBody = {
@@ -269,11 +269,11 @@ describe("wizard templates: edit (AC-8.1)", () => {
       annex: legacy.annex,
     };
     expect((await call("PUT", `/offer-templates/${wizard.id}`, { body: legacyBody, ifMatch: 1 })).status).toBe(422);
-    expect((await call("PUT", `/offer-templates/${legacy.id}`, { body: edit(), ifMatch: legacy.version })).status).toBe(422);
-    // the legacy body still saves a legacy row, and the row stays legacy
-    const saved = await call("PUT", `/offer-templates/${legacy.id}`, { body: legacyBody, ifMatch: legacy.version });
-    expect(saved.status).toBe(200);
-    expect(saved.json).toMatchObject({ format: "sections", name: "Legacy renamed", source: null });
+    // since 2026-12-18 a legacy row takes no body at all, its own format's included, and stays as it was
+    expect((await call("PUT", `/offer-templates/${legacy.id}`, { body: edit(), ifMatch: legacy.version })).json.code).toBe("template_legacy");
+    const refused = await call("PUT", `/offer-templates/${legacy.id}`, { body: legacyBody, ifMatch: legacy.version });
+    expect([refused.status, refused.json.code]).toEqual([409, "template_legacy"]);
+    expect((await call("GET", `/offer-templates/${legacy.id}`)).json).toMatchObject({ format: "sections", name: legacy.name, version: legacy.version });
   });
 
   it("422 template_invalid on a bad text leaves the row and its version as they were", async () => {

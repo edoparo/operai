@@ -8,7 +8,7 @@
 import { beforeEach, describe, expect, it, setSystemTime, spyOn } from "bun:test";
 import { deflateSync } from "node:zlib";
 import { PDFDocument, PDFName } from "pdf-lib";
-import { bucket, call, db, makeDraftTemplate, memoryStorage, offerBody, readyDealWithProfiles, resetWorld } from "../test-support/world";
+import { bucket, call, db, makeDraftTemplate, memoryStorage, readyDealWithProfiles, resetWorld } from "../test-support/world";
 import { FULL_QUEUE, holdCheckSlots } from "../test-support/pdfSlots";
 import * as isolated from "./isolatedPdfCheck";
 import { LETTERHEAD_MEMO_LIMIT, resetLetterheadMemoForTests } from "./letterheadUse";
@@ -295,7 +295,7 @@ describe("the verdict is remembered per key (DD-76)", () => {
   });
 });
 
-describe("a stored letterhead that fails the check refuses both generate routes (DD-76, AC-11.4)", () => {
+describe("a stored letterhead that fails the check refuses the generate route (DD-76, AC-11.4)", () => {
   it("wizard draft generate: 409 before any render, no offer row, no object, the draft kept", async () => {
     const s = await wizardDraft();
     await store(await bomb());
@@ -317,35 +317,15 @@ describe("a stored letterhead that fails the check refuses both generate routes 
     await store(await goodPdf());
     expect((await wizardGenerate(s)).status).toBe(201);
   });
-
-  it("POST /deals/{id}/offers: the same 409, nothing written", async () => {
-    const { deal } = await readyDealWithProfiles();
-    const request = await offerBody(deal.id, "welld_ch", "Training");
-    await store(await bomb());
-    const objectsBefore = [...bucket.objects.keys()].sort();
-    const res = await call("POST", `/deals/${deal.id}/offers`, { body: request });
-    expect(res.status).toBe(409);
-    expect(res.json).toMatchObject({ code: "letterhead_unusable", entity: "welld_ch", reason: "decoded_too_large" });
-    expect(await db.dealOffer.count()).toBe(0);
-    expect([...bucket.objects.keys()].sort()).toEqual(objectsBefore);
-  });
-
-  it("POST /deals/{id}/offers with a usable letterhead still makes the offer", async () => {
-    const { deal } = await readyDealWithProfiles();
-    const request = await offerBody(deal.id, "welld_ch", "Training");
-    await store(await goodPdf());
-    expect((await call("POST", `/deals/${deal.id}/offers`, { body: request })).status).toBe(201);
-  });
 });
 
 describe("OpenAPI documents the 409 and the new confirm reasons (DD-76)", () => {
-  it("lists letterhead_unusable on the link route and both generate routes, and the bounds reasons on confirm", async () => {
+  it("lists letterhead_unusable on the link route and the generate route, and the bounds reasons on confirm", async () => {
     const doc = (await call("GET", "/openapi.json", { as: null })).json;
     const paths = doc.paths;
     for (const [path, method] of [
       ["/entity-profiles/{entity}/letterhead", "get"],
       ["/deals/{id}/offer-draft/generate", "post"],
-      ["/deals/{id}/offers", "post"],
     ] as const) {
       expect(paths[path][method].responses["409"].description).toContain("letterhead_unusable");
     }

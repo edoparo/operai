@@ -12,8 +12,6 @@ const CHECKING: ReadonlyArray<readonly [string, string]> = [
   ["post", "/entity-profiles/{entity}/letterhead/confirm"],
   ["get", "/entity-profiles/{entity}/letterhead"],
   ["post", "/deals/{id}/attachments/{aid}/confirm"],
-  ["post", "/deals/{id}/offers"],
-  ["put", "/deals/{id}/offers/{offerId}"],
   ["post", "/deals/{id}/offer-draft/generate"],
 ];
 

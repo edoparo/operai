@@ -1,41 +1,28 @@
 /**
- * The legacy offer routes beside the wizard (specs/20261115-crm-offer-wizard T28; AC-7.3, AC-9.4): the offers list
- * says where each offer came from, and each side refuses the other's records instead of reading them wrongly.
+ * Offers of every origin beside the wizard (specs/20261115-crm-offer-wizard T28; AC-7.3, AC-9.4): the offers list says where
+ * each offer came from. The classic routes that refused the wizard's records (prefill, generate, form, edit) were removed
+ * on 2026-12-18; what remains is that every origin still lists and downloads.
  */
 
 import { beforeEach, describe, expect, it } from "bun:test";
-import {
-  call,
-  db,
-  insertOfferRow,
-  makeReadyDeal,
-  makeWizardTemplate,
-  offerBody,
-  putEntityProfile,
-  resetWorld,
-  wizardOfferSnapshot,
-} from "../test-support/world";
+import { call, insertOfferRow, makeReadyDeal, resetWorld, wizardOfferSnapshot } from "../test-support/world";
 
 const SUMMARY_SNAPSHOT = { reference: "OF-2026-ABC123-1", validUntil: "2026-10-31", scope: { aiAssisted: false, manDaysTenths: 0 } };
 
-/** A deal with a legacy contract offer (made by the real flow), a 018-summary offer and a wizard offer; and a wizard template. */
+/** A deal with a classic contract offer, a 018-summary offer and a wizard offer, each as its route stored it. */
 async function world() {
   const { deal } = await makeReadyDeal();
-  await putEntityProfile();
-  const legacyBody = await offerBody(deal.id, "welld_ch", "Training");
-  const wizardTemplate = await makeWizardTemplate({ language: "it" });
-  const contract = await call("POST", `/deals/${deal.id}/offers`, { body: legacyBody });
-  expect(contract.status).toBe(201);
-  await call("POST", `/deals/${deal.id}/offers/${contract.json.id}/sent`);
+  const { wizard: _wizard, ...classic } = wizardOfferSnapshot({ template: { id: "template-classic", name: "Training" } });
+  const contract = await insertOfferRow(deal.id, classic, { number: 1, sent: true });
   const summary = await insertOfferRow(deal.id, SUMMARY_SNAPSHOT, { number: 2, language: "en" });
-  const wizard = await insertOfferRow(deal.id, wizardOfferSnapshot({ reference: "0002/2026" }), { number: 3, sent: true });
-  return { deal, legacyBody, wizardTemplate, contract: contract.json, summary, wizard };
+  const wizard = await insertOfferRow(deal.id, wizardOfferSnapshot({ reference: "0001/2026r1" }), { number: 3, sent: true });
+  return { deal, contract, summary, wizard };
 }
 
 describe("the offers list reports where each offer came from (AC-7.3)", () => {
   beforeEach(resetWorld);
 
-  it("a 018-summary offer is `summary`, a legacy contract offer `sections`, a wizard offer `wizard`", async () => {
+  it("a 018-summary offer is `summary`, a classic contract offer `sections`, a wizard offer `wizard`", async () => {
     const { deal, contract, summary, wizard } = await world();
     const items = (await call("GET", `/deals/${deal.id}/offers`)).json.items as { id: string; origin: string }[];
     expect(Object.fromEntries(items.map((item) => [item.id, item.origin]))).toEqual({
@@ -53,73 +40,16 @@ describe("the offers list reports where each offer came from (AC-7.3)", () => {
   });
 });
 
-describe("the legacy routes refuse a wizard template (AC-9.4)", () => {
+describe("every origin keeps downloading (AC-9.4)", () => {
   beforeEach(resetWorld);
 
-  it("the legacy prefill and the legacy generate answer 409 template_format_mismatch", async () => {
-    const { deal, legacyBody, wizardTemplate } = await world();
-    const prefill = await call("GET", `/deals/${deal.id}/offers/draft?templateId=${wizardTemplate.id}`);
-    expect(prefill.status).toBe(409);
-    expect(prefill.json.code).toBe("template_format_mismatch");
-    const before = await db.dealOffer.count({ where: { dealId: deal.id } });
-    const generate = await call("POST", `/deals/${deal.id}/offers`, { body: { ...legacyBody, templateId: wizardTemplate.id } });
-    expect(generate.status).toBe(409);
-    expect(generate.json.code).toBe("template_format_mismatch");
-    expect(await db.dealOffer.count({ where: { dealId: deal.id } })).toBe(before);
-  });
-
-  it("a legacy template still prefills and generates", async () => {
-    const { deal, legacyBody } = await world();
-    const res = await call("POST", `/deals/${deal.id}/offers`, { body: legacyBody });
-    expect(res.status).toBe(201);
-    expect(res.json.origin).toBe("sections");
-  });
-});
-
-describe("the legacy form and edit refuse a wizard offer (AC-7.3)", () => {
-  beforeEach(resetWorld);
-
-  it("`/form` and `PUT` answer 409 offer_wizard, and change nothing", async () => {
-    const { deal, legacyBody, wizard } = await world();
-    const form = await call("GET", `/deals/${deal.id}/offers/${wizard.id}/form`);
-    expect(form.status).toBe(409);
-    expect(form.json.code).toBe("offer_wizard");
-    const put = await call("PUT", `/deals/${deal.id}/offers/${wizard.id}`, { ifMatch: wizard.version, body: legacyBody });
-    expect(put.status).toBe(409);
-    expect(put.json.code).toBe("offer_wizard");
-    const after = await db.dealOffer.findUniqueOrThrow({ where: { id: wizard.id } });
-    expect(after.version).toBe(wizard.version);
-    expect(after.objectKey).toBe(wizard.objectKey);
-  });
-
-  it("without If-Match the edit is still 428 first; a missing offer is still 404", async () => {
-    const { deal, legacyBody, wizard } = await world();
-    expect((await call("PUT", `/deals/${deal.id}/offers/${wizard.id}`, { body: legacyBody })).status).toBe(428);
-    expect((await call("GET", `/deals/${deal.id}/offers/nope/form`)).status).toBe(404);
-  });
-});
-
-describe("018 offers keep working (AC-9.4)", () => {
-  beforeEach(resetWorld);
-
-  it("a 018-summary offer lists and downloads, and is still `offer_legacy` for the form", async () => {
-    const { deal, summary } = await world();
-    expect((await call("GET", `/deals/${deal.id}/offers/${summary.id}/download`)).status).toBe(200);
-    expect((await call("GET", `/deals/${deal.id}/offers/${summary.id}/form`)).json.code).toBe("offer_legacy");
-  });
-
-  it("a legacy contract offer lists, downloads and (while not sent) edits", async () => {
-    const { deal } = await makeReadyDeal();
-    await putEntityProfile();
-    const body = await offerBody(deal.id, "welld_ch", "Training");
-    const made = await call("POST", `/deals/${deal.id}/offers`, { body });
-    expect(made.status).toBe(201);
-    expect((await call("GET", `/deals/${deal.id}/offers/${made.json.id}/download`)).status).toBe(200);
-    const form = await call("GET", `/deals/${deal.id}/offers/${made.json.id}/form`);
-    expect(form.status).toBe(200);
-    const edited = await call("PUT", `/deals/${deal.id}/offers/${made.json.id}`, { ifMatch: form.json.version, body: { ...body, validityDays: 45 } });
-    expect(edited.status).toBe(200);
-    expect(edited.json).toMatchObject({ origin: "sections", validityDays: 45, reference: made.json.reference });
+  it("a classic contract offer and a wizard offer download through their stored objects", async () => {
+    const { deal, contract, wizard } = await world();
+    for (const offer of [contract, wizard]) {
+      const link = await call("GET", `/deals/${deal.id}/offers/${offer.id}/download`);
+      expect(link.status).toBe(200);
+      expect(link.json.url).toContain(offer.objectKey);
+    }
   });
 });
 

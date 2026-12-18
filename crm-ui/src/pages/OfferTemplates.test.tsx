@@ -9,7 +9,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { RouterProvider } from '@tanstack/react-router'
 import CrmShell from '../components/CrmShell'
 import { createAppRouter } from '../router'
-import { ADA, fakeApi, nulRefusalAnswer } from '../test-support/fakeApi'
+import { ADA, fakeApi } from '../test-support/fakeApi'
 import type { FakeHandler } from '../test-support/fakeApi'
 
 const { apiFetch } = vi.hoisted(() => ({ apiFetch: vi.fn() }))
@@ -389,14 +389,14 @@ describe('template list (US-2)', () => {
     expect(row.textContent).toContain('Fixed price')
     expect(row.textContent).toContain('Italian')
     expect(row.textContent).toContain('30.10.2026')
-    expect(queries[0]).toBe('?entity=welld_ch&includeArchived=false&formats=sections%2Cwizard')
+    expect(queries[0]).toBe('?entity=welld_ch&includeArchived=false&formats=wizard')
     fireEvent.click(screen.getByTestId('crm-templates-welld_ch-archived'))
     expect(await screen.findByTestId('crm-template-restore-t2')).not.toBeNull()
-    expect(queries.at(-1)).toBe('?entity=welld_ch&includeArchived=true&formats=sections%2Cwizard')
+    expect(queries.at(-1)).toBe('?entity=welld_ch&includeArchived=true&formats=wizard')
     expect(screen.queryByTestId('crm-template-restore-t1')).toBeNull()
   })
 
-  it('archives with the row’s version as If-Match and reloads; restore and duplicate use their routes', async () => {
+  it('archives with the row’s version as If-Match and reloads; duplicate opens the copy', async () => {
     const calls: string[] = []
     open('/settings', {
       'POST /offer-templates/t1/archive': (_url, init) => {
@@ -411,7 +411,7 @@ describe('template list (US-2)', () => {
     fireEvent.click(await screen.findByTestId('crm-template-archive-t1'))
     expect(await screen.findByText('Template Fixed price archived.')).not.toBeNull()
     fireEvent.click(await screen.findByTestId('crm-template-duplicate-t1'))
-    expect(await screen.findByText('Template Fixed price (copy) created.')).not.toBeNull()
+    await waitFor(() => expect(window.location.pathname).toBe('/settings/templates/t9'))
     expect(calls).toEqual(['archive "3"', 'duplicate true'])
   })
 
@@ -424,236 +424,5 @@ describe('template list (US-2)', () => {
     })
     fireEvent.click(await screen.findByTestId('crm-template-archive-t1'))
     expect((await screen.findByTestId('crm-templates-error')).textContent).toContain('Someone else changed this record')
-  })
-})
-
-describe('template editor (US-2, AC-3.3)', () => {
-  it('saves the whole template with If-Match, then adopts the returned version', async () => {
-    const puts: { body: Record<string, unknown>; ifMatch: string | null }[] = []
-    open('/settings/templates/t1', {
-      'GET /offer-templates/t1': () => ({ status: 200, body: TEMPLATE }),
-      'PUT /offer-templates/t1': (_url, init) => {
-        puts.push({ body: body(init), ifMatch: header(init, 'If-Match') })
-        return { status: 200, body: { ...TEMPLATE, ...body(init), version: 4 } }
-      },
-    })
-    await screen.findByTestId('crm-template-page')
-    expect(((await screen.findByLabelText(/^Name/)) as HTMLInputElement).value).toBe('Fixed price')
-    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: 'Fixed price v2' } })
-    fireEvent.click(screen.getByTestId('crm-template-save'))
-    expect(await screen.findByText('Template saved.')).not.toBeNull()
-    fireEvent.click(screen.getByTestId('crm-template-save'))
-    await waitFor(() => expect(puts).toHaveLength(2))
-    expect(puts[0]!.ifMatch).toBe('"3"')
-    expect(puts[1]!.ifMatch).toBe('"4"')
-    expect(puts[0]!.body).toEqual({
-      name: 'Fixed price v2',
-      language: 'it',
-      salutation: 'Gentile Cliente,',
-      opening: 'Facciamo seguito all’incontro.',
-      sections: TEMPLATE.sections,
-      costLines: TEMPLATE.costLines,
-      costColumns: { position: true, unit: false },
-      showTotal: false,
-      acceptanceLabel: null,
-      annex: true,
-    })
-  })
-
-  it('adds, removes and reorders sections; exactly one carries the cost table', async () => {
-    let saved: Record<string, unknown> | null = null
-    open('/settings/templates/t1', {
-      'GET /offer-templates/t1': () => ({ status: 200, body: TEMPLATE }),
-      'PUT /offer-templates/t1': (_url, init) => {
-        saved = body(init)
-        return { status: 200, body: { ...TEMPLATE, ...saved, version: 4 } }
-      },
-    })
-    const heading = (n: number) => screen.getByLabelText(new RegExp(`^Heading \\(${n}\\)`)) as HTMLInputElement
-    await screen.findByTestId('crm-template-sections')
-    expect(heading(1).value).toBe('Oggetto')
-    // Move "Oggetto" down: Corrispettivo is now first.
-    fireEvent.click(screen.getByTestId('crm-template-section-0-down'))
-    expect(heading(1).value).toBe('Corrispettivo')
-    expect(heading(2).value).toBe('Oggetto')
-    expect((screen.getByTestId('crm-template-section-0-up') as HTMLButtonElement).disabled).toBe(true)
-    // Add a fourth, make it the costs section: the radio group keeps just one.
-    fireEvent.click(screen.getByTestId('crm-template-section-add'))
-    fireEvent.change(heading(4), { target: { value: 'Allegati' } })
-    fireEvent.click(screen.getByTestId('crm-template-section-3-costs'))
-    const checked = [0, 1, 2, 3].filter(
-      (n) => (screen.getByTestId(`crm-template-section-${n}-costs`) as HTMLInputElement).checked,
-    )
-    expect(checked).toEqual([3])
-    // Remove "Validità" (now third).
-    fireEvent.click(screen.getByTestId('crm-template-section-2-remove'))
-    expect(screen.queryByLabelText(/^Heading \(4\)/)).toBeNull()
-    fireEvent.click(screen.getByTestId('crm-template-save'))
-    await waitFor(() => expect(saved).not.toBeNull())
-    expect((saved as unknown as { sections: unknown }).sections).toEqual([
-      { heading: 'Corrispettivo', body: '', costs: false },
-      { heading: 'Oggetto', body: 'Sviluppo.', costs: false },
-      { heading: 'Allegati', body: '', costs: true },
-    ])
-  })
-
-  it('cannot remove the last section, and the 15-section cap disables Add', async () => {
-    open('/settings/templates/t1', {
-      'GET /offer-templates/t1': () => ({
-        status: 200,
-        body: { ...TEMPLATE, sections: [{ heading: 'Corrispettivo', body: '', costs: true }] },
-      }),
-    })
-    await screen.findByTestId('crm-template-sections')
-    expect((screen.getByTestId('crm-template-section-0-remove') as HTMLButtonElement).disabled).toBe(true)
-    for (let i = 0; i < 14; i++) fireEvent.click(screen.getByTestId('crm-template-section-add'))
-    expect((screen.getByTestId('crm-template-section-add') as HTMLButtonElement).disabled).toBe(true)
-  })
-
-  it('validates before calling the API: required texts, headings and cost amounts', async () => {
-    // a classic template emptied out (new templates are wizard ones now, specs/20261115-crm-offer-wizard DD-9)
-    const blank = {
-      ...TEMPLATE,
-      name: '',
-      salutation: '',
-      opening: '',
-      sections: [{ heading: '', body: '', costs: true }],
-      costLines: [{ description: '', kind: 'one_off', amount: 'deal', quantity: 1 }],
-    }
-    open('/settings/templates/t1', { 'GET /offer-templates/t1': () => ({ status: 200, body: blank }) })
-    await screen.findByTestId('crm-template-sections')
-    fireEvent.click(screen.getByTestId('crm-template-save'))
-    expect((await screen.findByTestId('crm-template-error')).textContent).toContain('Some fields need attention')
-    expect(screen.getAllByText('This field is required.').length).toBeGreaterThanOrEqual(3)
-    expect(screen.getByText('The heading is required.')).not.toBeNull()
-    expect(screen.getByText('The description is required.')).not.toBeNull()
-    expect(apiFetch.mock.calls.some(([, init]) => (init as RequestInit | undefined)?.method === 'PUT')).toBe(false)
-  })
-
-  it('a character the server cannot store lands on the field it named, in our words (QE F2)', async () => {
-    open('/settings/templates/t1', {
-      'GET /offer-templates/t1': () => ({ status: 200, body: TEMPLATE }),
-      'PUT /offer-templates/t1': () => nulRefusalAnswer('opening'),
-    })
-    await screen.findByTestId('crm-template-sections')
-    fireEvent.click(screen.getByTestId('crm-template-save'))
-    const opening = await screen.findByTestId('crm-template-opening')
-    const box = opening.querySelector('textarea')!
-    await waitFor(() => expect(document.activeElement).toBe(box))
-    expect(box.getAttribute('aria-invalid')).toBe('true')
-    expect(opening.textContent).toContain('This text contains a character that cannot be saved.')
-    expect(document.body.textContent).not.toMatch(/NUL|opening:|Not text/)
-    expect(screen.queryByTestId('crm-template-error')).toBeNull()
-  })
-
-  it('a refused character in a section is a banner in our words, not the server line', async () => {
-    open('/settings/templates/t1', {
-      'GET /offer-templates/t1': () => ({ status: 200, body: TEMPLATE }),
-      'PUT /offer-templates/t1': () => nulRefusalAnswer('sections.0.heading'),
-    })
-    await screen.findByTestId('crm-template-sections')
-    fireEvent.click(screen.getByTestId('crm-template-save'))
-    expect((await screen.findByTestId('crm-template-error')).textContent).toBe(
-      'This text contains a character that cannot be saved.',
-    )
-    expect(document.body.textContent).not.toMatch(/sections\.0|NUL/)
-  })
-
-  it('needs at least one one-off line, and quantity 1 without the unit columns', async () => {
-    open('/settings/templates/t1', {
-      'GET /offer-templates/t1': () => ({
-        status: 200,
-        body: {
-          ...TEMPLATE,
-          costColumns: { position: true, unit: true },
-          costLines: [{ description: 'Hosting', kind: 'yearly', amount: { cents: 100 }, quantity: 4 }],
-        },
-      }),
-    })
-    await screen.findByTestId('crm-template-costlines')
-    fireEvent.click(screen.getByTestId('crm-template-save'))
-    expect((await screen.findByTestId('crm-template-costlines-error')).textContent).toContain(
-      'At least one line must be one-off',
-    )
-    // Turning the unit columns off puts every quantity back to 1.
-    fireEvent.click(screen.getByTestId('crm-template-cost-unit'))
-    expect(screen.queryByLabelText(/^Quantity \(1\)/)).toBeNull()
-  })
-
-  it('a percentage is offered to discounts only; a per-release split to one-off lines only', async () => {
-    open('/settings/templates/t1', { 'GET /offer-templates/t1': () => ({ status: 200, body: TEMPLATE }) })
-    await screen.findByTestId('crm-template-costlines')
-    const modes = (n: number) =>
-      [...(screen.getByLabelText(`Amount type (${n})`) as HTMLSelectElement).options].map((option) => option.value)
-    expect(modes(1)).toEqual(['deal', 'perRelease', 'fixed'])
-    expect(modes(2)).toEqual(['deal', 'fixed'])
-    expect(modes(3)).toEqual(['fixed', 'percent'])
-    expect((screen.getByLabelText(/^Percentage \(3\)/) as HTMLInputElement).value).toBe('5')
-  })
-
-  it('a stale save shows the reload banner; reloading brings the latest version back', async () => {
-    let version = 3
-    open('/settings/templates/t1', {
-      'GET /offer-templates/t1': () => ({
-        status: 200,
-        body: { ...TEMPLATE, version, name: version === 3 ? 'Fixed price' : 'Edited elsewhere' },
-      }),
-      'PUT /offer-templates/t1': () => ({
-        status: 409,
-        body: { status: 409, title: 'Conflict', code: 'version_conflict', detail: 'x' },
-      }),
-    })
-    await screen.findByTestId('crm-template-sections')
-    version = 5
-    fireEvent.click(screen.getByTestId('crm-template-save'))
-    fireEvent.click(await screen.findByTestId('crm-stale-write-reload'))
-    await waitFor(() => expect((screen.getByLabelText(/^Name/) as HTMLInputElement).value).toBe('Edited elsewhere'))
-    expect(screen.queryByTestId('crm-stale-write')).toBeNull()
-  })
-
-  it('a missing precondition (428) is handled the same way', async () => {
-    open('/settings/templates/t1', {
-      'GET /offer-templates/t1': () => ({ status: 200, body: TEMPLATE }),
-      'PUT /offer-templates/t1': () => ({
-        status: 428,
-        body: { status: 428, title: 'Precondition required', code: 'precondition_required' },
-      }),
-    })
-    await screen.findByTestId('crm-template-sections')
-    fireEvent.click(screen.getByTestId('crm-template-save'))
-    expect(await screen.findByTestId('crm-stale-write')).not.toBeNull()
-  })
-
-  it('a taken name lands on the name field and keeps what was typed', async () => {
-    open('/settings/templates/t1', {
-      'GET /offer-templates/t1': () => ({ status: 200, body: TEMPLATE }),
-      'PUT /offer-templates/t1': () => ({
-        status: 409,
-        body: { status: 409, title: 'Conflict', code: 'template_name_taken', detail: 'x' },
-      }),
-    })
-    await screen.findByTestId('crm-template-sections')
-    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: 'Brand new' } })
-    fireEvent.click(screen.getByTestId('crm-template-save'))
-    expect(await screen.findByText('A template with this name already exists for this entity.')).not.toBeNull()
-    expect((screen.getByLabelText(/^Name/) as HTMLInputElement).value).toBe('Brand new')
-  })
-
-  it('is read-only for an entity the caller does not manage', async () => {
-    open('/settings/templates/t1', {
-      'GET /offer-templates/t1': () => ({ status: 200, body: { ...TEMPLATE, entity: 'welld_it' } }),
-    })
-    await screen.findByTestId('crm-template-sections')
-    expect(screen.getByText(/you do not manage deals for this entity/)).not.toBeNull()
-    expect(screen.queryByTestId('crm-template-save')).toBeNull()
-    expect((screen.getByLabelText(/^Name/) as HTMLInputElement).matches(':disabled')).toBe(true)
-  })
-
-  it('the formatting reference is a collapsible section listing the placeholders', async () => {
-    open('/settings/templates/t1', { 'GET /offer-templates/t1': () => ({ status: 200, body: TEMPLATE }) })
-    const help = await screen.findByTestId('crm-markup-help')
-    expect(help.tagName).toBe('DETAILS')
-    expect(help.textContent).toContain('{validityDays}')
-    expect(help.textContent).toContain('**bold**')
   })
 })

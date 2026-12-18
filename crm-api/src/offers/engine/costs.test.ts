@@ -1,6 +1,5 @@
 import { describe, expect, it } from "bun:test";
 import { MAX_CENTS as SCHEMA_MAX_CENTS } from "../offerSchemas";
-import { computeCosts as legacyComputeCosts } from "../costs";
 import { computeCosts, MAX_CENTS, type CostRowIn } from "./costs";
 import vectors from "./vectors/costs.spans.json";
 
@@ -148,62 +147,6 @@ describe("computeCosts", () => {
       const result = computeCosts(rows);
       expect(result.oneOffCents).toBe(sum - discount);
       expect(result.errors).toEqual([]);
-    }
-  });
-});
-
-/** The 018 arithmetic as it was before the engine took it over (specs/20261102-crm-offer-document D-6, D-14), kept as the oracle. */
-function legacyOracle(lines: { kind: "one_off" | "yearly" | "discount"; unitCents?: number; percentBp?: number; quantity: number }[]) {
-  const max = BigInt(SCHEMA_MAX_CENTS);
-  const fixed = lines.map((line, index) => {
-    if (line.unitCents === undefined) return null;
-    const total = BigInt(line.unitCents) * BigInt(line.quantity);
-    if (total > max) throw new Error(`cost_total_too_large:${index}`);
-    return total;
-  });
-  const oneOff = lines.reduce((sum, line, i) => (line.kind === "one_off" ? sum + fixed[i]! : sum), 0n);
-  const totals = lines.map((line, i) => (line.kind === "discount" && line.percentBp !== undefined ? (oneOff * BigInt(line.percentBp) + 5_000n) / 10_000n : fixed[i]!));
-  const discounts = lines.reduce((sum, line, i) => (line.kind === "discount" ? sum + totals[i]! : sum), 0n);
-  if (discounts > oneOff) throw new Error("discounts_exceed_one_off");
-  const yearly = lines.reduce((sum, line, i) => (line.kind === "yearly" ? sum + totals[i]! : sum), 0n);
-  return { totals: totals.map(Number), oneOffCents: Number(oneOff - discounts), yearlyCents: Number(yearly) };
-}
-
-describe("the legacy adapter (src/offers/costs.ts)", () => {
-  it("equals the 018 arithmetic on random legacy inputs, errors included", () => {
-    let seed = 99;
-    const next = (bound: number) => {
-      seed = (Math.imul(seed, 1_103_515_245) + 12_345) >>> 0;
-      return seed % bound;
-    };
-    for (let round = 0; round < 500; round += 1) {
-      const lines: Parameters<typeof legacyOracle>[0] = [];
-      lines.push({ kind: "one_off", unitCents: 1 + next(2_000_000), quantity: 1 + next(4) });
-      for (let i = next(6); i > 0; i -= 1) {
-        const kind = (["one_off", "yearly", "discount"] as const)[next(3)]!;
-        if (kind === "discount" && next(2) === 0) lines.push({ kind, percentBp: 1 + next(10_000), quantity: 1 });
-        else lines.push({ kind, unitCents: next(20) === 0 ? SCHEMA_MAX_CENTS : next(2_000_000), quantity: 1 + next(next(20) === 0 ? 100_000 : 4) });
-      }
-      let expected: ReturnType<typeof legacyOracle> | string;
-      try {
-        expected = legacyOracle(lines);
-      } catch (error) {
-        expected = (error as Error).message.split(":")[0]!;
-      }
-      const input = { currency: "CHF" as const, columns: { position: true, unit: true }, showTotal: true, lines: lines.map((line) => ({ description: "d", ...line })) };
-      if (typeof expected === "string") {
-        let code: unknown;
-        try {
-          legacyComputeCosts(input);
-        } catch (error) {
-          code = (error as { code?: string }).code;
-        }
-        expect(code).toBe(expected);
-      } else {
-        const result = legacyComputeCosts(input);
-        expect(result.lines.map((line) => line.totalCents)).toEqual(expected.totals);
-        expect([result.oneOffCents, result.yearlyCents]).toEqual([expected.oneOffCents, expected.yearlyCents]);
-      }
     }
   });
 });

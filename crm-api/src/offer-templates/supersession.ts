@@ -10,8 +10,8 @@
  *   make a wizard template active  (create, duplicate, restore, a language change, a seed)
  *       → `supersedeLegacy(tx, …)` BEFORE the write (the active-name unique index would refuse a new
  *         "Formazione" while the legacy one is still active, and the error would blame the new row)
- *   make a legacy template active  (restore, duplicate, a language change)
- *       → `assertNotSuperseded(tx, …)`: refused while an active wizard template exists for the pair
+ *   make a legacy template active  never: since 2026-12-18 a classic template cannot be changed, copied or restored
+ *       (409 `template_legacy` in the routes), so no route activates one
  *   make a template not active     (archive, a language change out of the pair)
  *       → `assertNotLastActive(tx, …)`
  *
@@ -53,18 +53,6 @@ export async function supersedeLegacy(
     data: { archivedAt: new Date(), version: { increment: 1 }, updatedBy: actorId },
   });
   return count;
-}
-
-/** A legacy template may not become active in a pair that has an active wizard template: 409 `template_superseded`. */
-export async function assertNotSuperseded(tx: TemplateTx, entity: Entity, language: Language): Promise<void> {
-  const wizard = await tx.offerTemplate.count({ where: { entity, language, format: "wizard", archivedAt: null } });
-  if (wizard > 0) {
-    throw conflict(
-      "template_superseded",
-      "This language has a wizard template; a classic template cannot be active beside it",
-      { entity, language },
-    );
-  }
 }
 
 /**

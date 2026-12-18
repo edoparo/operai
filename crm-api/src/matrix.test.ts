@@ -68,7 +68,10 @@ describe("authorization matrix", () => {
       "PUT /offer-templates/:id",
       "POST /offer-templates/:id/archive",
       "POST /offer-templates/:id/restore",
-      "GET /deals/:id/offers/draft",
+      "GET /deals/:id/offers",
+      "GET /deals/:id/offers/:offerId/download",
+      "POST /deals/:id/offers/:offerId/sent",
+      "DELETE /deals/:id/offers/:offerId",
       "POST /entity-profiles/:entity/letterhead",
       "POST /entity-profiles/:entity/letterhead/confirm",
       "GET /entity-profiles/:entity/letterhead",
@@ -85,6 +88,10 @@ describe("authorization matrix", () => {
       "POST /system/estimate-notices",
     ]) {
       expect(routes).toContain(expected);
+    }
+    // the classic offer routes were removed on 2026-12-18: offers are made by the wizard only
+    for (const removed of ["GET /deals/:id/offers/draft", "POST /deals/:id/offers", "GET /deals/:id/offers/:offerId/form", "PUT /deals/:id/offers/:offerId"]) {
+      expect(allRoutes).not.toContain(removed);
     }
   });
 

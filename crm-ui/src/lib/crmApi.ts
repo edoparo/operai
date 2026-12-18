@@ -28,7 +28,6 @@ import type {
   Offer,
   OfferLanguage,
   OfferTemplate,
-  OfferTemplateContent,
   OfferTemplateRow,
   OfferDraftSummary,
   OfferDraftView,
@@ -363,16 +362,8 @@ export async function fetchLetterheadBytes(url: string, init: { signal?: AbortSi
 
 // ─── Offer templates (specs/20261102-crm-offer-document US-2) ───────────────────────────────────────
 
-/** Templates are saved whole; a new one names its entity beside the content. */
-export type OfferTemplateInput = OfferTemplateContent
-
 const templatePath = (id: string) => `/offer-templates/${encodeURIComponent(id)}`
-export const getOfferTemplate = (id: string, init?: Init) => getJson<OfferTemplate>(templatePath(id), init)
-export const createOfferTemplate = (entity: Entity, input: OfferTemplateInput) =>
-  sendJson<OfferTemplate>('/offer-templates', 'POST', { ...input, entity })
 export const duplicateOfferTemplate = (id: string) => sendJson<OfferTemplate>(`${templatePath(id)}/duplicate`, 'POST')
-export const updateOfferTemplate = (id: string, version: number, input: OfferTemplateInput) =>
-  sendJson<OfferTemplate>(templatePath(id), 'PUT', input, version)
 export const setOfferTemplateArchived = (id: string, version: number, archived: boolean) =>
   sendJson<OfferTemplate>(`${templatePath(id)}/${archived ? 'archive' : 'restore'}`, 'POST', undefined, version)
 

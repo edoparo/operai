@@ -2,11 +2,12 @@
  * Supersession per (entity, language) (specs/20261115-crm-offer-wizard T17; AC-9.2, DD-9; ADR
  * 20261115-offer-template-format-supersession-per-entity-language): a wizard template replaces the legacy templates of its
  * entity and language in the transaction that makes it active, and never before; the last active template
- * of an (entity, language) cannot be archived; a superseded legacy template cannot be restored.
+ * of an (entity, language) cannot be archived; a legacy template cannot be restored, copied or changed (since 2026-12-18 that
+ * holds for every legacy template, superseded or not: 409 template_legacy).
  */
 
 import { beforeEach, describe, expect, it } from "bun:test";
-import { call, db, estimai, estimaiNotice, makeCompany, makeDeal, makeWizardTemplate, offerBody, resetWorld, wizardBody } from "../test-support/world";
+import { call, db, makeWizardTemplate, resetWorld, wizardBody } from "../test-support/world";
 
 type Entity = "welld_ch" | "welld_it";
 type Language = "it" | "en";
@@ -180,26 +181,27 @@ describe("every other way to make a wizard template active supersedes too (DD-9)
   });
 });
 
-describe("a superseded legacy template cannot come back (AC-9.2)", () => {
+describe("a legacy template cannot come back (AC-9.2; 2026-12-18)", () => {
   beforeEach(resetWorld);
 
-  it("restoring it is 409 template_superseded, and nothing changes", async () => {
+  it("restoring a superseded one is 409 template_legacy, and nothing changes", async () => {
     await seedBoth();
     await wizard({ name: "Wizard it" });
     const old = await legacyNamed("welld_ch", "it", "Formazione");
     const res = await call("POST", `/offer-templates/${old.id}/restore`, { ifMatch: old.version });
     expect(res.status).toBe(409);
-    expect(res.json).toMatchObject({ code: "template_superseded", language: "it" });
+    expect(res.json).toMatchObject({ code: "template_legacy", templateId: old.id });
     expect(await db.offerTemplate.findUniqueOrThrow({ where: { id: old.id } })).toMatchObject({ version: old.version });
     expect((await db.offerTemplate.findUniqueOrThrow({ where: { id: old.id } })).archivedAt).not.toBeNull();
   });
 
-  it("restoring a legacy template of a language with no wizard template is still fine", async () => {
+  it("restoring a legacy template of a language with no wizard template is refused too", async () => {
     await seedBoth();
     await wizard({ name: "Wizard it" });
     const training = await legacyNamed("welld_ch", "en", "Training");
-    await call("POST", `/offer-templates/${training.id}/archive`, { ifMatch: 1 });
-    expect((await call("POST", `/offer-templates/${training.id}/restore`, { ifMatch: 2 })).status).toBe(200);
+    expect((await call("POST", `/offer-templates/${training.id}/archive`, { ifMatch: 1 })).status).toBe(200);
+    expect((await call("POST", `/offer-templates/${training.id}/restore`, { ifMatch: 2 })).json.code).toBe("template_legacy");
+    expect(await count("welld_ch", "en", "sections")).toBe(6);
   });
 
   it("neither a duplicate of it, nor a language change into the language, brings an active legacy template back", async () => {
@@ -208,7 +210,7 @@ describe("a superseded legacy template cannot come back (AC-9.2)", () => {
     const old = await legacyNamed("welld_ch", "it", "Formazione");
     const copy = await call("POST", `/offer-templates/${old.id}/duplicate`);
     expect(copy.status).toBe(409);
-    expect(copy.json.code).toBe("template_superseded");
+    expect(copy.json.code).toBe("template_legacy");
 
     const training = await legacyNamed("welld_ch", "en", "Training");
     const body = {
@@ -225,7 +227,7 @@ describe("a superseded legacy template cannot come back (AC-9.2)", () => {
     };
     const move = await call("PUT", `/offer-templates/${training.id}`, { body, ifMatch: 1 });
     expect(move.status).toBe(409);
-    expect(move.json.code).toBe("template_superseded");
+    expect(move.json.code).toBe("template_legacy");
     expect(await count("welld_ch", "it", "sections")).toBe(0);
     expect((await db.offerTemplate.findUniqueOrThrow({ where: { id: training.id } })).language).toBe("en");
   });
@@ -239,7 +241,7 @@ describe("a superseded legacy template cannot come back (AC-9.2)", () => {
       call("POST", "/offer-templates", { body: wizardBody({ name: "Wizard en", language: "en" }) }),
     ]);
     expect(results[1]!.status).toBe(201);
-    expect([200, 409]).toContain(results[0]!.status);
+    expect([results[0]!.status, results[0]!.json.code]).toEqual([409, "template_legacy"]);
     expect(await count("welld_ch", "en", "wizard")).toBe(1);
     expect(await count("welld_ch", "en", "sections")).toBe(0);
   });
@@ -301,41 +303,5 @@ describe("the last active template of an (entity, language) cannot be archived (
     await wizard({ name: "B" });
     await call("POST", `/offer-templates/${a.id}/archive`, { ifMatch: 1 });
     expect((await call("POST", `/offer-templates/${a.id}/archive`, { ifMatch: 2 })).status).toBe(200);
-  });
-});
-
-describe("the welld_ch English legacy template still generates (AC-9.2)", () => {
-  beforeEach(resetWorld);
-
-  it("POST /deals/{id}/offers works with an English template after Italian is superseded", async () => {
-    await seedBoth();
-    await wizard({ name: "Wizard it" });
-    expect(await count("welld_ch", "it", "sections")).toBe(0);
-
-    await call("PUT", "/entity-profiles/welld_ch", {
-      body: {
-        legalName: "wellD SA",
-        addressLines: ["Via Example 1", "6900 Lugano"],
-        vatNumber: "CHE-123.456.789 MWST",
-        iban: "CH00 0000 0000 0000 0000 0",
-        offerTermsEn: "Payment within 30 days.",
-        offerTermsIt: "Pagamento a 30 giorni.",
-      },
-    });
-    const company = await makeCompany({ name: "Acme Super", entity: "welld_ch", legalName: "Acme SA", street: "Via Roma 1", postalCode: "6900", city: "Lugano", country: "CH" });
-    const deal = await makeDeal(company.id, { stage: "qualified", title: "Grid analytics", amountCents: 9_000_050, entity: "welld_ch" });
-    await call("POST", `/deals/${deal.id}/estimate`, { body: { technicalUserId: "user-tech" } });
-    const estimate = [...estimai.estimates.values()].at(-1)!;
-    estimate.content = {
-      params: { aiGain: 0.3 },
-      releases: [{ id: "r1", name: "Phase 1" }],
-      acts: [{ id: "1", epic: "Auth", o: 10, ml: 10, p: 10, release: "Phase 1" }],
-    };
-    await estimaiNotice(deal.id);
-
-    const body = await offerBody(deal.id, "welld_ch", "Training");
-    const res = await call("POST", `/deals/${deal.id}/offers`, { body });
-    expect(res.status).toBe(201);
-    expect(res.json).toMatchObject({ language: "en" });
   });
 });

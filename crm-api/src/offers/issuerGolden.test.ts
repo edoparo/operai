@@ -13,11 +13,8 @@
  * fixture's. Nothing else may differ: a pinned behaviour of the old path (the header prints the first 3 non-blank address lines,
  * a U+2028 in the VAT number prints `?`, a line break folds into one space) is kept.
  *
- * The legacy-template route (`POST /deals/{id}/offers`, its own `snapshotOf`) is not in the golden: the golden is wizard-only.
- * The same cases are run through it here, against the same golden entries: it draws the page with the same renderer
- * (`renderContractPdf`, `plainLetterhead`), so the header, the footer and the Author must be the golden's; a legacy template has
- * no `[EMITTENTE]` / `[INDIRIZZO]` field, only `{issuer}` (the legal name) in its opening, which is checked against the golden's
- * name.
+ * The legacy-template route (`POST /deals/{id}/offers`) that this file also ran against the golden was removed on 2026-12-18
+ * (the classic dialog is gone); only the wizard makes offers now.
  *
  * THE SERVICE PATH (switch on; specs/20261117-legal-entities T28, AC-5.2, AC-6.2, AC-7.5): the golden's `service` entries record what
  * crm-api used to SEND to the layout service (`entityData` and the body lines). Now crm-api sends neither the details nor a version-1
@@ -38,7 +35,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PDFArray, PDFDocument, PDFRawStream, decodePDFRawStream } from "pdf-lib";
 // The test world first: it sets the environment the other modules read when they load.
-import { bucket, call, db, makeReadyDeal, makeWizardTemplate, offerBody, registry, resetWorld } from "../test-support/world";
+import { bucket, call, db, makeReadyDeal, makeWizardTemplate, registry, resetWorld } from "../test-support/world";
 import { completeEntity } from "../test-support/fakeRegistry";
 import { env } from "../lib/env";
 import { LETTERHEAD_TIMEOUT_MS, createLetterheadClient, letterhead } from "../lib/letterheadClient";
@@ -208,17 +205,6 @@ async function wizardOffer(c: FixtureCase, language: Language) {
   return { row, classic: classicOf(pdf, true) };
 }
 
-/** One offer of the legacy-template route `POST /deals/{id}/offers`, from the default template of the language. */
-async function legacyOffer(c: FixtureCase, language: Language) {
-  await putTerms(c.entity);
-  const { deal } = await makeReadyDeal({ entity: c.entity });
-  const body = await offerBody(deal.id, c.entity, language === "it" ? "Formazione" : "Training");
-  const res = await call("POST", `/deals/${deal.id}/offers`, { as: "admin", body });
-  if (res.status !== 201) throw new Error(`legacy generate: ${res.status} ${JSON.stringify(res.json)}`);
-  const { row, pdf } = await storedOffer(deal.id);
-  return { row, classic: classicOf(pdf, false) };
-}
-
 // ─── The comparison ──────────────────────────────────────────────────────────────────────────────────────────────────
 
 /**
@@ -279,42 +265,12 @@ describe("a wizard offer prints the golden's issuer lines (classic renderer; AC-
   }
 });
 
-describe("a legacy-template offer prints the golden's issuer lines (the route the golden does not cover)", () => {
-  beforeEach(resetWorld);
-
-  for (const c of cases) {
-    for (const language of LANGUAGES) {
-      it(`${c.name} / ${language}`, async () => {
-        seed(c);
-        const { row, classic } = await legacyOffer(c, language);
-        const want = expectedOf(c, goldenOf(c.name, language));
-        expect(classic.header).toEqual(want.header);
-        expect(classic.footer).toBe(want.footer);
-        expect(classic.author).toBe(want.author);
-        const snapshot = row.snapshot as any;
-        expect(snapshot.issuer).toEqual({
-          legalName: c.expect.legalName,
-          addressLines: c.expect.address,
-          vatNumber: c.expect.vatNumber,
-          iban: groupsOfFour(c.expect.iban),
-        });
-        expect(snapshot.legalEntityVersion).toBe(VERSION);
-        // `{issuer}` of the template's opening is the golden's legal name (the Author is the folded legal name).
-        expect(snapshot.opening).toContain(want.author);
-      });
-    }
-  }
-});
-
 describe("an English offer prints address.en, an Italian one address.it (AC-6.2)", () => {
   beforeEach(resetWorld);
   const c = cases.find((x) => x.name === "complete-ch")!;
   const addressEn = ["Xyzzy Street 2", "6900 Lugano", "Switzerland"];
 
-  for (const [name, make] of [
-    ["wizard", wizardOffer],
-    ["legacy", legacyOffer],
-  ] as const) {
+  for (const [name, make] of [["wizard", wizardOffer]] as const) {
     it(`${name}: header, footer and snapshot follow the language`, async () => {
       seed(c, { addressEn });
       const en = await make(c, "en");

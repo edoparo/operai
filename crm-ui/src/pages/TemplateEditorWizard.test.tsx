@@ -167,35 +167,38 @@ describe('the fixture', () => {
 })
 
 describe('Settings › Templates (AC-9.2)', () => {
-  it('shows the format of each row, the description of a wizard template and what the card is about', async () => {
+  it('lists only wizard templates, with the description of each and what the card is about (amended 2026-12-18)', async () => {
     const queries: string[] = []
     open('/settings', {
       'GET /offer-templates': (url) => {
         queries.push(url.search)
-        return { status: 200, body: { items: [WIZARD, CLASSIC] } }
+        return { status: 200, body: { items: [WIZARD] } }
       },
     })
     const table = await screen.findByTestId('crm-templates-welld_ch-table')
-    expect(queries[0]).toBe('?entity=welld_ch&includeArchived=false&formats=sections%2Cwizard')
+    expect(queries[0]).toBe('?entity=welld_ch&includeArchived=false&formats=wizard')
     const rows = within(table).getAllByRole('row')
     const wizard = rows.find((row) => row.textContent?.includes('Progetto a corpo'))!
-    const classic = rows.find((row) => row.textContent?.includes('Fixed price'))!
-    expect(within(wizard).getByText(t.list.wizard)).not.toBeNull()
     expect(within(wizard).getByText('Sviluppo a prezzo fisso')).not.toBeNull()
-    expect(within(classic).getByText(t.list.classic)).not.toBeNull()
-    expect(within(table).getByRole('columnheader', { name: t.list.format })).not.toBeNull()
+    expect(within(table).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual([
+      t.list.columns.name,
+      t.list.columns.language,
+      t.list.columns.updated,
+      t.list.columns.actions,
+    ])
     expect(screen.getByTestId('crm-templates-welld_ch').textContent).toContain(t.list.description)
   })
 
-  it('opens a wizard row in the wizard editor and a classic row in the classic one', async () => {
+  it('opens a wizard row in the wizard editor; an old link to a classic template says it is no longer used', async () => {
     open('/settings')
     fireEvent.click(await screen.findByTestId('crm-template-open-w1'))
     expect(await textArea()).not.toBeNull()
-    expect(screen.queryByTestId('crm-template-sections')).toBeNull()
     cleanup()
     open('/settings/templates/k1')
-    expect(await screen.findByTestId('crm-template-sections')).not.toBeNull()
+    expect((await screen.findByTestId('crm-template-classic-gone')).textContent).toBe(t.editor.classicGone)
     expect(screen.queryByRole('textbox', { name: w.text })).toBeNull()
+    expect(screen.queryByTestId('crm-template-save')).toBeNull()
+    expect(screen.getByTestId('crm-template-back').getAttribute('href')).toBe('/settings')
   })
 
   it('New template opens the wizard editor of the entity', async () => {
@@ -205,7 +208,7 @@ describe('Settings › Templates (AC-9.2)', () => {
     expect(window.location.pathname).toBe('/settings/templates/new/welld_ch')
   })
 
-  it('Duplicate of a wizard template opens the copy in the wizard editor; of a classic one only says it was created', async () => {
+  it('Duplicate of a wizard template opens the copy in the wizard editor', async () => {
     open('/settings', {
       'POST /offer-templates/w1/duplicate': () => ({
         status: 201,
@@ -215,14 +218,7 @@ describe('Settings › Templates (AC-9.2)', () => {
         status: 200,
         body: { ...WIZARD, id: 'w9', name: 'Progetto a corpo (copia)' },
       }),
-      'POST /offer-templates/k1/duplicate': () => ({
-        status: 201,
-        body: { ...CLASSIC, id: 'k9', name: 'Fixed price (copy)' },
-      }),
     })
-    fireEvent.click(await screen.findByTestId('crm-template-duplicate-k1'))
-    expect(await screen.findByText('Template Fixed price (copy) created.')).not.toBeNull()
-    expect(window.location.pathname).toBe('/settings')
     fireEvent.click(await screen.findByTestId('crm-template-duplicate-w1'))
     await waitFor(() => expect(window.location.pathname).toBe('/settings/templates/w9'))
     expect(((await textArea()) as HTMLTextAreaElement).value).toBe(SOURCE)
@@ -236,20 +232,6 @@ describe('Settings › Templates (AC-9.2)', () => {
     fireEvent.click(await screen.findByTestId('crm-template-archive-w1'))
     expect((await screen.findByTestId('crm-templates-error')).textContent).toContain(
       t.list.errors.last_template(strings.offers.languageName.it),
-    )
-  })
-
-  it('says why a classic template cannot be restored while a wizard one is active', async () => {
-    open('/settings', {
-      'GET /offer-templates': () => ({
-        status: 200,
-        body: { items: [WIZARD, { ...CLASSIC, language: 'it', archived: true }] },
-      }),
-      'POST /offer-templates/k1/restore': () => problemAnswer(409, 'template_superseded'),
-    })
-    fireEvent.click(await screen.findByTestId('crm-template-restore-k1'))
-    expect((await screen.findByTestId('crm-templates-error')).textContent).toContain(
-      t.list.errors.template_superseded(strings.offers.languageName.it),
     )
   })
 })

@@ -4,7 +4,10 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, setSystemTime } from "bun:test";
-import { buildDraft } from "../offers/draft";
+import { scopeLabels } from "../offers/pdf";
+import { buildScope, releaseManDays, roundHalfUp, totalManDays } from "../offers/scope";
+import { buildTimeline, timelineTable } from "../offers/timeline";
+import type { EstimateDocument } from "../lib/estimai";
 import { parseTemplate } from "../offers/engine/syntax";
 import {
   call,
@@ -134,49 +137,43 @@ describe("POST /deals/{id}/offer-draft (target new)", () => {
     const res = await createDraft(deal.id, { templateId: template.id });
     expect(res.status).toBe(201);
 
-    const estimate = [...estimai.estimates.values()].at(-1)!;
-    const legacy = (aiAssisted: boolean) =>
-      buildDraft({
-        template: {
-          id: "legacy",
-          name: "Legacy",
-          language: "it",
-          salutation: "S",
-          opening: "{epics}\u0001{phases}\u0001{timeline}\u0001{manDays}\u0001{deal}",
-          sections: [{ heading: "H", body: "b", costs: true }],
-          costLines: [
-            { description: "Fase {release}", kind: "one_off", amount: "perRelease", quantity: 1 },
-            { description: "Totale", kind: "one_off", amount: "deal", quantity: 1 },
-          ],
-          costColumns: { position: true, unit: false },
-          showTotal: true,
-          acceptanceLabel: null,
-          annex: false,
-        },
-        deal: { title: "Grid analytics", amountCents: 9_000_050, currency: "CHF" },
-        company: { name: "Acme", legalName: "Acme Holding SA", street: "Via Roma 1", postalCode: "6900", city: "Lugano", country: "CH" },
-        issuerLegalName: "wellD SA",
-        estimate: { id: estimate.id, name: estimate.name, content: estimate.content } as never,
-        aiAssisted,
-        validityDays: 30,
+    const stored = [...estimai.estimates.values()].at(-1)!;
+    const estimate = { id: stored.id, name: stored.name, content: stored.content } as unknown as EstimateDocument;
+    // What the classic dialog's prefill (`buildDraft`, removed on 2026-12-18) gave for the same estimate, from the same helpers:
+    // the oracle the wizard's first answers are held to.
+    const options = { aiAssisted: false, ...scopeLabels("it") };
+    const epics = [...new Set(estimate.content.acts.map((act) => act.epic?.trim() ?? "").filter(Boolean))];
+    const phases = buildScope(estimate, options).releases.map((release) => `- ${release.name}: ${release.epics.map((epic) => epic.epic).join(", ")}`);
+    const manDaysOf = (aiAssisted: boolean) => roundHalfUp(totalManDays(estimate, aiAssisted));
+    /** The deal amount split across the releases by man-days, in whole currency units, the last taking the remainder (D-13). */
+    const split = (totalCents: number, weights: readonly number[]) => {
+      const sum = weights.reduce((total, weight) => total + weight, 0);
+      let remaining = totalCents;
+      return weights.map((weight, index) => {
+        if (index === weights.length - 1) return remaining;
+        const cents = Math.min(roundHalfUp((totalCents * (weight / sum)) / 100) * 100, remaining);
+        remaining -= cents;
+        return cents;
       });
-    const base = legacy(false);
-    const [epics, phases, timeline, manDays, dealTitle] = base.opening.split("\u0001");
+    };
+    const releases = releaseManDays(estimate, options);
+    const amounts = split(9_000_050, releases.map((release) => release.manDays));
+    const timeline = timelineTable(buildTimeline(estimate), "it");
     const fields = res.json.answers.fields;
-    expect(fields.EPICI).toBe(epics);
-    expect(fields.FASI).toBe(phases);
+    expect(fields.EPICI).toBe(epics.map((epic, index) => `${index + 1}. ${epic}`).join("\n"));
+    expect(fields.FASI).toBe(phases.join("\n"));
     expect(fields.TEMPI).toBe(timeline);
-    expect(fields.GIORNI).toBe(manDays);
-    expect(fields.PROGETTO).toBe(dealTitle);
+    expect(fields.GIORNI).toBe(String(manDaysOf(false)));
+    expect(fields.PROGETTO).toBe("Grid analytics");
     // the per-release split and the deal amount
     expect(res.json.answers.costs.lines.fasi.releases.map((r: { description: string; unitCents: number }) => [r.description, r.unitCents])).toEqual(
-      base.costLines.slice(0, 2).map((line) => [line.description.replace("Fase ", ""), line.unitCents]),
+      releases.map((release, index) => [release.name, amounts[index]]),
     );
-    expect(res.json.answers.costs.lines.giorni.unitCents).toBe(base.costLines[2]!.unitCents);
-    // man-days with the AI gain: the context says what the legacy dialog says
+    expect(res.json.answers.costs.lines.giorni.unitCents).toBe(9_000_050);
+    // man-days with the AI gain: the context says what the legacy dialog said
     const context = (await call("GET", `/deals/${deal.id}/offer-wizard/context`)).json;
-    expect(context.estimate.manDays).toBe(base.manDays);
-    expect(context.estimate.manDaysAi).toBe(legacy(true).manDays);
+    expect(context.estimate.manDays).toBe(manDaysOf(false));
+    expect(context.estimate.manDaysAi).toBe(manDaysOf(true));
     expect(context.estimate.timeline.it).toBe(timeline);
   });
 

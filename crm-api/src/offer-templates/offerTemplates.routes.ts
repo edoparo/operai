@@ -7,9 +7,11 @@
  *   GET    /offer-templates/{id}                       deal:financials
  *   POST   /offer-templates                           deal:manage over the entity (+ deal:financials); a WIZARD template
  *                                                      only (specs/20261115-crm-offer-wizard DD-9): 422 template_invalid + problems
- *   POST   /offer-templates/{id}/duplicate            as create; the copy has its source's format
- *   PUT    /offer-templates/{id}                      as create; If-Match required (428 / 409); the body is the row's format's
- *   POST   /offer-templates/{id}/archive | /restore   as create; If-Match required
+ *   POST   /offer-templates/{id}/duplicate            as create; a wizard template only (a classic one: 409 template_legacy)
+ *   PUT    /offer-templates/{id}                      as create; If-Match required (428 / 409); a wizard template only
+ *                                                      (a classic one: 409 template_legacy)
+ *   POST   /offer-templates/{id}/archive | /restore   as create; If-Match required; archive takes any template, restore a
+ *                                                      wizard one only (a classic one: 409 template_legacy)
  *   POST   /offer-templates/{id}/try-preview?pages=    deal:financials (the READ guard, no entity scope: reads are team knowledge); the pages the layout
  *                                                      service draws for the UNSAVED text and sample answers, no deal needed (switch on; stores nothing;
  *                                                      AC-10.14, plan G1)
@@ -22,6 +24,10 @@
  * no migration data, no cron): an entity with NO template row at all - archived
  * ones count - gets the defaults, under an advisory lock so concurrent first
  * reads insert them once.
+ *
+ * Classic (`sections`) templates are read-only since 2026-12-18: the classic offer dialog and its routes are gone
+ * (only the wizard makes offers), so changing, copying or restoring one is 409 `template_legacy` and writes nothing.
+ * They are still listed and read (`formats`), still seeded for an empty entity, and may still be archived.
  */
 
 import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
@@ -69,19 +75,12 @@ import { WELLD_CH_IT_V1 } from "./wizardSeeds/welldChIt";
 import { WELLD_IT_IT_V1 } from "./wizardSeeds/welldItIt";
 import {
   assertNotLastActive,
-  assertNotSuperseded,
   inTemplateTransaction,
   lockTemplates,
   supersedeLegacy,
   type TemplateTx,
 } from "./supersession";
-import {
-  CostColumnsSchema,
-  SectionSchema,
-  TemplateContentSchema,
-  TemplateCostLineSchema,
-  type TemplateContentInput,
-} from "../offers/offerSchemas";
+import { CostColumnsSchema, SectionSchema, TemplateCostLineSchema, type TemplateContentInput } from "../offers/offerSchemas";
 
 const json = (schema: z.ZodTypeAny) => ({ content: { "application/json": { schema } } });
 const reading = [...authorized, requireCapability(DEAL_FINANCIALS)];
@@ -442,6 +441,12 @@ const nameTaken = (name: string) =>
     extras: { field: "name" },
   });
 
+/** A classic (`sections`) template can no longer be changed, copied or restored (the classic offer dialog is gone): 409, nothing written. */
+function assertNotLegacy(template: { readonly id: string; readonly format: string }): void {
+  if (template.format === "wizard") return;
+  throw conflict("template_legacy", "Classic templates can no longer be changed; use a wizard template", { templateId: template.id });
+}
+
 async function loadTemplate(id: string) {
   const row = await db.offerTemplate.findUnique({ where: { id } });
   if (!row) throw notFound("Template not found");
@@ -500,7 +505,8 @@ const duplicateRoute = createRoute({
   method: "post",
   path: "/offer-templates/{id}/duplicate",
   tags: ["Offer templates"],
-  summary: "Copy a template under a fresh name, e.g. \"Training (copy)\" (deal:manage over the entity)",
+  summary: "Copy a wizard template under a fresh name, e.g. \"Training (copy)\" (deal:manage over the entity)",
+  description: "A classic (`sections`) template cannot be copied: 409 `template_legacy`, nothing written.",
   middleware: writing,
   request: { params: IdParams },
   responses: {
@@ -508,6 +514,7 @@ const duplicateRoute = createRoute({
     201: { description: "The copy", ...json(TemplateSchema) },
     403: { description: "out_of_scope" },
     404: { description: "Not found" },
+    409: { description: "template_legacy or template_name_taken" },
   },
 });
 
@@ -515,10 +522,10 @@ const updateRoute = createRoute({
   method: "put",
   path: "/offer-templates/{id}",
   tags: ["Offer templates"],
-  summary: "Replace a template's content (If-Match required)",
+  summary: "Replace a wizard template's content (If-Match required)",
   description:
-    "The body is the row's format's: a wizard template takes `{ name, language, description, uses, source, documentTitle? }` (`documentTitle` absent leaves the stored words alone), a legacy " +
-    "one its 018 content. 422 `template_invalid` lists a wizard text's `problems`.",
+    "The body is `{ name, language, description, uses, source, documentTitle? }` (`documentTitle` absent leaves the stored words alone). " +
+    "422 `template_invalid` lists the text's `problems`. A classic (`sections`) template can no longer be changed: 409 `template_legacy`, nothing written.",
   middleware: writing,
   request: {
     params: IdParams,
@@ -529,7 +536,7 @@ const updateRoute = createRoute({
     200: { description: "Saved", ...json(TemplateSchema) },
     403: { description: "out_of_scope" },
     404: { description: "Not found" },
-    409: { description: "version_conflict or template_name_taken" },
+    409: { description: "version_conflict, template_name_taken or template_legacy" },
     428: { description: "precondition_required" },
   },
 });
@@ -542,7 +549,10 @@ const archiveRoute = (action: "archive" | "restore") =>
     summary:
       action === "archive"
         ? "Archive a template: hidden from the dialog, offers keep their snapshot (If-Match required)"
-        : "Restore an archived template (If-Match required)",
+        : "Restore an archived wizard template (If-Match required)",
+    ...(action === "restore"
+      ? { description: "A classic (`sections`) template cannot be restored: 409 `template_legacy`, nothing written." }
+      : {}),
     middleware: writing,
     request: { params: IdParams },
     responses: {
@@ -550,7 +560,7 @@ const archiveRoute = (action: "archive" | "restore") =>
       200: { description: "The template", ...json(TemplateSchema) },
       403: { description: "out_of_scope" },
       404: { description: "Not found" },
-      409: { description: "version_conflict or template_name_taken" },
+      409: { description: action === "archive" ? "version_conflict or last_template" : "version_conflict, template_name_taken or template_legacy" },
       428: { description: "precondition_required" },
   },
   });
@@ -672,6 +682,7 @@ offerTemplatesRouter.openapi(duplicateRoute, async (c) => {
   const { id } = c.req.valid("param");
   const found = await loadTemplate(id);
   assertInScope(dealScope(c), found.entity);
+  assertNotLegacy(found);
   const userId = c.get("userId");
   const suffix = COPY_SUFFIX[found.language];
   let attempted = "";
@@ -690,23 +701,17 @@ offerTemplatesRouter.openapi(duplicateRoute, async (c) => {
     let n = 1;
     while (taken.has(make(n).toLowerCase())) n += 1;
     attempted = make(n);
-    let copy;
-    if (source.format === "wizard") {
-      // A copy of a wizard template is an active wizard template: it supersedes like a create.
-      await supersedeLegacy(tx, source.entity, source.language, userId);
-      copy = wizardDataOf({
-        name: attempted,
-        language: source.language,
-        description: source.description ?? "",
-        uses: source.uses,
-        source: source.source ?? "",
-        documentTitle: { it: source.documentTitleIt, en: source.documentTitleEn },
-      });
-    } else {
-      // A copy of a legacy template is an active legacy template: not in a pair a wizard template replaced.
-      await assertNotSuperseded(tx, source.entity, source.language);
-      copy = dataOf({ ...legacyContent(source), name: attempted });
-    }
+    assertNotLegacy(source);
+    // A copy of a wizard template is an active wizard template: it supersedes like a create.
+    await supersedeLegacy(tx, source.entity, source.language, userId);
+    const copy = wizardDataOf({
+      name: attempted,
+      language: source.language,
+      description: source.description ?? "",
+      uses: source.uses,
+      source: source.source ?? "",
+      documentTitle: { it: source.documentTitleIt, en: source.documentTitleEn },
+    });
     return tx.offerTemplate.create({ data: { entity: source.entity, ...copy, createdBy: userId, updatedBy: userId } });
   }).catch((error: unknown) => {
     // A concurrent duplicate took the same name: the caller simply retries.
@@ -761,23 +766,15 @@ offerTemplatesRouter.openapi(updateRoute, async (c) => {
     c,
     id,
     async (tx, current) => {
-      const leavesItsPair = (language: "en" | "it") => current.archivedAt === null && language !== current.language;
-      if (current.format === "wizard") {
-        const content = parseBody(WizardTemplateBody, raw);
-        assertTemplateValid(content.source);
-        if (leavesItsPair(content.language)) {
-          // An active wizard template moves between pairs: the old one must keep a template, the new one is superseded.
-          await assertNotLastActive(tx, current);
-          await supersedeLegacy(tx, current.entity, content.language, actor);
-        }
-        return wizardDataOf(content);
-      }
-      const content = parseBody(TemplateContentSchema, raw);
-      if (leavesItsPair(content.language)) {
+      assertNotLegacy(current);
+      const content = parseBody(WizardTemplateBody, raw);
+      assertTemplateValid(content.source);
+      if (current.archivedAt === null && content.language !== current.language) {
+        // An active wizard template moves between pairs: the old one must keep a template, the new one is superseded.
         await assertNotLastActive(tx, current);
-        await assertNotSuperseded(tx, current.entity, content.language);
+        await supersedeLegacy(tx, current.entity, content.language, actor);
       }
-      return dataOf(content);
+      return wizardDataOf(content);
     },
     () => (typeof raw["name"] === "string" ? raw["name"].trim() : ""),
   );
@@ -798,8 +795,8 @@ for (const action of ["archive", "restore"] as const) {
           if (current.archivedAt === null) await assertNotLastActive(tx, current);
           return { archivedAt: new Date() };
         }
-        if (current.format === "wizard") await supersedeLegacy(tx, current.entity, current.language, actor);
-        else await assertNotSuperseded(tx, current.entity, current.language);
+        assertNotLegacy(current);
+        await supersedeLegacy(tx, current.entity, current.language, actor);
         return { archivedAt: null };
       },
       (current) => current.name,

@@ -394,18 +394,6 @@ export async function findSeededTemplateNamed(admin: SeededSession, name: string
   return hit
 }
 
-/** An active classic (`sections`) template of welld_ch in English: what the legacy journey (AC-7.3) generates from. */
-export async function findClassicEnglishTemplate(admin: SeededSession): Promise<TemplateRow | null> {
-  const rows = await listTemplatesViaApi(admin, 'sections,wizard')
-  return rows.find((row) => row.format === 'sections' && row.language === 'en' && !row.archived) ?? null
-}
-
-/** Whether welld_ch has an ACTIVE wizard template in English: then a classic English offer opens the wizard, not the dialog. */
-export async function hasEnglishWizardTemplate(admin: SeededSession): Promise<boolean> {
-  const rows = await listTemplatesViaApi(admin, 'wizard')
-  return rows.some((row) => row.language === 'en' && !row.archived)
-}
-
 // ─── Drafts, offers ─────────────────────────────────────────────────────────
 
 export interface DraftView {
@@ -516,58 +504,6 @@ export async function listOffersViaApi(admin: SeededSession, dealId: string): Pr
 /** The offers of a deal that are neither deleted nor hidden (what the table lists as live). */
 export async function liveOffersViaApi(admin: SeededSession, dealId: string): Promise<OfferRow[]> {
   return (await listOffersViaApi(admin, dealId)).filter((offer) => !offer.deleted)
-}
-
-/**
- * A CLASSIC (018) offer in English, generated through the legacy routes from the template's own prefill: what a deal
- * has from before the wizard. Its `origin` is `sections`.
- */
-export async function generateClassicOfferViaApi(
-  admin: SeededSession,
-  dealId: string,
-  template: TemplateRow,
-): Promise<OfferRow> {
-  const prefill = await must<{
-    salutation: string
-    clientLines: string[]
-    opening: string
-    sections: { heading: string; body: string; costs: boolean }[]
-    costColumns: { position: boolean; unit: boolean }
-    showTotal: boolean
-    costLines: {
-      description: string
-      kind: string
-      unitCents: number | null
-      percentBp: number | null
-      quantity: number
-    }[]
-    acceptanceLabel: string | null
-    annex: boolean
-    validityDays: number
-  }>(admin, 'GET', `/deals/${dealId}/offers/draft?templateId=${encodeURIComponent(template.id)}`)
-  const p = prefill.body
-  const generated = await must<OfferRow>(admin, 'POST', `/deals/${dealId}/offers`, {
-    templateId: template.id,
-    salutation: p.salutation,
-    clientLines: p.clientLines,
-    contactIds: [],
-    opening: p.opening,
-    sections: p.sections,
-    costColumns: p.costColumns,
-    showTotal: p.showTotal,
-    // the prefill states an absent figure as null; the generate body omits it
-    costLines: p.costLines.map(({ unitCents, percentBp, ...line }) => ({
-      ...line,
-      ...(unitCents === null ? {} : { unitCents }),
-      ...(percentBp === null ? {} : { percentBp }),
-    })),
-    acceptanceLabel: p.acceptanceLabel,
-    annex: p.annex,
-    attachmentIds: [],
-    validityDays: p.validityDays,
-    aiAssisted: false,
-  })
-  return generated.body
 }
 
 /** Removes a deal's draft (best effort): a journey that started one through the API and did not generate it. */

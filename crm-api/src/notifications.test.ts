@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { call, estimaiNotice, forgetIdentities, identities, makeCompany, makeDeal, markEstimateReady, resetWorld, estimai, offerBody } from "./test-support/world";
+import { call, estimaiNotice, forgetIdentities, identities, makeCompany, makeDeal, markEstimateReady, resetWorld, estimai, generateWizardOffer, makeDraftTemplate } from "./test-support/world";
 import { recipientsOf, setNotifierForTests, type NotifyEvent } from "./lib/notify";
 
 /** specs/20261101-crm-notifications T7: the events crm-api sends, hooked after the commit, through an injected recording notifier. */
@@ -195,8 +195,9 @@ describe("CRM notifications (specs/20261101-crm-notifications, E1–E9)", () => 
       as: "admin",
       body: { legalName: "wellD SA", addressLines: ["Via Example 1"], vatNumber: "CHE-1", iban: "CH00 0000", offerTermsEn: "30 days", offerTermsIt: "30 giorni" },
     });
+    const template = await makeDraftTemplate();
     events.length = 0;
-    const res = await call("POST", `/deals/${d.id}/offers`, { as: "admin", body: await offerBody(d.id, "welld_ch", "Training") });
+    const res = await generateWizardOffer(d.id, { templateId: template.id });
     expect(res.status).toBe(201);
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ kind: "offer_generated", to: ["user-colleague"], email: false, severity: "info", href: `/crm/deals/${d.id}`, title: "Offer generated: Grid analytics" });

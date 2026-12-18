@@ -32,8 +32,9 @@ describe("financial visibility (specs/20261101-crm-sales-flow US-1)", () => {
     const deal = await makeDeal((await makeCompany()).id);
     expect((await call("GET", `/deals/${deal.id}/offers`, { as: "consultant" })).status).toBe(403);
     expect((await call("GET", "/entity-profiles", { as: "consultant" })).status).toBe(403);
-    // deal:manage without deal:financials cannot generate either (AC-1.4, AC-5.2).
-    const managerOnly = await call("POST", `/deals/${deal.id}/offers`, { as: "managerNoMoney", body: { language: "en" } });
+    // deal:manage without deal:financials cannot make an offer either (AC-1.4, AC-5.2): the wizard's draft and generate.
+    const managerOnly = await call("POST", `/deals/${deal.id}/offer-draft`, { as: "managerNoMoney", body: { templateId: "any" }, headers: { "If-None-Match": "*" } });
     expect(managerOnly.status).toBe(403);
+    expect((await call("POST", `/deals/${deal.id}/offer-draft/generate`, { as: "managerNoMoney", ifMatch: 1 })).status).toBe(403);
   });
 });

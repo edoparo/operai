@@ -36,11 +36,8 @@ import {
   createMinimalTemplateViaApi,
   ensureEntityProfile,
   ensureLetterhead,
-  findClassicEnglishTemplate,
-  generateClassicOfferViaApi,
   generateWizardOfferViaApi,
   getDraftViaApi,
-  hasEnglishWizardTemplate,
   liveOffersViaApi,
   listTemplatesViaApi,
   markOfferSentViaApi,
@@ -223,39 +220,6 @@ test.describe('specs/20261115-crm-offer-wizard T55: edit, revise, legacy and the
     await page.getByRole('alertdialog').getByRole('button', { name: 'Discard draft' }).click()
     await expect(page.getByTestId('crm-offer-draft-row')).toHaveCount(0, { timeout: 15_000 })
     expect(await getDraftViaApi(admin, deal.id)).toBeNull()
-
-    await context.close()
-  })
-
-  test('a classic offer in a language with no wizard template still opens the classic dialog (AC-7.3)', async ({
-    browser,
-  }) => {
-    test.skip(
-      await hasEnglishWizardTemplate(admin),
-      'welld_ch has an active English wizard template: Edit opens the wizard',
-    )
-    const classic = await findClassicEnglishTemplate(admin)
-    test.skip(classic === null, 'welld_ch has no active classic English template to make a legacy offer from')
-
-    const deal = await createDealPastEstimateGate(admin, 'legacy', runId)
-    const offer = await generateClassicOfferViaApi(admin, deal.id, classic!)
-    expect(offer.origin).toBe('sections')
-
-    const context = await contextFor(browser, admin)
-    const page = await context.newPage()
-    await openDeal(page, deal)
-    await expect(page.getByTestId('crm-offers-table')).toContainText(offer.reference, { timeout: 30_000 })
-    await expect(page.getByTestId(`crm-offer-origin-${offer.id}`)).toHaveText('Classic template')
-
-    // Edit: no wizard for the offer's language, so the previous dialog, on the deal page.
-    await page.getByTestId(`crm-offer-edit-${offer.id}`).click()
-    const dialog = page.getByRole('dialog')
-    await expect(dialog).toContainText(`Edit offer ${offer.reference}`, { timeout: 30_000 })
-    await expect(page).toHaveURL(new RegExp(`/crm/deals/${deal.id}/?$`))
-    expect(await getDraftViaApi(admin, deal.id)).toBeNull() // no wizard draft was started for it
-
-    await page.keyboard.press('Escape')
-    await expect(dialog).toHaveCount(0)
 
     await context.close()
   })

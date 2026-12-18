@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { Badge, Banner, Button, Card, DataTable, StatusBadge, buttonClassName, formatDate } from '@operai/ui'
+import { Banner, Button, Card, DataTable, StatusBadge, buttonClassName, formatDate } from '@operai/ui'
 import type { DataTableColumn } from '@operai/ui'
 import { duplicateOfferTemplate, listOfferTemplatesOf, setOfferTemplateArchived } from '../lib/crmApi'
 import { isStaleWrite } from '../lib/api'
@@ -12,15 +12,14 @@ import { LoadFailure, Loading } from './LoadState'
 
 /**
  * TemplatesCard — one entity's offer templates (specs/20261102-crm-offer-document US-2): name,
- * format, language, last update and the row actions edit / duplicate / archive, with a
+ * language, last update and the row actions edit / duplicate / archive, with a
  * "show archived" toggle that turns archive into restore. Archiving is
  * recoverable, so it asks nothing; it carries the row's version (If-Match) and a
  * stale answer reloads the list.
  *
- * specs/20261115-crm-offer-wizard (AC-9.2): wizard and classic templates share the list, each marked with its
- * format; a wizard row shows its description and its copy opens in the wizard editor, a classic row keeps its
- * own editor. The last active template of a language cannot be archived and a classic one cannot be restored
- * while a wizard one is active: the card says so.
+ * specs/20261115-crm-offer-wizard (AC-9.2, amended 2026-12-18): only wizard templates are listed (the classic ones are
+ * no longer used or edited); a row shows its description and its copy opens in the wizard editor. The last active
+ * template of a language cannot be archived: the card says so.
  */
 export default function TemplatesCard({ entity }: { entity: Entity }) {
   const t = strings.templates.list
@@ -28,7 +27,7 @@ export default function TemplatesCard({ entity }: { entity: Entity }) {
   const [showArchived, setShowArchived] = useState(false)
   const navigate = useNavigate()
   const load = useCallback(
-    (signal: AbortSignal) => listOfferTemplatesOf(entity, showArchived, 'sections,wizard', { signal }),
+    (signal: AbortSignal) => listOfferTemplatesOf(entity, showArchived, 'wizard', { signal }),
     [entity, showArchived],
   )
   const templates = useResource(load)
@@ -41,8 +40,6 @@ export default function TemplatesCard({ entity }: { entity: Entity }) {
     switch (codeOf(failure)) {
       case 'last_template':
         return t.errors.last_template(language)
-      case 'template_superseded':
-        return t.errors.template_superseded(language)
       default:
         return errorMessage(failure)
     }
@@ -100,16 +97,6 @@ export default function TemplatesCard({ entity }: { entity: Entity }) {
       ),
     },
     {
-      id: 'format',
-      header: t.format,
-      render: (template) =>
-        template.format === 'wizard' ? (
-          <Badge tone="accent">{t.wizard}</Badge>
-        ) : (
-          <Badge tone="muted">{t.classic}</Badge>
-        ),
-    },
-    {
       id: 'language',
       header: t.columns.language,
       render: (template) => strings.offers.languageName[template.language],
@@ -135,7 +122,6 @@ export default function TemplatesCard({ entity }: { entity: Entity }) {
             disabled={busyId !== null}
             onClick={() =>
               run(template, duplicateOfferTemplate(template.id), t.duplicated, (copy) => {
-                if (template.format !== 'wizard') return false
                 void navigate({ to: '/settings/templates/$templateId', params: { templateId: copy.id } })
                 return true
               })

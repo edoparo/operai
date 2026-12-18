@@ -297,9 +297,6 @@ const WIZARD_PATHS = [
   'offers.errors.draftTooLarge',
   'offers.errors.offerIncomplete',
   // The template list and editor (templates.ts)
-  'templates.list.format',
-  'templates.list.wizard',
-  'templates.list.classic',
   'templates.list.errors.last_template',
   'templates.list.errors.template_superseded',
   'templates.wizardEditor.views',
