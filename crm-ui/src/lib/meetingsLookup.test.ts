@@ -31,8 +31,8 @@ afterEach(() => vi.restoreAllMocks())
 
 describe('meetingHref', () => {
   it('is built from the id, path-encoded', () => {
-    expect(meetingHref('m1')).toBe('/my-meetings/m/m1')
-    expect(meetingHref('a/../b')).toBe('/my-meetings/m/a%2F..%2Fb')
+    expect(meetingHref('m1')).toBe('/meetings/m/m1')
+    expect(meetingHref('a/../b')).toBe('/meetings/m/a%2F..%2Fb')
   })
 })
 

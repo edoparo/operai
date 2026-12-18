@@ -359,7 +359,7 @@ describe('what the file never holds (AC-4.10)', () => {
     sheet.eachRow((row) =>
       row.eachCell((cell) => {
         expect(cell.type).not.toBe(ExcelJS.ValueType.Hyperlink)
-        if (typeof cell.value === 'string') expect(cell.value).not.toMatch(/^\/(projects|crm|my-meetings)\//)
+        if (typeof cell.value === 'string') expect(cell.value).not.toMatch(/^\/(projects|crm|meetings)\//)
       }),
     )
   })

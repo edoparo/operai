@@ -23,7 +23,7 @@ vi.mock('shell/session', () => ({
 import { apiFetch, navigateSuite } from 'shell/session'
 import MeetingsShell from '../components/MeetingsShell'
 import { clearResourceCache } from '../hooks/useResource'
-import { createAppRouter, createMyMeetingsRouter } from '../router'
+import { createAppRouter } from '../router'
 import { en } from '../strings'
 import {
   calendarEvent,
@@ -91,13 +91,6 @@ describe('the tab and the route (AC-8.1, A4)', () => {
       .map((link) => link.textContent)
     expect(names.slice(0, 3)).toEqual([en.nav.tabs.meetings, en.nav.tabs.calendar, en.nav.tabs.templates])
     expect(within(nav).getByRole('link', { name: en.nav.tabs.calendar }).getAttribute('href')).toBe('/meetings/calendar')
-  })
-
-  it('exists only in the gated tool: the ungated /my-meetings router has no Calendar page', async () => {
-    const router = createMyMeetingsRouter('/my-meetings', undefined, createMemoryHistory({ initialEntries: ['/my-meetings/calendar'] }))
-    render(<RouterProvider router={router} />)
-    expect(await screen.findByTestId('meetings-not-found')).not.toBeNull()
-    expect(screen.queryByTestId('meetings-calendar-page')).toBeNull()
   })
 
   it('a user the server refuses (403) gets PermissionDenied, not the page', async () => {
@@ -282,7 +275,7 @@ describe('events (AC-8.2, AC-8.3)', () => {
     expect(within(declined).getByText(t.event.declined)).not.toBeNull()
     const operai = screen.getByText('Renewal call').closest('li')!
     expect(within(operai).getByText(t.operaiMeeting)).not.toBeNull()
-    expect(within(operai).getByRole('link', { name: 'Renewal call' }).getAttribute('href')).toBe('/my-meetings/m/m9')
+    expect(within(operai).getByRole('link', { name: 'Renewal call' }).getAttribute('href')).toBe('/meetings/m/m9')
     expect(await within(operai).findByRole('link', { name: 'Deal · Acme renewal' })).not.toBeNull()
     expect(within(screen.getByText('Dentist').closest('li')!).queryByRole('link')).toBeNull()
   })
@@ -337,7 +330,7 @@ describe('Google unavailable and not available (AC-8.6, AC-1.9)', () => {
     expect(within(banner).getByText(t.unavailable.body)).not.toBeNull()
     const meeting = screen.getByText('Kick-off with Acme').closest('li')!
     expect(within(meeting).getByText(t.operaiMeeting)).not.toBeNull()
-    expect(within(meeting).getByRole('link', { name: 'Kick-off with Acme' }).getAttribute('href')).toBe('/my-meetings/m/m1')
+    expect(within(meeting).getByRole('link', { name: 'Kick-off with Acme' }).getAttribute('href')).toBe('/meetings/m/m1')
     expect(await within(meeting).findByRole('link', { name: 'Deal · Acme renewal' })).not.toBeNull()
     expect(screen.queryByText('Not placed')).toBeNull()
     expect(screen.queryByTestId('calendar-empty')).toBeNull()

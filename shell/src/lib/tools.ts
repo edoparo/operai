@@ -57,10 +57,8 @@ export const TOOLS: readonly SuiteTool[] = [
   { id: 'inventory', label: strings.tools.inventory, to: '/inventory' },
   // specs/20261101-crm: a gated tool, shown to holders of `crm:access` (ADR 20261101-crm-tool-shape-and-authorization).
   { id: 'crm', label: strings.tools.crm, to: '/crm' },
-  // specs/20261104-meetings (ADR 20261104-meetings-tool-shape-visibility-by-participation): a gated tool. Its sibling `/my-meetings` is
-  // deliberately NOT an entry here — identity-scoped and reachable by every
-  // signed-in user (ADR 20261006-ungated-second-federated-entry-of-a-gated-remote shape), so it never appears in the filtered sidebar
-  // nor is recorded as a last-used tool.
+  // specs/20261104-meetings (ADR 20261104-meetings-tool-shape-visibility-by-participation): a gated tool. `/my-meetings` is NOT
+  // an entry here: since 2026-12-18 it only redirects to `/meetings` (the retired "My meetings" page).
   { id: 'meetings', label: strings.tools.meetings, to: '/meetings' },
   // specs/20261103-projects: a gated tool, shown to holders of `projects:access`. The id
   // is the auth catalog resource, which is what `/authz/me`'s `apps` carries.

@@ -162,7 +162,7 @@ function Panel({ hostApp, entityType, entityId }: HostMeetingsProps) {
             key={row.id}
             className={listRowClassName}
             data-meeting-id={row.id}
-            {...suiteLinkProps(`/my-meetings/m/${encodeURIComponent(row.id)}`)}
+            {...suiteLinkProps(`/meetings/m/${encodeURIComponent(row.id)}`)}
           >
             <span className="flex flex-col gap-1">
               <span>{row.title}</span>

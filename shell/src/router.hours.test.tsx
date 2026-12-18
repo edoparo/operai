@@ -6,7 +6,7 @@
  *
  * `hours-ui` is a remote with NO gated half: every screen is for a signed-in person's own
  * hours, so a caller with zero app grants must reach it (ADR 20260804-shell-identity-scoped-non-tool-screens-account-route's test). The route is a
- * child of `shellRoute` like `/my-meetings/$`, with no `beforeLoad`, no `recordLastTool` and
+ * child of `shellRoute` like `/devices`, with no `beforeLoad`, no `recordLastTool` and
  * no `TOOLS` entry; the `_authed` session guard on its ancestors still applies.
  *
  * Mirrors router.meetings.test.tsx: real RouterProvider, `window.history` navigation, the

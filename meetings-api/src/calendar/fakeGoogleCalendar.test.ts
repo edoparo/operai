@@ -9,7 +9,7 @@ const GUEST = "bruno@welld.it";
 const insertInput = (id: string, over: Partial<InsertEventInput> = {}): InsertEventInput => ({
   id,
   summary: "Kick-off",
-  description: "notice\n\nhttps://operai.welld.io/my-meetings/m/m1",
+  description: "notice\n\nhttps://operai.welld.io/meetings/m/m1",
   start: { dateTime: "2026-12-01T09:00:00Z", timeZone: "Europe/Zurich" },
   end: { dateTime: "2026-12-01T10:00:00Z", timeZone: "Europe/Zurich" },
   attendees: [{ email: ORG }, { email: GUEST, displayName: "Bruno" }],

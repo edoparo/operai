@@ -43,11 +43,6 @@ import type { HostInfo, Meeting } from '../lib/types'
 import { MEETING_STATUS_MEANING } from '../lib/statusMeanings'
 import { strings } from '../strings'
 
-export type MeetingPageProps = {
-  /** The list this page's back link returns to: `/meetings` in `./App`, `/my-meetings` in `./MyMeetings` (design.md Conventions). */
-  listPath: '/meetings' | '/my-meetings'
-}
-
 const HEADING_ID = 'meetings-meeting-page-heading'
 
 /** A meeting still changing on the server, watched until it settles (F9). */
@@ -205,7 +200,6 @@ function ContentTabs({ meeting, hostInfo, onChanged, onRefresh }: ContentTabsPro
 type MeetingViewProps = {
   meeting: Meeting
   replace: (meeting: Meeting) => void
-  listPath: MeetingPageProps['listPath']
   back: ReactNode
   /** The page was reached by creating or scheduling the meeting: confirm it where the person landed (F1). */
   arrival: Arrival
@@ -220,7 +214,7 @@ type Arrival = 'created' | 'scheduled' | 'updated' | null
 type Dialog = 'edit' | 'delete' | 'deleteRecording' | 'cancel' | null
 
 /** The loaded page (S3): header, banners, the status panel, the cards and the tabs. */
-function MeetingView({ meeting, replace, listPath, back, arrival }: MeetingViewProps) {
+function MeetingView({ meeting, replace, back, arrival }: MeetingViewProps) {
   const t = strings.meeting
   const navigate = useNavigate()
   const hostInfo = useHostInfo(meeting)
@@ -301,7 +295,7 @@ function MeetingView({ meeting, replace, listPath, back, arrival }: MeetingViewP
       {host !== null && <> · {host}</>}
     </>
   )
-  // Both entries (`/meetings` and `/my-meetings`) reach the one schedule page of the shell (`/meetings/m/$id/schedule`).
+  // The schedule page of the tool (`/meetings/m/$id/schedule`), reached through the shell's router.
   const scheduleUrl = `/meetings/m/${encodeURIComponent(meeting.id)}/schedule`
   const hasActions = can.edit || can.editSchedule || can.cancel || can.addToCalendar || can.deleteMeeting
   const actions = hasActions ? (
@@ -343,7 +337,7 @@ function MeetingView({ meeting, replace, listPath, back, arrival }: MeetingViewP
   ) : undefined
 
   return (
-    <section aria-labelledby={HEADING_ID} data-testid="meetings-meeting-page" data-list-path={listPath}>
+    <section aria-labelledby={HEADING_ID} data-testid="meetings-meeting-page">
       <PageHeader
         title={meeting.title}
         titleId={HEADING_ID}
@@ -503,12 +497,12 @@ function MeetingView({ meeting, replace, listPath, back, arrival }: MeetingViewP
 }
 
 /**
- * MeetingPage — the meeting detail (S3), shared by both entries: `./App` at `/meetings/m/$id`
- * and the ungated `./MyMeetings` at `/my-meetings/m/$id`. States in the order of building-pages
- * § 2 (403, loading, failed/404, loaded), with the back link in every one of them. Every control
+ * MeetingPage — the meeting detail (S3) of `./App` at `/meetings/m/$id` (the ungated
+ * `./MyMeetings` at `/my-meetings/m/$id` was retired on 2026-12-18; the shell redirects).
+ * States in the order of building-pages § 2 (403, loading, failed/404, loaded), with the back link in every one of them. Every control
  * follows the meeting's server-computed `can` flags, never a client-side role check (AC-10.4).
  */
-export default function MeetingPage({ listPath }: MeetingPageProps) {
+export default function MeetingPage() {
   const { id = '' } = useParams({ strict: false })
   const fetcher = useCallback((signal: AbortSignal) => getMeeting(id, { signal }), [id])
   const resource = useResource(fetcher)
@@ -527,7 +521,7 @@ export default function MeetingPage({ listPath }: MeetingPageProps) {
 
   const back = (
     <Link to="/" className="link" data-testid="meetings-meeting-back">
-      <Icon name="arrow-left" /> {listPath === '/my-meetings' ? strings.meeting.backMine : strings.meeting.back}
+      <Icon name="arrow-left" /> {strings.meeting.back}
     </Link>
   )
 
@@ -536,7 +530,6 @@ export default function MeetingPage({ listPath }: MeetingPageProps) {
       <MeetingView
         meeting={resource.data}
         replace={resource.replace}
-        listPath={listPath}
         back={back}
         arrival={arrival}
       />
@@ -544,7 +537,7 @@ export default function MeetingPage({ listPath }: MeetingPageProps) {
   }
 
   return (
-    <section aria-labelledby={HEADING_ID} data-testid="meetings-meeting-page" data-list-path={listPath}>
+    <section aria-labelledby={HEADING_ID} data-testid="meetings-meeting-page">
       <PageHeader title={strings.meeting.fallbackTitle} titleId={HEADING_ID} back={back} />
       {resource.status === 'error' ? (
         // Any 403 on the load replaces the page: a refusal code (frozen, meetings_access_required) is not a retryable warning here.

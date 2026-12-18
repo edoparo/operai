@@ -33,7 +33,7 @@ const MEETING_ACTIVITY: Activity = {
   task: null,
   createdAt: '2026-11-03T08:00:00.000Z',
   updatedAt: '2026-11-03T08:00:00.000Z',
-  meeting: { id: 'm-42', href: '/my-meetings/m/m-42' },
+  meeting: { id: 'm-42', href: '/meetings/m/m-42' },
 }
 
 const noop = () => undefined
@@ -55,7 +55,7 @@ describe('ActivityItem — a meeting activity', () => {
   it('links "Open meeting" to the meeting in the Meetings tool', async () => {
     await show(MEETING_ACTIVITY)
     const link = screen.getByRole('link', { name: 'Open meeting' })
-    expect(link.getAttribute('href')).toBe('/my-meetings/m/m-42')
+    expect(link.getAttribute('href')).toBe('/meetings/m/m-42')
   })
 
   it('shows the subject, the type and the author by live name, with no body', async () => {
@@ -73,7 +73,7 @@ describe('ActivityItem — a meeting activity', () => {
 
   it('builds the href from the meeting id, not from the server-supplied href', async () => {
     await show({ ...MEETING_ACTIVITY, meeting: { id: 'm 1/2', href: 'javascript:alert(1)' } })
-    expect(screen.getByRole('link', { name: 'Open meeting' }).getAttribute('href')).toBe('/my-meetings/m/m%201%2F2')
+    expect(screen.getByRole('link', { name: 'Open meeting' }).getAttribute('href')).toBe('/meetings/m/m%201%2F2')
   })
 
   it('shows an unknown author honestly rather than a name', async () => {

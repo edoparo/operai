@@ -26,6 +26,8 @@ approved: 2026-11-04
 >    plus an ungated **My meetings** page so that a participant can always read what was
 >    captured about them (ADR 20260804-shell-identity-scoped-non-tool-screens-account-route, ADR 20261006-ungated-second-federated-entry-of-a-gated-remote shape). A participant without
 >    `meetings:access` is read-only (owner decision).
+>    *Amended 2026-12-18 (owner): the ungated My meetings page is retired; `/my-meetings` redirects to
+>    the gated tool (AC-10.1).*
 > 5. **Hosts** are generic (app + entity type + entity id). Only the CRM deal exists today.
 >    A host may opt in to being told about the lifecycle of meetings linked to its entities;
 >    the CRM does, and logs a "meeting" activity on the deal (owner decision).
@@ -843,6 +845,11 @@ own.
   and its meeting pages stay, reached by their address and by every meeting link the suite gives
   (notifications, calendar events, CRM, Projects, Hours), with the same list and the same rule.
   The owner accepted that a user with no grants has no menu entry to the list.*
+  *Amended 2026-12-18 (owner): the ungated My meetings page is retired. `/my-meetings` and every
+  address below it redirect to the same path under `/meetings` (the gated tool), so a link already
+  given keeps working for a holder of `meetings:access`; every new link the suite gives is
+  `/meetings/m/<id>`. The Meetings list keeps the same rule (creator or Operai participant, never
+  by role). ADR 20261104-meetings-tool-shape-visibility-by-participation, amendment.*
 - AC-10.2: Given the list, then each row shows title, date, format, host, status and the
   caller's role (creator or participant); it is newest first, paginated 25 per page, searchable
   by title (case-insensitive substring) and filterable by role, status and host app.
@@ -854,9 +861,14 @@ own.
   is absent and the server refuses those actions with 403. The Meetings tool is absent from
   their navigation. Given such a user who is the creator, the same holds except that they can
   also delete the meeting and its recording (AC-5.8).
+  *Amended 2026-12-18 (owner): with My meetings retired, such a user has no page for the meeting:
+  a link sends them to the gated tool, which they cannot open. The server rule is unchanged (they
+  may read, and the creator may delete, through the API; every other action is still refused).
+  Accepted because every employee holds `meetings:access` by default (AC-10.8).*
 - AC-10.5: Given a user with `meetings:access`, then the tool appears in navigation and opens
   the same list with "New meeting" and "Templates".
-- AC-10.6: Given the authorization service is unavailable, then My meetings still lists and
+- AC-10.6: *(Amended 2026-12-18: the page part no longer holds, since the meetings screens are
+  behind the tool's grant check; the server part stands.)* Given the authorization service is unavailable, then My meetings still lists and
   opens meetings where the caller is creator or participant, while every action that needs a
   capability check is refused with 503, never allowed.
 - AC-10.7: Given a user with no meetings, then the page says so and, if they hold

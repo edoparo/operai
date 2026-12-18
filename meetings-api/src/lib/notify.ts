@@ -54,8 +54,8 @@ export interface Notifier {
   deliver?(event: NotifyEvent): Promise<DeliveryOutcome>;
 }
 
-/** Every notification links to the route that works for every visibility class (plan.md § Shape). */
-export const notificationLink = (meetingId: string): string => `/my-meetings/m/${meetingId}`;
+/** Every notification links to the meeting page of the Meetings tool, `/meetings/m/<id>` (My meetings, `/my-meetings`, is retired; the shell redirects old links). */
+export const notificationLink = (meetingId: string): string => `/meetings/m/${meetingId}`;
 
 /** The distinct recipients, without the actor and without empty ids. */
 export function recipientsOf(event: Pick<NotifyEvent, "actorId" | "recipientIds">): string[] {

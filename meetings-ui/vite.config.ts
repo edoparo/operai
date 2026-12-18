@@ -7,11 +7,13 @@ import { fileURLToPath } from 'node:url'
 // specs/20261104-meetings: meetings-ui — the Meetings tool's federated REMOTE (ADR 20260709-suite-frontend-module-federation),
 // modelled on crm-ui/vite.config.ts. Four exposed modules:
 //   `./App`           the access-gated tool, mounted at the shell's `/meetings/*`;
-//   `./MyMeetings`    the UNGATED identity-scoped list + detail, mounted at the
-//                     shell-owned `/my-meetings/*` (ADR 20261006-ungated-second-federated-entry-of-a-gated-remote, ADR 20261104-meetings-tool-shape-visibility-by-participation);
 //   `./HostMeetings`  the panel a host app (the CRM deal page) embeds through the
 //                     shell's `./extensions` (ADR 20261104-host-extension-federated-panel-through-the-shell);
+//   `./RecorderDock`  the recorder widget of the shell's floating slot
+//                     (ADR 20261110-shell-floating-slot-for-remote-widgets);
 //   `./version`       ADR 20260803-suite-version-generated-file-federated-export, the About modal.
+// The ungated `./MyMeetings` entry (`/my-meetings/*`) was retired on 2026-12-18: the shell
+// redirects `/my-meetings/...` to the same path under `/meetings`.
 // `requiredVersion` for every shared singleton is read from this package's own
 // dependency ranges so the graph cannot drift.
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf-8'))
@@ -59,7 +61,6 @@ export default defineConfig({
       dts: false,
       exposes: {
         './App': './src/App.tsx',
-        './MyMeetings': './src/MyMeetings.tsx',
         './HostMeetings': './src/host/HostMeetings.tsx',
         './RecorderDock': './src/dock/RecorderDock.tsx',
         './version': './src/version.ts',

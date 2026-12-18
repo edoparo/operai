@@ -5,7 +5,6 @@
  */
 const en = {
   back: 'Back to meetings',
-  backMine: 'Back to my meetings',
   fallbackTitle: 'Meeting',
   loading: 'Loading the meeting…',
   notFound: {
@@ -160,7 +159,6 @@ const en = {
 
 const it: typeof en = {
   back: 'Torna alle riunioni',
-  backMine: 'Torna alle mie riunioni',
   fallbackTitle: 'Riunione',
   loading: 'Caricamento della riunione…',
   notFound: {

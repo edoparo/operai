@@ -43,11 +43,8 @@ export default defineConfig({
       'inventory/version': fileURLToPath(new URL('./src/federation/__stubs__/inventoryVersion.ts', import.meta.url)),
       // specs/20261101-crm: the crm remote's tool entry and version.
       'crm/App': fileURLToPath(new URL('./src/federation/__stubs__/crmApp.tsx', import.meta.url)),
-      // specs/20261104-meetings, T49/T51: the meetings remote's three mountable entries + ./version.
+      // specs/20261104-meetings, T49/T51: the meetings remote's mountable entries + ./version (./MyMeetings retired 2026-12-18).
       'meetings/App': fileURLToPath(new URL('./src/federation/__stubs__/meetingsApp.tsx', import.meta.url)),
-      'meetings/MyMeetings': fileURLToPath(
-        new URL('./src/federation/__stubs__/meetingsMyMeetings.tsx', import.meta.url),
-      ),
       'meetings/HostMeetings': fileURLToPath(
         new URL('./src/federation/__stubs__/meetingsHostMeetings.tsx', import.meta.url),
       ),

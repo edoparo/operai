@@ -126,7 +126,7 @@ describe('The board’s scheduled meetings (AC-6.6, AC-6.7, A1)', () => {
     expect(card.querySelector('a')).toBeNull()
     const drawer = await openCard('my-task', 't1')
     const link = await drawer.findByRole('link', { name: 'Kick-off' })
-    expect(link.getAttribute('href')).toBe('/my-meetings/m/m1')
+    expect(link.getAttribute('href')).toBe('/meetings/m/m1')
     const lines = drawer.getAllByTestId(/^scheduled-meeting-m\d$/)
     expect(lines.map((line) => line.getAttribute('data-testid'))).toEqual(['scheduled-meeting-m1', 'scheduled-meeting-m2'])
     expect(drawer.getByTestId('scheduled-meeting-m1-cancelled').textContent).toBe('Cancelled')

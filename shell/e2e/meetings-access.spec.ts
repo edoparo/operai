@@ -6,12 +6,11 @@
  * (creator / participant / host reader); `meetings:access` is only the capability
  * to create and to use the AI actions.
  *
- *  1. A user with NO grant (employee role removed): reaches My meetings from the
- *     user menu, sees only the meetings they created or take part in (not another
- *     person's), has no Meetings entry in the sidebar, no New meeting, and on a
- *     meeting they were added to reads transcript but sees none of the creator /
- *     capability controls (absent, not disabled). /meetings is not reachable.
- *     (AC-10.1, AC-10.4, AC-10.5)
+ *  1. A user with NO grant (employee role removed): no Meetings entry in the
+ *     sidebar, and since My meetings was retired (2026-12-18, owner) no page that
+ *     shows a meeting: /meetings, /meetings/m/<id> of a meeting they take part in
+ *     and an old /my-meetings/m/<id> link all end at /no-access, with nothing of
+ *     the meeting on screen. (AC-10.1 as amended, AC-10.5)
  *  2. A holder: Meetings in the sidebar, the tool lists New meeting and Templates,
  *     and no Erase tab (admin only). On the same meeting a participant WITH the
  *     grant does get Generate summary (the contrast that proves journey 1's
@@ -27,7 +26,7 @@ import {
   deleteMeetingQuietly,
   meetingsAdmin,
   newRunId,
-  openMyMeetings,
+  openMeetings,
   personContext,
   seedPerson,
   seedReadyMeeting,
@@ -82,9 +81,12 @@ test.describe('specs/20261104-meetings T87: access journeys', () => {
     await cleanupPeople(runId)
   })
 
-  test('a user with no grant reaches My meetings, sees only their own, and has no controls (AC-10.1/10.4/10.5)', async ({
+  test('a user with no grant has no meeting page: the tool and an old My meetings link both end at no-access (AC-10.1 as amended 2026-12-18, AC-10.5)', async ({
     browser,
   }) => {
+    // Until 2026-12-18 this journey read a shared meeting through the ungated My meetings page. The owner retired
+    // that page: a meeting is opened only in the Meetings tool, which needs `meetings:access`. So the person who was
+    // added to meeting A but holds no grant now has NO screen that shows it, and an old link must not leak it.
     const ctx = await personContext(browser, reader)
     const page = await ctx.newPage()
 
@@ -95,34 +97,21 @@ test.describe('specs/20261104-meetings T87: access journeys', () => {
       page.getByRole('navigation', { name: 'Tool navigation' }).getByRole('link', { name: 'Meetings' }),
     ).toHaveCount(0)
 
-    // ...but My meetings is still theirs, at its address and through every meeting link (AC-10.1, amended 2026-12-17).
-    await openMyMeetings(page)
-    await expect(page).toHaveURL(/\/my-meetings$/)
-    await expect(page.getByRole('heading', { name: 'My meetings', level: 2 })).toBeVisible({ timeout: 30_000 })
-
-    // Only their own: the one they created and the one they were added to; never B (AC-10.4).
-    await expect(page.getByRole('row').filter({ hasText: ownByReader.title })).toBeVisible({ timeout: 20_000 })
-    await expect(page.getByRole('row').filter({ hasText: sharedA.title })).toBeVisible()
-    await expect(page.getByText(privateB.title)).toHaveCount(0)
-
-    // No way to start a meeting without the grant (AC-10.5).
-    await expect(page.getByRole('link', { name: 'New meeting' })).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'New meeting' })).toHaveCount(0)
-
-    // A meeting they were added to: readable, with no control of any kind.
-    await page.getByRole('row').filter({ hasText: sharedA.title }).getByRole('link', { name: sharedA.title }).click()
-    await expect(page.getByRole('heading', { name: sharedA.title })).toBeVisible({ timeout: 20_000 })
-    await expect(page.getByRole('tab', { name: 'Passages' })).toHaveAttribute('aria-selected', 'true')
-    await expect(page.getByText('the budget is approved.')).toBeVisible({ timeout: 20_000 })
-    await expect(page.getByRole('tab', { name: 'Ask the meeting' })).toHaveCount(0) // an AI action: needs the grant
-    await page.getByRole('tab', { name: 'Summaries' }).click()
-    for (const name of ['Edit details', 'Delete meeting', 'Edit participants', 'Generate summary']) {
-      await expect(page.getByRole('button', { name }), `"${name}" must be absent, not disabled`).toHaveCount(0)
-    }
-
-    // The tool route itself is not reachable (AC-10.5).
-    await page.goto('/meetings')
+    // The tool route is not reachable (AC-10.5)...
+    await openMeetings(page)
     await expect(page).toHaveURL(/\/no-access$/, { timeout: 30_000 })
+    await expect(page.getByText(ownByReader.title)).toHaveCount(0)
+    await expect(page.getByText(sharedA.title)).toHaveCount(0)
+
+    // ...and neither is a meeting they take part in, by its current address or by an old My meetings link
+    // (the shell redirects `/my-meetings/m/<id>` to `/meetings/m/<id>`, whose guard sends them on to /no-access).
+    for (const path of [`/meetings/m/${sharedA.id}`, `/my-meetings/m/${sharedA.id}`, '/my-meetings']) {
+      await page.goto(path)
+      await expect(page, `${path} must end at /no-access`).toHaveURL(/\/no-access$/, { timeout: 30_000 })
+      await expect(page.getByText(sharedA.title)).toHaveCount(0)
+      await expect(page.getByText('the budget is approved.')).toHaveCount(0)
+      await expect(page.getByRole('button', { name: 'Generate summary' })).toHaveCount(0)
+    }
     await ctx.close()
   })
 

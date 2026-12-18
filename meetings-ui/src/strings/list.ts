@@ -1,7 +1,6 @@
-/** The meetings list (S1), for both entries: `./App` ("Meetings") and `./MyMeetings` ("My meetings"). */
+/** The meetings list (S1) of `./App` ("Meetings"). */
 const en = {
   heading: 'Meetings',
-  myHeading: 'My meetings',
   newMeeting: 'New meeting',
   loading: 'Loading meetings…',
   /** The confirmation after the creator deletes a meeting (design.md F14). */
@@ -58,7 +57,6 @@ const en = {
 
 const it: typeof en = {
   heading: 'Riunioni',
-  myHeading: 'Le mie riunioni',
   newMeeting: 'Nuova riunione',
   loading: 'Caricamento delle riunioni…',
   deleted: 'Riunione eliminata',

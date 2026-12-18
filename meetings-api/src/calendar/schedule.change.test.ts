@@ -226,10 +226,10 @@ describe("title, time, format and participants change the event the same way (AC
 
   it("a language change rewrites the description in the new language (AC-3.1); the notice and the link, nothing else", async () => {
     const view = await schedule();
-    expect(theEvent().description).toBe(`${recordingNotice.en}\n\n${env.SUITE_PUBLIC_URL}/my-meetings/m/${view.id}`);
+    expect(theEvent().description).toBe(`${recordingNotice.en}\n\n${env.SUITE_PUBLIC_URL}/meetings/m/${view.id}`);
     expect((await patch(view.id, { language: "it" })).status).toBe(200);
     expect(theEvent().description).toBe(describeEvent({ language: "it", meetingId: view.id, suitePublicUrl: env.SUITE_PUBLIC_URL as string }));
-    expect(theEvent().description).toBe(`${recordingNotice.it}\n\n${env.SUITE_PUBLIC_URL}/my-meetings/m/${view.id}`);
+    expect(theEvent().description).toBe(`${recordingNotice.it}\n\n${env.SUITE_PUBLIC_URL}/meetings/m/${view.id}`);
     expect(await row(view.id)).toMatchObject({ language: "it", scheduleVersion: 1 });
   });
 
@@ -240,7 +240,7 @@ describe("title, time, format and participants change the event the same way (AC
     await kit.db.calendarEvent.update({ where: { meetingId: view.id }, data: { etag: theEvent().etag, googleUpdatedAt: new Date(theEvent().updated) } });
     expect(theEvent().description).toBe("my own text");
     expect((await patch(view.id, { title: "Now with notice" })).status).toBe(200);
-    expect(theEvent().description).toBe(`${recordingNotice.en}\n\n${env.SUITE_PUBLIC_URL}/my-meetings/m/${view.id}`);
+    expect(theEvent().description).toBe(`${recordingNotice.en}\n\n${env.SUITE_PUBLIC_URL}/meetings/m/${view.id}`);
   });
 
   it("the time zone alone: the same instants in the new zone, a new version, no notice, no reminders", async () => {

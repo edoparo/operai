@@ -129,7 +129,7 @@ import { strings } from './strings'
 // specs/20261112-time-tracking, T23 (AC-5.1, ADR 20261112-hours-ui-ungated-remote) adds:
 //   - `/hours/$`: mounts the new `hours-ui` remote, a remote with NO gated half —
 //     every screen is a signed-in person's own hours, so it is structurally the
-//     `/my-meetings/$` shape (child of `shellRoute`, NO `beforeLoad`, NO
+//     `/devices` shape (child of `shellRoute`, NO `beforeLoad`, NO
 //     `recordLastTool`, absent from `TOOLS`) and for the identical reason: an
 //     employee holding ZERO app grants must still record and read their hours.
 //     The `_authed` session guard on its ancestors still applies. Reached from the
@@ -301,10 +301,9 @@ const loadInventoryApp = () => import('inventory/App')
 const loadMyDevices = () => import('inventory/MyDevices')
 // specs/20261101-crm: crm-ui's gated tool entry (`/crm/$`).
 const loadCrmApp = () => import('crm/App')
-// specs/20261104-meetings (ADR 20261006-ungated-second-federated-entry-of-a-gated-remote shape): meetings-ui exposes `./App` (the gated tool,
-// `/meetings/$`) and `./MyMeetings` (the identity-scoped entry, ungated `/my-meetings/$`).
+// specs/20261104-meetings: meetings-ui's gated tool entry (`/meetings/$`). Its ungated `./MyMeetings` entry was retired
+// on 2026-12-18 (owner, ADR 20261104-meetings-tool-shape-visibility-by-participation amendment): `/my-meetings/$` only redirects.
 const loadMeetingsApp = () => import('meetings/App')
-const loadMyMeetings = () => import('meetings/MyMeetings')
 // specs/20261103-projects: projects-ui's gated tool entry (`/projects/$`).
 const loadProjectsApp = () => import('projects/App')
 // specs/20261116-letterhead-service: letterheads-ui's gated tool entry (`/letterheads/$`).
@@ -496,23 +495,27 @@ const devicesRoute = createRoute({
 })
 
 // ---------------------------------------------------------------------------
-// `/my-meetings/$` — "My meetings" (specs/20261104-meetings, AC-10.1, AC-10.4,
-// ADR 20261006-ungated-second-federated-entry-of-a-gated-remote shape, ADR 20260804-shell-identity-scoped-non-tool-screens-account-route's test). The second, UNGATED federated entry of the
-// meetings remote: a participant without `meetings:access` must still read the
-// meetings they were added to, while the tool itself stays absent from their
-// navigation. Every deep link (notifications, the CRM activity, host panel rows)
-// points at `/my-meetings/m/<id>`, so this is a SPLAT route (the remote has an
-// inner router, unlike `/devices`). Same three deliberate absences as `/devices`:
-//   - NO `beforeLoad` app-access guard (the `_authed` session guard still applies);
-//   - NO `recordLastTool` (no ToolId, absent from `TOOLS`);
-//   - NOT under the `/meetings` prefix, which would inherit the tool guard.
-// Both halves are required: this ungated route AND meetings-api's self-scoped reads.
+// `/my-meetings/$` — a redirect, nothing else (specs/20261104-meetings AC-10.1 amended 2026-12-18, owner; ADR
+// 20261104-meetings-tool-shape-visibility-by-participation amendment). "My meetings", the ungated second entry of the
+// meetings remote, is retired: a meeting is opened in the Meetings tool. Links already handed out (stored
+// notifications, Google Calendar event descriptions, bookmarks) still point at `/my-meetings/m/<id>`, so this route
+// stays and sends them to the same path under `/meetings`, search and hash kept, replacing the history entry. The
+// target carries the tool's own `beforeLoad` guard; this route has none of its own and mounts no remote.
 // ---------------------------------------------------------------------------
+
+/** `/my-meetings[/<rest>]` → `/meetings[/<rest>]`, search and hash unchanged. Exported for tests. */
+export function myMeetingsTarget(splat: string | undefined, searchStr: string, hash: string): string {
+  const rest = splat ? '/' + splat : ''
+  const fragment = hash ? '#' + hash : ''
+  return '/meetings' + rest + searchStr + fragment
+}
 
 const myMeetingsRoute = createRoute({
   getParentRoute: () => shellRoute,
   path: '/my-meetings/$',
-  component: () => <RemoteMount loader={loadMyMeetings} moduleLabel={strings.tools.myMeetings} />,
+  beforeLoad: ({ params, location }) => {
+    throw redirect({ href: myMeetingsTarget(params._splat, location.searchStr, location.hash), replace: true })
+  },
 })
 
 // ---------------------------------------------------------------------------
@@ -521,7 +524,7 @@ const myMeetingsRoute = createRoute({
 // hours is a person's own act, not a tool grant, so a caller with zero app grants must
 // reach it (ADR 20260804-shell-identity-scoped-non-tool-screens-account-route's test; listing it in `TOOLS` behind an `hours:access` grant would
 // recreate the lockout). Splat route — the remote has an inner router (`/hours`,
-// `/hours/all`, not-found) — with the same three deliberate absences as `/my-meetings/$`:
+// `/hours/all`, not-found) — with the same three deliberate absences as `/devices`:
 //   - NO `beforeLoad` app-access guard (the `_authed` session guard still applies, so no
 //     session still means the sign-in redirect);
 //   - NO `recordLastTool` (no ToolId, absent from `TOOLS`);

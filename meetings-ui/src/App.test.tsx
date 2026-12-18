@@ -1,9 +1,9 @@
 /**
  * @vitest-environment jsdom
  *
- * The three exposed React entries (specs/20261104-meetings, design.md § Conventions › Frame):
- * `./App` (ToolLayout "Meetings" + TabNav; Erase only for `meeting:erase` holders),
- * `./MyMeetings` (ToolLayout "My meetings", no TabNav) and `./HostMeetings` (a Card, no frame).
+ * The exposed React entries with a frame of their own (specs/20261104-meetings, design.md § Conventions › Frame):
+ * `./App` (ToolLayout "Meetings" + TabNav; Erase only for `meeting:erase` holders) and
+ * `./HostMeetings` (a Card, no frame). The ungated `./MyMeetings` was retired on 2026-12-18 (the shell redirects).
  */
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -69,19 +69,6 @@ describe('App (./App, gated)', () => {
     render(<App />)
 
     expect((await screen.findByRole('link', { name: 'Erase' })).getAttribute('href')).toBe('/meetings/erase')
-  })
-})
-
-describe('MyMeetings (./MyMeetings, ungated)', () => {
-  it('mounts under /my-meetings with the "My meetings" h1 and NO section tabs', async () => {
-    window.history.pushState(null, '', '/my-meetings')
-    const { default: MyMeetings } = await import('./MyMeetings')
-
-    render(<MyMeetings />)
-
-    expect(await screen.findByRole('heading', { level: 1, name: 'My meetings' })).not.toBeNull()
-    expect(screen.queryByRole('navigation')).toBeNull()
-    expect(await screen.findByTestId('meetings-list-page')).not.toBeNull()
   })
 })
 

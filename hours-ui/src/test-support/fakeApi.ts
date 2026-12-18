@@ -101,7 +101,7 @@ export const meetingOn = (
     type: 'meeting',
     id,
     label: visible ? label : null,
-    href: visible ? `/my-meetings/m/${id}` : null,
+    href: visible ? `/meetings/m/${id}` : null,
     visibility,
     deal,
   }

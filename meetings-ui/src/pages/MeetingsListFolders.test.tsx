@@ -29,7 +29,7 @@ vi.mock('shell/session', () => ({
 }))
 
 import { apiFetch, navigateSuite } from 'shell/session'
-import { createAppRouter, createMyMeetingsRouter } from '../router'
+import { createAppRouter } from '../router'
 import { en } from '../strings'
 import { crmDealHost, fakeApi, meetingRow, page, problem } from '../test-support/fakeApi'
 
@@ -51,11 +51,11 @@ const serve = (routes: Parameters<typeof fakeApi>[0]) => {
   return api
 }
 
-const renderList = async (mine = false, state?: { meetingDeleted?: boolean }) => {
-  const base = mine ? '/my-meetings' : '/meetings'
+const renderList = async (state?: { meetingDeleted?: boolean }) => {
+  const base = '/meetings'
   const history = createMemoryHistory({ initialEntries: [base] })
   if (state) history.replace(base, state)
-  const router = mine ? createMyMeetingsRouter(base, undefined, history) : createAppRouter(base, undefined, history)
+  const router = createAppRouter(base, undefined, history)
   render(<RouterProvider router={router} />)
   await screen.findByTestId('meetings-list-page')
 }

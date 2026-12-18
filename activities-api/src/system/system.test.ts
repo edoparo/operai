@@ -852,9 +852,9 @@ describe("POST /system/v1/meeting-mirror — scheduled, cancelled and a company 
       expect(res.json.items).toHaveLength(1);
       return res.json.items[0].meeting;
     };
-    expect(await shown()).toEqual({ id: "m-1", href: "/my-meetings/m/m-1", scheduled: true, cancelled: false });
+    expect(await shown()).toEqual({ id: "m-1", href: "/meetings/m/m-1", scheduled: true, cancelled: false });
     await send(body("cancelled", 2));
-    expect(await shown()).toEqual({ id: "m-1", href: "/my-meetings/m/m-1", scheduled: true, cancelled: true });
+    expect(await shown()).toEqual({ id: "m-1", href: "/meetings/m/m-1", scheduled: true, cancelled: true });
   });
 });
 

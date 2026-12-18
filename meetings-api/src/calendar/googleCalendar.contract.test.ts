@@ -119,7 +119,7 @@ const make = (s: ReturnType<typeof stub>, extra: Partial<Parameters<typeof creat
 const insertInput = (over: Partial<InsertEventInput> = {}): InsertEventInput => ({
   id: "opdeadbeef0meeting1",
   summary: "Kick-off Example Srl",
-  description: "notice\n\nhttps://operai.test.example/my-meetings/m/cmeetingfixture01",
+  description: "notice\n\nhttps://operai.test.example/meetings/m/cmeetingfixture01",
   start: { dateTime: "2026-12-01T09:00:00Z", timeZone: "Europe/Rome" },
   end: { dateTime: "2026-12-01T10:00:00Z", timeZone: "Europe/Rome" },
   attendees: [{ email: ORGANISER }, { email: "guest@example.test", displayName: "Guest Example" }],

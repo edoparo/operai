@@ -11,7 +11,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event'
 import { formatDateTimeRange } from '@operai/ui'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createAppRouter, createMyMeetingsRouter } from '../router'
+import { createAppRouter } from '../router'
 import { en } from '../strings'
 import {
   CAN_CREATOR_DRAFT,
@@ -84,12 +84,10 @@ const serve = (initial: Meeting | (() => Meeting), extra: Routes = {}) => {
   return api
 }
 
-const loaded = async (url = '/meetings/m/m1', mine = false, state?: Record<string, unknown>) => {
+const loaded = async (url = '/meetings/m/m1', state?: Record<string, unknown>) => {
   const history = createMemoryHistory({ initialEntries: [url] })
   if (state !== undefined) history.replace(url, state)
-  const router = mine
-    ? createMyMeetingsRouter('/my-meetings', undefined, history)
-    : createAppRouter('/meetings', undefined, history)
+  const router = createAppRouter('/meetings', undefined, history)
   render(<RouterProvider router={router} />)
   await router.load()
   await screen.findByTestId('meetings-meeting-page')
@@ -126,9 +124,9 @@ describe('MeetingPage: a scheduled draft (S2)', () => {
     expect(screen.queryByRole('link', { name: en.schedule.addToCalendar })).toBeNull()
   })
 
-  it('Edit schedule goes through the shell router and reaches the same page from My meetings', async () => {
+  it('Edit schedule goes through the shell router to the schedule page', async () => {
     serve(scheduledMeeting())
-    await loaded('/my-meetings/m/m1', true)
+    await loaded('/meetings/m/m1')
 
     const edit = screen.getByRole('link', { name: en.schedule.heading.edit })
     expect(edit.getAttribute('href')).toBe('/meetings/m/m1/schedule')
@@ -155,14 +153,14 @@ describe('MeetingPage: a scheduled draft (S2)', () => {
 
   it('confirms "Meeting scheduled" where the schedule page sent the person (F1)', async () => {
     serve(scheduledMeeting())
-    await loaded('/meetings/m/m1', false, { meetingScheduled: true })
+    await loaded('/meetings/m/m1', { meetingScheduled: true })
     expect(screen.getByText(en.schedule.saved.created)).not.toBeNull()
     expect(screen.queryByText(t.saved.created)).toBeNull()
   })
 
   it('confirms "Schedule updated" after an edit was saved, and puts focus on the heading like the other confirmations', async () => {
     serve(scheduledMeeting())
-    await loaded('/meetings/m/m1', false, { meetingScheduleUpdated: true })
+    await loaded('/meetings/m/m1', { meetingScheduleUpdated: true })
     expect(screen.getByTestId('meetings-saved').textContent).toBe(en.schedule.saved.updated)
     expect(screen.queryByText(en.schedule.saved.created)).toBeNull()
     expect(screen.queryByText(t.saved.created)).toBeNull()
@@ -177,7 +175,7 @@ describe('MeetingPage: a scheduled draft (S2)', () => {
 
   it('keeps "Meeting created" for the new-meeting page', async () => {
     serve(meeting())
-    await loaded('/meetings/m/m1', false, { meetingCreated: true })
+    await loaded('/meetings/m/m1', { meetingCreated: true })
     expect(screen.getByText(t.saved.created)).not.toBeNull()
   })
 })

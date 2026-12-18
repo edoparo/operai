@@ -178,12 +178,12 @@ test.describe('specs/20261126-meeting-scheduling T61: the Calendar page', () => 
     const event = page.locator(`[data-testid="calendar-event"][data-operai="true"]`).filter({ hasText: title })
     await expect(event).toBeVisible({ timeout: 30_000 })
     await expect(event).toContainText('Operai meeting')
-    await expect(event.getByRole('link', { name: title })).toHaveAttribute('href', `/my-meetings/m/${meeting.id}`)
+    await expect(event.getByRole('link', { name: title })).toHaveAttribute('href', `/meetings/m/${meeting.id}`)
     await expect(event.getByRole('link', { name: `Deal · ${dealTitle}` })).toBeVisible()
 
     // Following the title reaches the meeting page.
     await event.getByRole('link', { name: title }).click()
-    await expect(page).toHaveURL(new RegExp(`/my-meetings/m/${meeting.id}`))
+    await expect(page).toHaveURL(new RegExp(`/meetings/m/${meeting.id}`))
     await expect(page.getByRole('heading', { name: title })).toBeVisible({ timeout: 30_000 })
     await ctx.close()
   })
@@ -207,7 +207,7 @@ test.describe('specs/20261126-meeting-scheduling T61: the Calendar page', () => 
     const event = page.locator(`[data-testid="calendar-event"][data-operai="true"]`).filter({ hasText: title })
     await expect(event).toBeVisible()
     await expect(event).toContainText('Operai meeting')
-    await expect(event.getByRole('link', { name: title })).toHaveAttribute('href', `/my-meetings/m/${meeting.id}`)
+    await expect(event.getByRole('link', { name: title })).toHaveAttribute('href', `/meetings/m/${meeting.id}`)
 
     // Retry reads again; with Google back, the banner goes and the event is Google's own answer.
     await lift()

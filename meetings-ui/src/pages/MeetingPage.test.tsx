@@ -11,7 +11,7 @@ import { act, cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { formatDate } from '@operai/ui'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createAppRouter, createMyMeetingsRouter } from '../router'
+import { createAppRouter } from '../router'
 import { en, it as italian } from '../strings'
 import {
   ADA,
@@ -162,18 +162,16 @@ const serve = (initial: Meeting | (() => Meeting), extra: Routes = {}) => {
   return api
 }
 
-const renderPage = async (url = '/meetings/m/m1', mine = false) => {
+const renderPage = async (url = '/meetings/m/m1') => {
   const history = createMemoryHistory({ initialEntries: [url] })
-  const router = mine
-    ? createMyMeetingsRouter('/my-meetings', undefined, history)
-    : createAppRouter('/meetings', undefined, history)
+  const router = createAppRouter('/meetings', undefined, history)
   render(<RouterProvider router={router} />)
   await router.load()
   return router
 }
 
-const loaded = async (url?: string, mine?: boolean) => {
-  const router = await renderPage(url, mine)
+const loaded = async (url?: string) => {
+  const router = await renderPage(url)
   await screen.findByTestId('meetings-meeting-page')
   await vi.waitFor(() => expect(screen.queryByTestId('meetings-loading')).toBeNull())
   return router
@@ -190,13 +188,6 @@ describe('MeetingPage: header and states (S3, building-pages § 2)', () => {
     expect(screen.getByText(/Online · /)).not.toBeNull()
     const back = screen.getByRole('link', { name: en.meeting.back })
     expect(back.getAttribute('href')).toMatch(/^\/meetings\/?$/)
-  })
-
-  it('the My meetings entry links back to My meetings', async () => {
-    serve(readyMeeting())
-    await loaded('/my-meetings/m/m1', true)
-    const back = screen.getByRole('link', { name: en.meeting.backMine })
-    expect(back.getAttribute('href')).toMatch(/^\/my-meetings\/?$/)
   })
 
   it('shows a loading state, then the meeting', async () => {
@@ -264,7 +255,7 @@ describe('MeetingPage: arrival and refusals', () => {
 describe('MeetingPage: what each role sees (AC-10.4, AC-5.11)', () => {
   it('a read-only participant sees no create, summarise, ask or edit control', async () => {
     serve(participantMeeting())
-    await loaded('/my-meetings/m/m1', true)
+    await loaded()
 
     expect(screen.queryByRole('button', { name: en.meeting.actions.editDetails })).toBeNull()
     expect(screen.queryByRole('button', { name: en.meeting.actions.deleteMeeting })).toBeNull()
@@ -301,7 +292,7 @@ describe('MeetingPage: what each role sees (AC-10.4, AC-5.11)', () => {
     serve(participantMeeting(), {
       'GET /meetings/:id/conversation': () => ({ status: 200, body: { turns: [turn()] } }),
     })
-    await loaded('/my-meetings/m/m1', true)
+    await loaded()
     expect(await screen.findByRole('tab', { name: en.meeting.tabs.ask })).not.toBeNull()
   })
 
@@ -314,7 +305,7 @@ describe('MeetingPage: what each role sees (AC-10.4, AC-5.11)', () => {
     serve(participantMeeting(), {
       'GET /meetings/:id/conversation': () => ({ status: 500, body: problem(500) }),
     })
-    await loaded('/my-meetings/m/m1', true)
+    await loaded()
     expect(screen.queryByRole('tab', { name: en.meeting.tabs.ask })).toBeNull()
   })
 })
@@ -358,7 +349,7 @@ describe('MeetingPage: one status panel at a time (S3a)', () => {
 
   it('a draft nobody can capture into reads "Nothing captured yet" and offers no capture control (AC-2.1)', async () => {
     serve(meeting({ status: 'draft', role: 'participant', can: CAN_NONE, consent: null }))
-    await loaded('/my-meetings/m/m1', true)
+    await loaded()
     expect(screen.getByRole('heading', { name: en.meeting.panels.draftEmpty.title })).not.toBeNull()
     for (const id of ['stub-consent', 'stub-recording', 'stub-upload', 'stub-text'])
       expect(screen.queryByTestId(id)).toBeNull()
@@ -377,7 +368,7 @@ describe('MeetingPage: one status panel at a time (S3a)', () => {
     cleanup()
 
     serve(meeting({ status: 'recording', role: 'participant', can: CAN_NONE }))
-    await loaded('/my-meetings/m/m1', true)
+    await loaded()
     expect(screen.getByRole('heading', { name: en.meeting.panels.recordingInProgress.title })).not.toBeNull()
     expect(screen.queryByTestId('stub-recording')).toBeNull()
   })
@@ -388,7 +379,7 @@ describe('MeetingPage: one status panel at a time (S3a)', () => {
     expect(screen.getByTestId('stub-interrupted')).not.toBeNull()
     cleanup()
     serve(meeting({ status: 'interrupted', role: 'participant', can: CAN_NONE }))
-    await loaded('/my-meetings/m/m1', true)
+    await loaded()
     expect(screen.getByTestId('stub-interrupted')).not.toBeNull()
   })
 
@@ -513,7 +504,7 @@ describe('MeetingPage: one status panel at a time (S3a)', () => {
 describe('MeetingPage: banners (S3, F16, AC-10.6)', () => {
   it('a frozen meeting says so to everyone, in the exact words of AC-5.11', async () => {
     serve(readyMeeting({ frozen: true, role: 'participant', can: CAN_NONE }))
-    await loaded('/my-meetings/m/m1', true)
+    await loaded()
     expect(screen.getByText(en.meeting.banners.frozen)).not.toBeNull()
   })
 
@@ -603,7 +594,7 @@ describe('MeetingPage: details card (AC-4.3, AC-4.4, AC-5.10)', () => {
 
   it('shows a deleted creator as "Deleted user" (AC-5.10)', async () => {
     serve(readyMeeting({ creator: GONE, role: 'participant', can: CAN_NONE }))
-    await loaded('/my-meetings/m/m1', true)
+    await loaded()
     expect(screen.getByText(en.meeting.details.deletedUser)).not.toBeNull()
   })
 
@@ -647,7 +638,7 @@ describe('MeetingPage: details card (AC-4.3, AC-4.4, AC-5.10)', () => {
 
   it('a host reader sees why they can open it: "Because you can open Deal · title"', async () => {
     serve(participantMeeting({ role: 'host_reader', host: hostView() }))
-    await loaded('/my-meetings/m/m1', true)
+    await loaded()
     expect(await screen.findByText(en.meeting.details.access.viaHost('Deal · Acme renewal'))).not.toBeNull()
   })
 })
@@ -685,7 +676,7 @@ describe('MeetingPage: tabs (S3b)', () => {
 
   it('a ?tab= the caller cannot open (ask without can.ask) or nonsense falls back to the default tab', async () => {
     serve(participantMeeting({ summaryCount: 1 }))
-    await loaded('/my-meetings/m/m1?tab=ask', true)
+    await loaded('/meetings/m/m1?tab=ask')
     expect(screen.getByRole('tab', { name: en.meeting.tabs.summaries }).getAttribute('aria-selected')).toBe('true')
     cleanup()
 
@@ -848,7 +839,7 @@ describe('MeetingPage: polling a meeting that is still changing (F9)', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     let current: Meeting = meeting({ status: 'recording', role: 'participant', can: CAN_NONE })
     serve(() => current)
-    await loaded('/my-meetings/m/m1', true)
+    await loaded()
     expect(screen.getByRole('heading', { name: en.meeting.panels.recordingInProgress.title })).not.toBeNull()
 
     current = meeting({ status: 'processing', stage: 'transcribing', role: 'participant', can: CAN_NONE })

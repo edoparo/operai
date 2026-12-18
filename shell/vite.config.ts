@@ -123,9 +123,9 @@ const inventoryRemoteUrl = process.env['INVENTORY_REMOTE_URL'] ?? 'http://localh
 const crmRemoteUrl = process.env['CRM_REMOTE_URL'] ?? 'http://localhost:5179/remoteEntry.js'
 
 // specs/20261104-meetings: meetings-ui, the Meetings tool's federated remote (port 5180).
-// One remote, THREE mountable entries (ADR 20261006-ungated-second-federated-entry-of-a-gated-remote shape): ./App (gated `/meetings/$`),
-// ./MyMeetings (ungated `/my-meetings/$`) and ./HostMeetings (the host panel loaded
-// through this shell's own `./extensions` expose, ADR 20261104-host-extension-federated-panel-through-the-shell).
+// Its mountable entries: ./App (gated `/meetings/$`), ./HostMeetings (the host panel loaded
+// through this shell's own `./extensions` expose, ADR 20261104-host-extension-federated-panel-through-the-shell) and
+// ./RecorderDock. ./MyMeetings (ungated `/my-meetings/$`) was retired on 2026-12-18: that route only redirects.
 const meetingsRemoteUrl = process.env['MEETINGS_REMOTE_URL'] ?? 'http://localhost:5180/remoteEntry.js'
 
 // specs/20261103-projects: projects-ui, the Projects module's federated remote. Same
@@ -357,7 +357,7 @@ export default defineConfig({
           shareScope: 'default',
         },
         // specs/20261104-meetings: meetings-ui. ./App is mounted at the access-gated
-        // `/meetings/$`; ./MyMeetings at the UNGATED `/my-meetings/$`; ./HostMeetings
+        // `/meetings/$` (`/my-meetings/$` redirects there); ./HostMeetings
         // is loaded by HostExtension (src/lib/extensions.tsx).
         meetings: {
           type: 'module',

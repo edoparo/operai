@@ -175,7 +175,7 @@ describe("the meeting_reminder handler: a reminder that is due (AC-9.1, AC-9.2)"
       severity: "info",
       title: "Pricing call starts now — start the recording",
       body: "Open the meeting to start recording.",
-      link: { href: `/my-meetings/m/${m.id}` },
+      link: { href: `/meetings/m/${m.id}` },
       it: { title: "Pricing call inizia ora — avvia la registrazione", body: "Apri la riunione per avviare la registrazione." },
       idempotencyKey: `meeting-reminder:${m.id}:meeting_starting:${START.getTime()}`,
     });
@@ -209,7 +209,7 @@ describe("the meeting_reminder handler: a reminder that is due (AC-9.1, AC-9.2)"
       severity: "warning",
       title: "Pricing call was not recorded — upload a file or type the notes",
       body: "Nothing was captured. Open the meeting to upload a file or type the notes.",
-      link: { href: `/my-meetings/m/${m.id}` },
+      link: { href: `/meetings/m/${m.id}` },
       idempotencyKey: `meeting-reminder:${m.id}:meeting_not_recorded:${START.getTime()}`,
     });
     expect((await jobs()).map((j) => j.state)).toEqual(["done", "done"]);

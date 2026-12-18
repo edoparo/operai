@@ -1,14 +1,14 @@
 /**
  * @vitest-environment jsdom
  *
- * The two inner routers (specs/20261104-meetings, design.md § Conventions › Routes): `./App`
- * under `/meetings` and `./MyMeetings` under `/my-meetings`. Both render the placeholder
- * pages that later tasks fill in place; this pins the route table and the not-found fallback.
+ * The inner router (specs/20261104-meetings, design.md § Conventions › Routes): `./App` under
+ * `/meetings` (the ungated `./MyMeetings` router under `/my-meetings` was retired on 2026-12-18;
+ * the shell redirects). This pins the route table and the not-found fallback.
  */
 import { RouterProvider, createMemoryHistory } from '@tanstack/react-router'
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { createAppRouter, createMyMeetingsRouter } from './router'
+import { createAppRouter } from './router'
 
 beforeEach(() => {
   // jsdom does not implement scrolling; the router's scroll restoration calls it on navigation.
@@ -19,7 +19,7 @@ afterEach(() => {
   cleanup()
 })
 
-const renderAt = async (make: typeof createAppRouter | typeof createMyMeetingsRouter, base: string, url: string) => {
+const renderAt = async (make: typeof createAppRouter, base: string, url: string) => {
   const router = make(base, undefined, createMemoryHistory({ initialEntries: [url] }))
   render(<RouterProvider router={router} />)
   await router.load()
@@ -45,11 +45,6 @@ describe('createAppRouter (basepath /meetings)', () => {
     expect(await screen.findByTestId(testId)).not.toBeNull()
   })
 
-  it('the /my-meetings router has no schedule page (the ungated entry cannot schedule)', async () => {
-    await renderAt(createMyMeetingsRouter, '/my-meetings', '/my-meetings/schedule')
-    expect(await screen.findByTestId('meetings-not-found')).not.toBeNull()
-  })
-
   it("a meeting's schedule page is its own route, not the meeting page with a tail", async () => {
     await renderAt(createAppRouter, '/meetings', '/meetings/m/abc/schedule')
     expect(await screen.findByTestId('meetings-schedule-page')).not.toBeNull()
@@ -58,31 +53,6 @@ describe('createAppRouter (basepath /meetings)', () => {
 
   it('an unknown path shows the not-found state, not a blank page', async () => {
     await renderAt(createAppRouter, '/meetings', '/meetings/nope/nothing')
-    expect(await screen.findByTestId('meetings-not-found')).not.toBeNull()
-  })
-})
-
-describe('createMyMeetingsRouter (basepath /my-meetings)', () => {
-  it.each([
-    ['/my-meetings', 'meetings-list-page'],
-    ['/my-meetings/m/abc', 'meetings-meeting-page'],
-  ])('%s mounts %s', async (url, testId) => {
-    await renderAt(createMyMeetingsRouter, '/my-meetings', url)
-    expect(await screen.findByTestId(testId)).not.toBeNull()
-  })
-
-  it('has no tool-only routes: /my-meetings/erase is not found', async () => {
-    await renderAt(createMyMeetingsRouter, '/my-meetings', '/my-meetings/erase')
-    expect(await screen.findByTestId('meetings-not-found')).not.toBeNull()
-  })
-
-  it('has no schedule page for a meeting either (the ungated entry cannot add or edit a schedule)', async () => {
-    await renderAt(createMyMeetingsRouter, '/my-meetings', '/my-meetings/m/abc/schedule')
-    expect(await screen.findByTestId('meetings-not-found')).not.toBeNull()
-  })
-
-  it('has no templates routes either', async () => {
-    await renderAt(createMyMeetingsRouter, '/my-meetings', '/my-meetings/templates')
     expect(await screen.findByTestId('meetings-not-found')).not.toBeNull()
   })
 })

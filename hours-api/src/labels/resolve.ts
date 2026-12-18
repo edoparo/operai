@@ -99,8 +99,8 @@ function entityLabel(outcome: ResolveOutcome<ResolvedEntity>, id: string): Entit
   return { visibility: "visible", label: item.label, href: item.href };
 }
 
-/** A meeting's page in the suite (`./MyMeetings`, ungated, ADR 20261104-meetings-tool-shape-visibility-by-participation). The id is one path segment whatever it holds. */
-const meetingHref = (meetingId: string): string => `/my-meetings/m/${encodeURIComponent(meetingId)}`;
+/** A meeting's page in the suite (`/meetings/m/<id>`, the Meetings tool; the shell redirects the retired `/my-meetings/...` paths there). The id is one path segment whatever it holds. */
+const meetingHref = (meetingId: string): string => `/meetings/m/${encodeURIComponent(meetingId)}`;
 
 /**
  * Meetings' current deals, then every deal in ONE crm-api resolve (batches of its cap of 25 only beyond

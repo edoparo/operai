@@ -4,8 +4,10 @@
  * Proves the e2e harness itself end to end, before the journeys build on it:
  * a person is seeded with a real session, a meeting is seeded through
  * meetings-api (a text meeting, so it is `ready` with no audio and no consent),
- * and the person finds it through the user menu -> My meetings -> the meeting
- * page, in the REAL assembled shell + meetings-ui remote.
+ * and the person finds it in the Meetings tool's list -> the meeting page, in
+ * the REAL assembled shell + meetings-ui remote. An old `/my-meetings/m/<id>`
+ * link (the retired My meetings page, 2026-12-18) still lands on the meeting,
+ * at `/meetings/m/<id>`.
  *
  * Also checks the harness's two other promises: the `meetings` Playwright
  * project hands the page a (fake) microphone, and the role helper really takes
@@ -17,7 +19,7 @@ import {
   deleteMeetingQuietly,
   meetingsCall,
   newRunId,
-  openMyMeetings,
+  openMeetings,
   seedPerson,
   seedReadyMeeting,
   sharedSeedUserRoles,
@@ -47,7 +49,7 @@ test.describe('specs/20261104-meetings T86: meetings harness smoke', () => {
     expect(await sharedSeedUserRoles()).toEqual(sharedRolesBefore)
   })
 
-  test('a seeded meeting is found in My meetings and opens', async ({ context, page }) => {
+  test('a seeded meeting is found in the Meetings list and opens; an old My meetings link lands on it', async ({ context, page }) => {
     const title = `Smoke meeting ${runId}`
     const meeting = await seedReadyMeeting(holder, title)
     meetingIds.push(meeting.id)
@@ -56,17 +58,24 @@ test.describe('specs/20261104-meetings T86: meetings harness smoke', () => {
     await signInContext(context, holder)
     await page.goto('/')
     await expect(page.getByRole('button', { name: holder.name })).toBeVisible({ timeout: 30_000 })
-    await openMyMeetings(page)
+    await openMeetings(page)
 
-    await expect(page).toHaveURL(/\/my-meetings$/)
-    await expect(page.getByRole('heading', { name: 'My meetings', level: 2 })).toBeVisible({ timeout: 20_000 })
+    await expect(page).toHaveURL(/\/meetings$/)
+    await expect(page.getByRole('heading', { name: 'Meetings', level: 2 })).toBeVisible({ timeout: 20_000 })
     const row = page.getByRole('row').filter({ hasText: title })
     await expect(row).toBeVisible({ timeout: 20_000 })
 
     await row.getByRole('link', { name: title }).click()
-    await expect(page).toHaveURL(new RegExp(`/my-meetings/m/${meeting.id}`))
+    await expect(page).toHaveURL(new RegExp(`/meetings/m/${meeting.id}$`))
     await expect(page.getByRole('heading', { name: title })).toBeVisible({ timeout: 20_000 })
     await expect(page.getByText('We agree to ship the pilot in March.')).toBeVisible({ timeout: 20_000 })
+
+    // A link handed out before 2026-12-18 (a stored notification, a Google Calendar event) still opens the meeting:
+    // the shell redirects `/my-meetings/<rest>` to `/meetings/<rest>`.
+    await page.goto(`/my-meetings/m/${meeting.id}`)
+    await expect(page).toHaveURL(new RegExp(`/meetings/m/${meeting.id}$`), { timeout: 30_000 })
+    expect(new URL(page.url()).pathname.startsWith('/my-meetings')).toBe(false)
+    await expect(page.getByRole('heading', { name: title })).toBeVisible({ timeout: 20_000 })
   })
 
   test('the role helper really removes meetings:access (API answers 403)', async () => {
@@ -78,8 +87,8 @@ test.describe('specs/20261104-meetings T86: meetings harness smoke', () => {
 
   test('the meetings project provides a fake microphone', async ({ context, page }) => {
     await signInContext(context, holder)
-    await page.goto('/my-meetings')
-    await expect(page.getByRole('heading', { name: 'My meetings', level: 2 })).toBeVisible({ timeout: 30_000 })
+    await openMeetings(page)
+    await expect(page.getByRole('heading', { name: 'Meetings', level: 2 })).toBeVisible({ timeout: 30_000 })
     const devices = await page.evaluate(async () => {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
       const tracks = stream.getAudioTracks().length

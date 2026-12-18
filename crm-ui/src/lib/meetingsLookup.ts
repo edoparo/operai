@@ -9,8 +9,8 @@ import { useEffect, useState } from 'react'
 import { apiFetch, getMeetingsApiBaseUrl } from 'shell/session'
 import type { ScheduledMeeting } from './types'
 
-/** A meeting's page in "My meetings", built from the id alone and only ever for an id the lookup returned. */
-export const meetingHref = (meetingId: string): string => `/my-meetings/m/${encodeURIComponent(meetingId)}`
+/** A meeting's page in the Meetings tool (`/meetings/m/<id>`), built from the id alone and only ever for an id the lookup returned. */
+export const meetingHref = (meetingId: string): string => `/meetings/m/${encodeURIComponent(meetingId)}`
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)

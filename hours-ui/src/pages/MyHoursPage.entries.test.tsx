@@ -218,7 +218,7 @@ describe('the entries by day (AC-4.1, AC-4.9)', () => {
 
     const kickoff = screen.getByTestId('hours-entry-e-kickoff')
     expect(within(kickoff).getByText(e.type.meeting)).not.toBeNull()
-    expect(within(kickoff).getByRole('link', { name: 'Kick-off call' }).getAttribute('href')).toBe('/my-meetings/m/m1')
+    expect(within(kickoff).getByRole('link', { name: 'Kick-off call' }).getAttribute('href')).toBe('/meetings/m/m1')
     expect(within(kickoff).getByText('2 h 30')).not.toBeNull()
     expect(within(kickoff).getByText('Counts for deal Acme renewal')).not.toBeNull()
     expect(within(kickoff).getByText('Walked through the scope')).not.toBeNull()

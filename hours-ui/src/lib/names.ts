@@ -14,7 +14,7 @@ import type { EntryOn, TimeEntryView, TotalsAnswer, Unavailable, UnavailableSour
 export type ShownName = { text: string; href: string | null }
 
 /**
- * `href` when it is a path inside the suite (`/projects/<id>`, `/crm/deals/<id>`, `/my-meetings/m/<id>`,
+ * `href` when it is a path inside the suite (`/projects/<id>`, `/crm/deals/<id>`, `/meetings/m/<id>`,
  * plan § Views), else `null`. A link is built from what the server sent, so only a rooted path is accepted:
  * never a scheme (`javascript:`), a host (`https://…`, `//host`) or a backslash that a browser reads as one.
  */

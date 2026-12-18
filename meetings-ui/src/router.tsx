@@ -12,9 +12,9 @@ import TemplatesPage from './pages/TemplatesPage'
 import TemplateViewPage from './pages/TemplateViewPage'
 
 /**
- * meetings-ui's two inner routers (specs/20261104-meetings design.md § Conventions › Routes). No auth
- * guard and no chrome (ADR 20260709-suite-frontend-module-federation): `Root` is the layout seam, `MeetingsShell` for `./App` and
- * `MyMeetingsShell` for `./MyMeetings`; tests may render a page under a bare `<Outlet/>`.
+ * meetings-ui's inner router (specs/20261104-meetings design.md § Conventions › Routes). No auth
+ * guard and no chrome (ADR 20260709-suite-frontend-module-federation): `Root` is the layout seam, `MeetingsShell` for `./App`;
+ * tests may render a page under a bare `<Outlet/>`.
  *
  * `./App`, basepath `/meetings` (gated by `meetings:access` in the shell):
  *
@@ -25,11 +25,12 @@ import TemplateViewPage from './pages/TemplateViewPage'
  *   /m/$id/schedule            Add to calendar / Edit   /templates/$id/edit   Template editor
  *   /calendar                  Calendar (?view&date)    /erase                Erase (meeting:erase)
  *
- * `./MyMeetings`, basepath `/my-meetings` (UNGATED, ADR 20261006-ungated-second-federated-entry-of-a-gated-remote; every signed-in user): `/` and `/m/$id`.
+ * The ungated `./MyMeetings` entry (basepath `/my-meetings`) was retired on 2026-12-18: the shell
+ * redirects `/my-meetings/...` to the same path under `/meetings`, so this is the one router.
  *
- * Both lists are the router's `/`, so a page links to its list with `to="/"` and the basepath does
- * the rest. There is deliberately no `declare module … Register`: two routers with different trees
- * cannot both be the registered one, and the pages use string paths and `useParams({ strict: false })`.
+ * The list is the router's `/`, so a page links to it with `to="/"` and the basepath does the rest.
+ * The pages use string paths and `useParams({ strict: false })`, written when two routers with
+ * different trees existed; there is no `declare module … Register`.
  */
 
 /** The optional `history` is for tests (a memory history); production uses the browser's. */
@@ -39,14 +40,13 @@ export function createAppRouter(basepath?: string, Root: RouteComponent = Outlet
   const listRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/',
-    component: () => <MeetingsListPage mine={false} />,
+    component: MeetingsListPage,
   })
   // Sibling of `/m/$id`, not a child: the static `new` segment outranks any param (`/new` is never read as an id).
   const newRoute = createRoute({ getParentRoute: () => rootRoute, path: '/new', component: NewMeetingPage })
   // Search: `?hostApp&hostType&hostId&title&originApp&originTask` (the task fields only from a task).
   const scheduleRoute = createRoute({ getParentRoute: () => rootRoute, path: '/schedule', component: SchedulePage })
   // The same page for an existing meeting: add a hosted draft to the calendar, or edit a scheduled draft's schedule (T44).
-  // Gated tool only: the ungated `./MyMeetings` router has no schedule page, the meeting page links here through the shell.
   const meetingScheduleRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/m/$id/schedule',
@@ -55,9 +55,9 @@ export function createAppRouter(basepath?: string, Root: RouteComponent = Outlet
   const meetingRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/m/$id',
-    component: () => <MeetingPage listPath="/meetings" />,
+    component: MeetingPage,
   })
-  // The viewer's own week or day (T50): `?view=week|day&date=YYYY-MM-DD`; gated tool only, like the schedule pages.
+  // The viewer's own week or day (T50): `?view=week|day&date=YYYY-MM-DD`.
   const calendarRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/calendar',
@@ -99,29 +99,6 @@ export function createAppRouter(basepath?: string, Root: RouteComponent = Outlet
     routeTree,
     basepath,
     history,
-    defaultNotFoundComponent: () => <NotFoundPage mine={false} />,
-  })
-}
-
-/** `./MyMeetings`: the identity-scoped list and detail only; no templates, no erase, no new-meeting page. */
-export function createMyMeetingsRouter(basepath?: string, Root: RouteComponent = Outlet, history?: RouterHistory) {
-  const rootRoute = createRootRoute({ component: Root })
-
-  const listRoute = createRoute({
-    getParentRoute: () => rootRoute,
-    path: '/',
-    component: () => <MeetingsListPage mine />,
-  })
-  const meetingRoute = createRoute({
-    getParentRoute: () => rootRoute,
-    path: '/m/$id',
-    component: () => <MeetingPage listPath="/my-meetings" />,
-  })
-
-  return createRouter({
-    routeTree: rootRoute.addChildren([listRoute, meetingRoute]),
-    basepath,
-    history,
-    defaultNotFoundComponent: () => <NotFoundPage mine />,
+    defaultNotFoundComponent: NotFoundPage,
   })
 }

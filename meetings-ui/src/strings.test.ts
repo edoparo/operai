@@ -49,7 +49,7 @@ describe('strings catalogs (INC-24, INC-25)', () => {
 
   it('the Italian catalog is a translation, not a copy of the English', () => {
     expect(italian.nav.tabs.templates).not.toBe(en.nav.tabs.templates)
-    expect(italian.nav.myHeading).not.toBe(en.nav.myHeading)
+    expect(italian.nav.notFound.back).not.toBe(en.nav.notFound.back)
     expect(italian.common.permissionDenied.heading).not.toBe(en.common.permissionDenied.heading)
   })
 

@@ -22,7 +22,7 @@ const n = strings.names
 const e = strings.entries
 
 describe('suitePath: only a path inside the suite is ever a link', () => {
-  it.each(['/projects/p1', '/crm/deals/d1', '/my-meetings/m/m1'])('keeps %s', (path) => {
+  it.each(['/projects/p1', '/crm/deals/d1', '/meetings/m/m1'])('keeps %s', (path) => {
     expect(suitePath(path)).toBe(path)
   })
 
@@ -47,7 +47,7 @@ describe('rowName: the name on a row (AC-4.10, AC-4.7)', () => {
   it('a visible project, deal or meeting is its label with the API’s link', () => {
     expect(rowName(projectOn('p1', 'Project Alpha'))).toEqual({ text: 'Project Alpha', href: '/projects/p1' })
     expect(rowName(dealOn('d1', 'Acme renewal'))).toEqual({ text: 'Acme renewal', href: '/crm/deals/d1' })
-    expect(rowName(meetingOn('m1', 'Kick-off call'))).toEqual({ text: 'Kick-off call', href: '/my-meetings/m/m1' })
+    expect(rowName(meetingOn('m1', 'Kick-off call'))).toEqual({ text: 'Kick-off call', href: '/meetings/m/m1' })
   })
 
   it('a hidden one is "Not visible to you" with no link, and never the label the server may have sent', () => {

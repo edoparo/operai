@@ -36,7 +36,7 @@ suite("describe({ language, meetingId })", () => {
   for (const language of ["it", "en"] as const) {
     it(`is exactly notice + blank line + link (${language})`, () => {
       expect(describeEvent({ language, meetingId: ID, suitePublicUrl: URL_BASE })).toBe(
-        `${recordingNotice[language]}\n\n${URL_BASE}/my-meetings/m/${ID}`,
+        `${recordingNotice[language]}\n\n${URL_BASE}/meetings/m/${ID}`,
       );
     });
   }
@@ -44,21 +44,21 @@ suite("describe({ language, meetingId })", () => {
   it("starts with the notice and has exactly two lines of text around one blank line", () => {
     const out = describeEvent({ language: "en", meetingId: ID, suitePublicUrl: URL_BASE });
     expect(out.startsWith(RECORDING_NOTICE_EN)).toBe(true);
-    expect(out.split("\n")).toEqual([RECORDING_NOTICE_EN, "", `${URL_BASE}/my-meetings/m/${ID}`]);
+    expect(out.split("\n")).toEqual([RECORDING_NOTICE_EN, "", `${URL_BASE}/meetings/m/${ID}`]);
   });
 
   it("tolerates a trailing slash on the base URL and encodes the id", () => {
-    expect(meetingLink(ID, `${URL_BASE}//`)).toBe(`${URL_BASE}/my-meetings/m/${ID}`);
-    expect(meetingLink("a/b c", URL_BASE)).toBe(`${URL_BASE}/my-meetings/m/a%2Fb%20c`);
+    expect(meetingLink(ID, `${URL_BASE}//`)).toBe(`${URL_BASE}/meetings/m/${ID}`);
+    expect(meetingLink("a/b c", URL_BASE)).toBe(`${URL_BASE}/meetings/m/a%2Fb%20c`);
   });
 
   it("reads SUITE_PUBLIC_URL, falling back to the production default", () => {
     const previous = process.env.SUITE_PUBLIC_URL;
     try {
       process.env.SUITE_PUBLIC_URL = "https://suite.example.test/";
-      expect(meetingLink(ID)).toBe(`https://suite.example.test/my-meetings/m/${ID}`);
+      expect(meetingLink(ID)).toBe(`https://suite.example.test/meetings/m/${ID}`);
       delete process.env.SUITE_PUBLIC_URL;
-      expect(meetingLink(ID)).toBe(`${URL_BASE}/my-meetings/m/${ID}`);
+      expect(meetingLink(ID)).toBe(`${URL_BASE}/meetings/m/${ID}`);
     } finally {
       if (previous === undefined) delete process.env.SUITE_PUBLIC_URL;
       else process.env.SUITE_PUBLIC_URL = previous;
@@ -79,7 +79,7 @@ suite("describe({ language, meetingId })", () => {
     };
     for (const language of ["it", "en"] as const) {
       const out = describeEvent({ ...meeting, language, meetingId: meeting.id, suitePublicUrl: URL_BASE } as never);
-      expect(out).toBe(`${recordingNotice[language]}\n\n${URL_BASE}/my-meetings/m/${ID}`);
+      expect(out).toBe(`${recordingNotice[language]}\n\n${URL_BASE}/meetings/m/${ID}`);
       for (const secret of [meeting.title, meeting.hostTitle, meeting.dealValue, meeting.agenda, meeting.notes, "Acme", "480"]) {
         expect(out.includes(secret)).toBe(false);
       }

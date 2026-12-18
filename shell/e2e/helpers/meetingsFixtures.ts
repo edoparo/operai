@@ -6,8 +6,8 @@
  * role carries by default (AC-10.8). So the people a journey needs are:
  *
  *   holder        a signed-in user with the baseline role  (meetings:access)
- *   no-grant      a signed-in user whose roles were emptied (no meetings:access;
- *                 AC-10.5: they still reach My meetings and read what they were added to)
+ *   no-grant      a signed-in user whose roles were emptied (no meetings:access; since 2026-12-18 they
+ *                 have no page to read a meeting in: `/meetings` is the gated tool, `/my-meetings` only redirects)
  *   crm-technical `crm:access` only (no meetings:access, no deal:manage)
  *   sales / admin the real seeded roles (admin = erase + template:manage + deal:manage)
  *
@@ -324,11 +324,11 @@ export async function blockMeetingsApi(page: Page): Promise<void> {
 }
 
 /**
- * Opens My meetings by its address. The user menu offered it until 2026-12-17 (specs/20261104-meetings AC-10.1 as
- * amended): the page stays, reached by its address and every meeting link, and the menu no longer lists it.
+ * Opens the Meetings tool's list by its address. "My meetings" (`/my-meetings`) was retired on 2026-12-18
+ * (specs/20261104-meetings AC-10.1 as amended): a meeting is opened in the tool, and the old address only redirects.
  */
-export async function openMyMeetings(page: Page): Promise<void> {
-  await page.goto('/my-meetings')
+export async function openMeetings(page: Page): Promise<void> {
+  await page.goto('/meetings')
 }
 
 // ─── axe ────────────────────────────────────────────────────────────────────

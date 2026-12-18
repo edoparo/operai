@@ -171,7 +171,7 @@ export default function ActivityItem({
               into an attribute. A reader without access lands on the meeting's not-found state (AC-14.4). */}
           <a
             className="link"
-            href={`/my-meetings/m/${encodeURIComponent(activity.meeting.id)}`}
+            href={`/meetings/m/${encodeURIComponent(activity.meeting.id)}`}
             data-testid={`crm-activity-${activity.id}-open-meeting`}
           >
             {t.openMeeting}

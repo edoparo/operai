@@ -277,7 +277,7 @@ export const meetingActivity = (
   task: null,
   createdAt: '2026-11-26T08:00:00.000Z',
   updatedAt: '2026-11-26T08:00:00.000Z',
-  meeting: meeting === null ? null : { id: 'm-42', href: '/my-meetings/m/m-42', ...meeting },
+  meeting: meeting === null ? null : { id: 'm-42', href: '/meetings/m/m-42', ...meeting },
   ...overrides,
 })
 

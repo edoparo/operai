@@ -1,7 +1,7 @@
 ---
 spec: 20261104
 generated: 2026-11-04
-synced: 2026-12-17
+synced: 2026-12-18
 ---
 
 # Tasks: Meetings — record, transcribe, summarise and question meetings
@@ -1052,3 +1052,9 @@ contracts. Only the e2e tasks (T86–T90) join the two tracks.
 - [x] T142: [FE] shell: the user menu no longer lists "My meetings" (owner, 2026-12-17); the ungated `/my-meetings/$` route and its meeting pages stay, reached by address and by every meeting link; unit tests and the e2e helper (`openMyMeetings`, by address) updated — refs: AC-10.1 — deps: T49
   - touch: `shell/src/components/UserMenu.tsx`, `shell/src/strings.ts`, `shell/src/router.meetings.test.tsx`, `shell/e2e/helpers/meetingsFixtures.ts`, `shell/e2e/{meetings-access,meetings-smoke}.spec.ts`
   - done when: shell `pnpm lint && pnpm build && pnpm test` pass (done in 83a4fadc)
+- [x] T143: [FE] shell + meetings-ui: My meetings retired (owner, 2026-12-18): the shell's `/my-meetings/$` only redirects to `/meetings/<rest>` (search and hash kept, history replaced), `./MyMeetings`, its router, shell layout and the `mine`/`listPath` variants removed — refs: AC-10.1, AC-10.4, AC-10.6 — deps: T142
+  - touch: `shell/src/router.tsx`, `shell/src/router.meetings.test.tsx`, `shell/src/federation/*`, `shell/vitest.config.ts`, `meetings-ui/src/{MyMeetings.tsx,router.tsx,pages/*,components/MyMeetingsShell.tsx,strings/*}`, `meetings-ui/vite.config.ts`
+  - done when: shell and meetings-ui `pnpm lint && pnpm build && pnpm test` pass
+- [x] T144: [BE] [FE] every generated meeting link is `/meetings/m/<id>`: meetings-api (notifications, calendar event description), activities-api (meeting mirror), hours-api (labels), crm-ui, projects-ui, meetings-ui host panel and calendar; e2e open meetings at `/meetings/m/<id>` and check that an old `/my-meetings/m/<id>` link lands there — refs: AC-10.1 — deps: T143
+  - touch: `meetings-api/src/{lib/notify.ts,calendar/recordingNotice.ts}`, `activities-api/src/activities/view.ts`, `hours-api/src/labels/resolve.ts`, `crm-ui/src/{lib/meetingsLookup.ts,components/ActivityItem.tsx}`, `projects-ui/src/lib/meetings.ts`, `shell/e2e/*`
+  - done when: each package's typecheck, lint and tests pass; e2e typecheck passes

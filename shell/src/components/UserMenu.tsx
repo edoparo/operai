@@ -35,7 +35,7 @@
  *
  * 2026-12-17 (owner): every row starts with its icon; "Sign out" stands apart, after a separator and in the danger
  * text colour (`MenuSeparator`, `MenuItem tone="danger"`); "My meetings" left the menu (the sidebar's Meetings is the
- * way in; the ungated `/my-meetings` route stays, every meeting link in the suite points at it) and "My calendar"
+ * way in; since 2026-12-18 the `/my-meetings` page is retired too and its address redirects to `/meetings`) and "My calendar"
  * became the calendar button in the header (Header.tsx).
  *
  * The menu itself — opening, keyboard (arrows, Home/End, Escape back to the

@@ -76,7 +76,7 @@ test.describe('specs/20261104-meetings T89: capture robustness', () => {
     }))
 
   async function startRecording(page: Page, id: string): Promise<void> {
-    await page.goto(`/my-meetings/m/${id}`)
+    await page.goto(`/meetings/m/${id}`)
     await expect(page.getByTestId('meetings-recording-options')).toBeVisible({ timeout: 30_000 })
     await page.getByTestId('meetings-recording-start').click()
     await expect(page.getByTestId('meetings-recording-indicator')).toContainText('Recording', { timeout: 20_000 })
@@ -90,7 +90,7 @@ test.describe('specs/20261104-meetings T89: capture robustness', () => {
     const ctx = await personContext(browser, owner)
     const page = await ctx.newPage()
 
-    await page.goto(`/my-meetings/m/${id}`)
+    await page.goto(`/meetings/m/${id}`)
     await expect(page.getByTestId('meetings-recording-options')).toBeVisible({ timeout: 30_000 })
     const baseline = await storageSnapshot(page)
     await page.getByTestId('meetings-recording-start').click()
@@ -167,7 +167,7 @@ test.describe('specs/20261104-meetings T89: capture robustness', () => {
 
     // The creator opens it again: Process what was captured / Discard, with the saved duration.
     const again = await ctx.newPage()
-    await again.goto(`/my-meetings/m/${id}`)
+    await again.goto(`/meetings/m/${id}`)
     await expect(again.getByTestId('meetings-interrupted-banner')).toContainText('Recording interrupted', {
       timeout: 30_000,
     })
@@ -239,7 +239,7 @@ test.describe('specs/20261104-meetings T89: capture robustness', () => {
     const id = await draftWithConsent('Stop storage')
     const ctx = await personContext(browser, owner)
     const page = await ctx.newPage()
-    await page.goto(`/my-meetings/m/${id}`)
+    await page.goto(`/meetings/m/${id}`)
     await expect(page.getByTestId('meetings-recording-options')).toBeVisible({ timeout: 30_000 })
     const baseline = await storageSnapshot(page)
     await page.getByTestId('meetings-recording-start').click()
@@ -258,7 +258,7 @@ test.describe('specs/20261104-meetings T89: capture robustness', () => {
     const id = await draftWithConsent('Keyboard capture')
     const ctx = await personContext(browser, owner)
     const page = await ctx.newPage()
-    await page.goto(`/my-meetings/m/${id}`)
+    await page.goto(`/meetings/m/${id}`)
     await expect(page.getByTestId('meetings-recording-options')).toBeVisible({ timeout: 30_000 })
 
     /** Tab until the element with this test id has focus: proves it is in the keyboard order. */
@@ -316,16 +316,16 @@ test.describe('specs/20261104-meetings T89: capture robustness', () => {
       ).toEqual([])
     }
 
-    await page.goto(`/my-meetings/m/${draftId}`)
+    await page.goto(`/meetings/m/${draftId}`)
     await expect(page.getByTestId('meetings-recording-options')).toBeVisible({ timeout: 30_000 })
     await scan('capture page')
 
-    await page.goto(`/my-meetings/m/${ready.id}`)
+    await page.goto(`/meetings/m/${ready.id}`)
     await expect(page.getByRole('heading', { name: ready.title })).toBeVisible({ timeout: 30_000 })
     await expect(page.getByTestId('meetings-content-tabs')).toBeVisible()
     await scan('meeting page')
 
-    await page.goto('/my-meetings')
+    await page.goto('/meetings')
     await expect(page.getByRole('row').filter({ hasText: ready.title })).toBeVisible({ timeout: 30_000 })
     await scan('list')
     await ctx.close()

@@ -4,7 +4,7 @@
  *
  * One row per `(creatorUserId, Idempotency-Key)`. It is written BEFORE Google is asked, with the two ids that make the create repeatable:
  *
- *   meetingId      for a create, chosen here (a cuid-shaped text), so the event description (`.../my-meetings/m/<meetingId>`) can name a
+ *   meetingId      for a create, chosen here (a cuid-shaped text), so the event description (`.../meetings/m/<meetingId>`) can name a
  *                  meeting that does not exist yet; for Add to calendar, the REAL id of the draft (the caller passes it). Nothing decides
  *                  ownership or commit from it (plan amendment 5): see `operaiRequestId` below
  *   googleEventId  "op" + base32hex(sha256(creatorUserId ":" key))[0..40]: a pure function of the caller and the key, in Google's

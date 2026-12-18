@@ -183,7 +183,7 @@ describe("a hosted draft becomes a scheduled meeting (AC-7.1)", () => {
     expect(event.conferenceData?.createRequest?.requestId).toBe(`${draft.id}-0`);
     // AC-3.1, AC-3.3: the notice, a blank line, the link to THIS meeting; nothing else of it.
     expect(event.description).toBe(describeEvent({ language: "en", meetingId: draft.id, suitePublicUrl: env.SUITE_PUBLIC_URL as string }));
-    expect(event.description).toBe(`${recordingNotice.en}\n\n${env.SUITE_PUBLIC_URL}/my-meetings/m/${draft.id}`);
+    expect(event.description).toBe(`${recordingNotice.en}\n\n${env.SUITE_PUBLIC_URL}/meetings/m/${draft.id}`);
     expect(event.description).not.toContain("Big deal");
     expect(event.description).not.toContain("Quarterly review");
   });
@@ -192,7 +192,7 @@ describe("a hosted draft becomes a scheduled meeting (AC-7.1)", () => {
     const { view } = await added({ format: "in_person", language: "it" }, { format: "online", language: "en" });
     expect(eventsOf()[0]!.conferenceData).toBeUndefined();
     expect((await kit.db.calendarEvent.findUniqueOrThrow({ where: { meetingId: view.id } })).conference).toBe(false);
-    expect(eventsOf()[0]!.description).toBe(`${recordingNotice.it}\n\n${env.SUITE_PUBLIC_URL}/my-meetings/m/${view.id}`);
+    expect(eventsOf()[0]!.description).toBe(`${recordingNotice.it}\n\n${env.SUITE_PUBLIC_URL}/meetings/m/${view.id}`);
   });
 
   it("the crm host is told `linked` with `scheduled: true`, the form's title and the planned start; the notice is delivered and its row gone", async () => {

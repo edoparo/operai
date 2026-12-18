@@ -29,7 +29,6 @@ const en = {
     notify: 'Notify',
     notifications: 'Notifications',
     myDevices: 'My devices',
-    myMeetings: 'My meetings',
     // specs/20261112-time-tracking: the Hours remote's name (the loading/error boundary, the About
     // dialog) and its menu row. Not a sidebar tool: every signed-in user records their own hours.
     hours: 'Hours',
@@ -226,7 +225,6 @@ const it: typeof en = {
     notify: 'Notifiche',
     notifications: 'Notifiche',
     myDevices: 'I miei dispositivi',
-    myMeetings: 'Le mie riunioni',
     hours: 'Ore',
     myHours: 'Le mie ore',
   },

@@ -41,7 +41,7 @@ export default function CalendarEvent({ event, time, hosts, style }: CalendarEve
       <p className="font-mono text-xs text-soft">{time}</p>
       <p className="font-medium">
         {operai ? (
-          <a className="link" {...suiteLinkProps(`/my-meetings/m/${encodeURIComponent(operai.meetingId)}`)}>
+          <a className="link" {...suiteLinkProps(`/meetings/m/${encodeURIComponent(operai.meetingId)}`)}>
             {title}
           </a>
         ) : (

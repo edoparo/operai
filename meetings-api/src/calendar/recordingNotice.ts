@@ -29,9 +29,9 @@ const suiteBaseUrl = (override?: string): string => {
   return (raw === "" ? DEFAULT_SUITE_PUBLIC_URL : raw).replace(/\/+$/, "");
 };
 
-/** The link to a meeting in the suite: `<SUITE_PUBLIC_URL>/my-meetings/m/<id>`. */
+/** The link to a meeting in the suite: `<SUITE_PUBLIC_URL>/meetings/m/<id>`. */
 export const meetingLink = (meetingId: string, suitePublicUrl?: string): string =>
-  `${suiteBaseUrl(suitePublicUrl)}/my-meetings/m/${encodeURIComponent(meetingId)}`;
+  `${suiteBaseUrl(suitePublicUrl)}/meetings/m/${encodeURIComponent(meetingId)}`;
 
 export interface DescribeInput {
   readonly language: NoticeLanguage;

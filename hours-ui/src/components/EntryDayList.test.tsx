@@ -115,7 +115,7 @@ describe('a row (AC-4.9, AC-2.6, AC-2.9)', () => {
     expect(within(row('e-deal')).getByRole('link', { name: 'Globex pilot' }).getAttribute('href')).toBe('/crm/deals/d2')
     expect(within(row('e-kickoff')).getByText(e.type.meeting)).not.toBeNull()
     expect(within(row('e-kickoff')).getByRole('link', { name: 'Kick-off call' }).getAttribute('href')).toBe(
-      '/my-meetings/m/m1',
+      '/meetings/m/m1',
     )
   })
 

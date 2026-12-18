@@ -311,7 +311,7 @@ describe("a meeting activity (specs/20261104-meetings US-14, AC-14.2, AC-14.4)",
       subject: "Discovery call",
       occurredAt: "2026-11-10T09:30:00.000Z",
       body: null,
-      meeting: { id: meetingId, href: `/my-meetings/m/${meetingId}` },
+      meeting: { id: meetingId, href: `/meetings/m/${meetingId}` },
       deal: { id: deal.id },
       author: { id: "user-consultant", status: "active" },
     };

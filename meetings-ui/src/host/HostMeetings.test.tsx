@@ -69,7 +69,7 @@ const scheduleLink = () => screen.queryByRole('link', { name: en.host.panel.sche
 const linkButton = () => screen.queryByRole('button', { name: en.host.panel.link })
 
 describe('the list (AC-11.2)', () => {
-  it('lists what the caller may open on this record, as links into My meetings', async () => {
+  it('lists what the caller may open on this record, as links to the meeting page', async () => {
     const api = serve({
       'GET /hosts/:app/:type/:id/meetings': () => ({
         status: 200,
@@ -82,19 +82,19 @@ describe('the list (AC-11.2)', () => {
     await renderPanel()
 
     const first = await screen.findByRole('link', { name: /Kick-off/ })
-    expect(first.getAttribute('href')).toBe('/my-meetings/m/m1')
+    expect(first.getAttribute('href')).toBe('/meetings/m/m1')
     expect(within(first).getByText(/^\d{2}\.\d{2}\.\d{4} · Ada Lovelace$/)).not.toBeNull()
     expect(within(first).getByText(en.common.status.meeting.ready)).not.toBeNull()
     expect(within(first).getByText('3 summaries')).not.toBeNull()
 
     const second = screen.getByRole('link', { name: /Retro/ })
-    expect(second.getAttribute('href')).toBe('/my-meetings/m/m%202')
+    expect(second.getAttribute('href')).toBe('/meetings/m/m%202')
     expect(within(second).getByText(/· Former colleague$/)).not.toBeNull()
     expect(within(second).getByText('1 summary')).not.toBeNull()
 
     expect(api).toHaveBeenCalledWith('http://meetings-api.test/hosts/crm/deal/d1/meetings?page=1', expect.anything())
     await userEvent.click(first)
-    expect(navigateSuite).toHaveBeenCalledWith('/my-meetings/m/m1')
+    expect(navigateSuite).toHaveBeenCalledWith('/meetings/m/m1')
   })
 
   it('addresses the record by its three props, path-encoded', async () => {

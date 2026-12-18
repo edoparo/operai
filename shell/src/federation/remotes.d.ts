@@ -112,21 +112,13 @@ declare module 'crm/version' {
 }
 
 // specs/20261104-meetings (ADR 20261104-meetings-tool-shape-visibility-by-participation/0060): the `meetings` remote — `./App` (the gated
-// tool, `/meetings/*`), `./MyMeetings` (the ungated identity-scoped entry,
-// `/my-meetings/*`; ADR 20261006-ungated-second-federated-entry-of-a-gated-remote shape), `./HostMeetings` (the panel a host embeds
+// tool, `/meetings/*`), `./HostMeetings` (the panel a host embeds
 // through the shell's `./extensions` expose, props are three strings) and `./version`.
 declare module 'meetings/App' {
   import type { ComponentType } from 'react'
 
   const App: ComponentType
   export default App
-}
-
-declare module 'meetings/MyMeetings' {
-  import type { ComponentType } from 'react'
-
-  const MyMeetings: ComponentType
-  export default MyMeetings
 }
 
 declare module 'meetings/HostMeetings' {

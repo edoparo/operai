@@ -59,7 +59,7 @@ describe("meetings-api notifier", () => {
       body: {
         originApp: "meetings",
         severity: "success",
-        link: { href: "/my-meetings/m/m1" },
+        link: { href: "/meetings/m/m1" },
       },
     });
   });
@@ -87,7 +87,7 @@ describe("meetings-api notifier", () => {
   });
 
   it("links every kind to the route that works for every visibility class", () => {
-    expect(notificationLink("m42")).toBe("/my-meetings/m/m42");
+    expect(notificationLink("m42")).toBe("/meetings/m/m42");
   });
 
   it("does not reject when notify-api answers 500", async () => {
@@ -166,7 +166,7 @@ describe("meetings-api notifier: reliable delivery (reminders, AC-9.4)", () => {
     await notifier.deliver!(withoutKey);
     expect(calls[0]!.body["idempotencyKey"]).toBe("meeting-reminder:m1:meeting_starting:1795000000000");
     expect("idempotencyKey" in calls[1]!.body).toBe(false);
-    expect(calls[0]!.body).toMatchObject({ recipientId: "creator", originApp: "meetings", severity: "info", link: { href: "/my-meetings/m/m1" } });
+    expect(calls[0]!.body).toMatchObject({ recipientId: "creator", originApp: "meetings", severity: "info", link: { href: "/meetings/m/m1" } });
   });
 
   it("201 and 200 (a repeat) are both sent", async () => {

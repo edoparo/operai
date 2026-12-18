@@ -269,7 +269,7 @@ describe("participant-added notifications (AC-5.9, AC-12.1)", () => {
     await new Promise((r) => setTimeout(r, 50));
     expect(calls.map((c) => c.body["recipientId"]).sort()).toEqual(["pat", "quinn"]);
     expect(calls[0]!.url).toBe("http://notify.test/system/notifications");
-    expect(calls[0]!.body).toMatchObject({ originApp: "meetings", link: { href: `/my-meetings/m/${m.id}` } });
+    expect(calls[0]!.body).toMatchObject({ originApp: "meetings", link: { href: `/meetings/m/${m.id}` } });
     expect(calls[0]!.body["title"]).toContain("Budget review");
     expect(calls[0]!.body["it"].title).toContain("Budget review");
     expect(calls[0]!.body).not.toHaveProperty("email");

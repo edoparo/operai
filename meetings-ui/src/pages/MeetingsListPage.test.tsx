@@ -1,9 +1,9 @@
 /**
  * @vitest-environment jsdom
  *
- * The meetings list, both entries (specs/20261104-meetings T55; AC-10.1, 10.2, 10.3, 10.5, 10.7, 11.5):
- * `./App` at /meetings and `./MyMeetings` at /my-meetings. Pages are rendered inside the real inner
- * routers (a memory history), against `fakeApi` standing in for `shell/session`'s `apiFetch`.
+ * The meetings list (specs/20261104-meetings T55; AC-10.1, 10.2, 10.3, 10.5, 10.7, 11.5) of `./App`
+ * at /meetings (the ungated `./MyMeetings` at /my-meetings was retired on 2026-12-18). Pages are
+ * rendered inside the real inner router (a memory history), against `fakeApi` standing in for `shell/session`'s `apiFetch`.
  */
 import { RouterProvider, createMemoryHistory } from '@tanstack/react-router'
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
@@ -30,7 +30,7 @@ vi.mock('shell/session', () => ({
 }))
 
 import { apiFetch, navigateSuite } from 'shell/session'
-import { createAppRouter, createMyMeetingsRouter } from '../router'
+import { createAppRouter } from '../router'
 import { formatDateTime } from '@operai/ui'
 import { en } from '../strings'
 import { crmDealHost, fakeApi, hostView, meetingRow, page, problem } from '../test-support/fakeApi'
@@ -53,11 +53,11 @@ const serve = (routes: Parameters<typeof fakeApi>[0]) => {
   return api
 }
 
-const renderList = async (mine = false, state?: { meetingDeleted?: boolean }) => {
-  const base = mine ? '/my-meetings' : '/meetings'
+const renderList = async (state?: { meetingDeleted?: boolean }) => {
+  const base = '/meetings'
   const history = createMemoryHistory({ initialEntries: [base] })
   if (state) history.replace(base, state)
-  const router = mine ? createMyMeetingsRouter(base, undefined, history) : createAppRouter(base, undefined, history)
+  const router = createAppRouter(base, undefined, history)
   render(<RouterProvider router={router} />)
   await screen.findByTestId('meetings-list-page')
 }
@@ -204,14 +204,10 @@ describe('the table (AC-10.2)', () => {
     expect(within(second).getByText(en.list.role.participant)).not.toBeNull()
   })
 
-  it('the title opens the meeting inside the entry that is showing the list', async () => {
+  it('the title opens the meeting page', async () => {
     serve({ 'GET /meetings': () => ({ status: 200, body: page([meetingRow({ id: 'm9', title: 'Standup' })]) }) })
     await renderList()
     expect((await screen.findByRole('link', { name: 'Standup' })).getAttribute('href')).toBe('/meetings/m/m9')
-    cleanup()
-
-    await renderList(true)
-    expect((await screen.findByRole('link', { name: 'Standup' })).getAttribute('href')).toBe('/my-meetings/m/m9')
   })
 
   it('the host column has four states and a standalone one (AC-10.3)', async () => {
@@ -281,14 +277,11 @@ describe('the table (AC-10.2)', () => {
 })
 
 describe('the confirmation after a meeting is deleted (design.md F14)', () => {
-  it.each([false, true])(
-    'shows "Meeting deleted" when the meeting page sent the person here (mine: %s)',
-    async (mine) => {
-      serve({ 'GET /meetings': () => ({ status: 200, body: page([meetingRow()]) }) })
-      await renderList(mine, { meetingDeleted: true })
-      expect(await screen.findByText(en.list.deleted)).not.toBeNull()
-    },
-  )
+  it('shows "Meeting deleted" when the meeting page sent the person here', async () => {
+    serve({ 'GET /meetings': () => ({ status: 200, body: page([meetingRow()]) }) })
+    await renderList({ meetingDeleted: true })
+    expect(await screen.findByText(en.list.deleted)).not.toBeNull()
+  })
 
   it('shows nothing on an ordinary visit', async () => {
     serve({ 'GET /meetings': () => ({ status: 200, body: page([meetingRow()]) }) })
@@ -298,7 +291,7 @@ describe('the confirmation after a meeting is deleted (design.md F14)', () => {
 
   it('the confirmation can be dismissed', async () => {
     serve({ 'GET /meetings': () => ({ status: 200, body: page([meetingRow()]) }) })
-    await renderList(false, { meetingDeleted: true })
+    await renderList({ meetingDeleted: true })
     await userEvent.click(await screen.findByRole('button', { name: en.common.dismiss }))
     expect(screen.queryByText(en.list.deleted)).toBeNull()
   })
@@ -507,24 +500,9 @@ describe('entry points (AC-10.5, AC-10.7, AC-1.4)', () => {
     expect(screen.queryByRole('link', { name: en.nav.tabs.templates })).toBeNull()
   })
 
-  it('./MyMeetings: "My meetings"; New meeting and Templates leave through the shell router', async () => {
-    await renderList(true)
-    expect(await screen.findByRole('heading', { level: 2, name: en.list.myHeading })).not.toBeNull()
-
-    const create = screen.getByRole('link', { name: en.list.newMeeting })
-    expect(create.getAttribute('href')).toBe('/meetings/new')
-    await userEvent.click(create)
-    expect(navigateSuite).toHaveBeenCalledWith('/meetings/new')
-
-    const templates = screen.getByRole('link', { name: en.nav.tabs.templates })
-    expect(templates.getAttribute('href')).toBe('/meetings/templates')
-    await userEvent.click(templates)
-    expect(navigateSuite).toHaveBeenCalledWith('/meetings/templates')
-  })
-
-  it.each([false, true])('without meetings:access there is no New meeting and no Templates (mine=%s)', async (mine) => {
+  it('without meetings:access there is no New meeting and no Templates', async () => {
     session.apps = []
-    await renderList(mine)
+    await renderList()
     await screen.findByRole('table')
     expect(screen.queryByRole('link', { name: en.list.newMeeting })).toBeNull()
     expect(screen.queryByRole('link', { name: en.nav.tabs.templates })).toBeNull()

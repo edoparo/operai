@@ -296,8 +296,8 @@ describe("an entry on a meeting", () => {
 
     expect(unavailable).toEqual([]);
     expect(items.map((item) => item.on)).toEqual([
-      expect.objectContaining({ type: "meeting", id: "m1", label: "Kick-off", href: "/my-meetings/m/m1", visibility: "visible" }),
-      expect.objectContaining({ type: "meeting", id: "m2", label: "Retro", href: "/my-meetings/m/m2", visibility: "visible" }),
+      expect.objectContaining({ type: "meeting", id: "m1", label: "Kick-off", href: "/meetings/m/m1", visibility: "visible" }),
+      expect.objectContaining({ type: "meeting", id: "m2", label: "Retro", href: "/meetings/m/m2", visibility: "visible" }),
     ]);
     const calls = hosts.callsTo("meetings.list");
     expect(calls).toHaveLength(1);
@@ -354,7 +354,7 @@ describe("an entry on a meeting", () => {
 
     const on = items[0]?.on;
     expect(on).toMatchObject({ type: "meeting", label: "Odd id" });
-    expect(on && "href" in on ? on.href : undefined).toBe("/my-meetings/m/a%2Fb%3Fc%23d%20e%25");
+    expect(on && "href" in on ? on.href : undefined).toBe("/meetings/m/a%2Fb%3Fc%23d%20e%25");
   });
 
   it("when meetings-api does not answer the entry is still listed and counted, unavailable, and `meetings` is named (AC-4.7)", async () => {

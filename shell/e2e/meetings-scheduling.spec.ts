@@ -109,7 +109,7 @@ async function openProjectTask(page: Page, taskId: string) {
 const activityOf = (page: Page, meetingId: string) =>
   page
     .getByTestId(/^crm-activity-(?!card$|list$)[a-z0-9]+$/)
-    .filter({ has: page.locator(`a[href="/my-meetings/m/${meetingId}"]`, { hasText: 'Open meeting' }) })
+    .filter({ has: page.locator(`a[href="/meetings/m/${meetingId}"]`, { hasText: 'Open meeting' }) })
 
 test.describe.configure({ mode: 'serial' })
 
@@ -267,7 +267,7 @@ test.describe('specs/20261126-meeting-scheduling T61: schedule from a task, the 
     await expect(line).toBeVisible({ timeout: 60_000 })
     await expect(line).toContainText('Scheduled meeting:')
     await expect(page.getByTestId(`scheduled-meeting-${meetingId}-link`)).toHaveText(title)
-    await expect(page.getByTestId(`scheduled-meeting-${meetingId}-link`)).toHaveAttribute('href', `/my-meetings/m/${meetingId}`)
+    await expect(page.getByTestId(`scheduled-meeting-${meetingId}-link`)).toHaveAttribute('href', `/meetings/m/${meetingId}`)
     await ctx.close()
 
     // A colleague who sees the task but cannot open the meeting: the date-time, no title, no link, nothing focusable (A1).
@@ -487,7 +487,7 @@ test.describe('specs/20261126-meeting-scheduling T61: a move made in Google (AC-
     const ctx = await personContext(browser, sales)
     const page = await ctx.newPage()
     const google = await simulateGoogleMove(page, id, { plannedStart: moved.plannedStart, plannedEnd: moved.plannedEnd })
-    await open(page, `/my-meetings/m/${id}`, title)
+    await open(page, `/meetings/m/${id}`, title)
 
     const announcement = page.getByTestId('meetings-google-announcement')
     await expect(announcement).toHaveAttribute('role', 'status')

@@ -29,11 +29,6 @@ import { MEETING_STATUS_MEANING } from '../lib/statusMeanings'
 import type { DerivedStatus, HostInfo, MeetingFolder, MeetingRow } from '../lib/types'
 import { strings } from '../strings'
 
-export type MeetingsListPageProps = {
-  /** `true` in `./MyMeetings` (identity-scoped entry, no tool frame), `false` in `./App` (design.md S1). */
-  mine: boolean
-}
-
 const PAGE_SIZE = 25
 /** A pause in typing this long searches (design.md S1); Enter searches at once. */
 const SEARCH_DEBOUNCE_MS = 300
@@ -101,14 +96,14 @@ function HostCell({ row, hosts }: { row: MeetingRow; hosts: HostInfo[] | null })
 }
 
 /**
- * The meetings list, for both entries (specs/20261104-meetings S1, T55): what the caller created or
- * takes part in, newest first, 25 per page, filtered on the server. `./MyMeetings` shows it with no
- * tool frame, so its links to the tool (New meeting, Templates) go through the shell's router.
+ * The meetings list (specs/20261104-meetings S1, T55): what the caller created or takes part in,
+ * newest first, 25 per page, filtered on the server. (The ungated `./MyMeetings` entry that also
+ * showed it was retired on 2026-12-18; the shell redirects `/my-meetings` to `/meetings`.)
  *
  * A self-scoped read: it survives an `auth` outage, so there is no 503 state here; the host labels
  * are decoration and degrade silently.
  */
-export default function MeetingsListPage({ mine }: MeetingsListPageProps) {
+export default function MeetingsListPage() {
   const t = strings.list
   const { canUseMeetings } = useCapabilityHints()
   const hosts = useHosts()
@@ -165,9 +160,9 @@ export default function MeetingsListPage({ mine }: MeetingsListPageProps) {
       ),
     [q, role, status, hostApp, folder, page],
   )
-  // Remembered per entry and filter set: coming back, or reloading after a move, never blanks the table.
+  // Remembered per filter set: coming back, or reloading after a move, never blanks the table.
   const resource = useResource(fetcher, {
-    cacheKey: `meetings:${mine ? 'mine' : 'app'}:${JSON.stringify([q, role, status, hostApp, folder, page])}`,
+    cacheKey: `meetings:app:${JSON.stringify([q, role, status, hostApp, folder, page])}`,
   })
 
   // The pager outlives a page change (focus stays on the button just pressed), so the last total is kept.
@@ -288,20 +283,9 @@ export default function MeetingsListPage({ mine }: MeetingsListPageProps) {
   ]
 
   const actions = canUseMeetings ? (
-    mine ? (
-      <>
-        <a className={buttonClassName({ variant: 'secondary' })} {...suiteLinkProps('/meetings/templates')}>
-          {strings.nav.tabs.templates}
-        </a>
-        <a className={buttonClassName({ variant: 'primary' })} {...suiteLinkProps('/meetings/new')}>
-          {t.newMeeting}
-        </a>
-      </>
-    ) : (
-      <Link to="/new" className={buttonClassName({ variant: 'primary' })}>
-        {t.newMeeting}
-      </Link>
-    )
+    <Link to="/new" className={buttonClassName({ variant: 'primary' })}>
+      {t.newMeeting}
+    </Link>
   ) : undefined
 
   const results = () => {
@@ -342,7 +326,7 @@ export default function MeetingsListPage({ mine }: MeetingsListPageProps) {
 
   return (
     <section aria-labelledby="meetings-list-page-heading" data-testid="meetings-list-page">
-      <PageHeader title={mine ? t.myHeading : t.heading} titleId="meetings-list-page-heading" actions={actions} />
+      <PageHeader title={t.heading} titleId="meetings-list-page-heading" actions={actions} />
       <div className="flex flex-col gap-4">
         {notice !== null && <Saved message={notice} onDismiss={() => setNotice(null)} />}
         {failure !== null && (

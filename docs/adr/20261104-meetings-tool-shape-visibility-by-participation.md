@@ -1,7 +1,7 @@
 # 20261104 — Meetings is a seventh tool (`meetings-api` + `meetings-ui`) whose content is visible by participation, never by role, and whose self-scoped reads survive an `auth` outage
 
 **Date:** 2026-11-04
-**Status:** Accepted (specs/20261104-meetings; plan approved by the user on 2026-11-04, D-1)
+**Status:** Accepted (specs/20261104-meetings; plan approved by the user on 2026-11-04, D-1); amended 2026-12-18 (the ungated My meetings entry is retired, see the end)
 **Deciders:** wellD
 **Project:** Operai
 **Relates to:** [ADR 20260709-suite-frontend-module-federation](20260709-suite-frontend-module-federation.md), [ADR 20260716-refund-api-authorization-enforcing-resource-server](20260716-refund-api-authorization-enforcing-resource-server.md), [ADR 20260804-shell-identity-scoped-non-tool-screens-account-route](20260804-shell-identity-scoped-non-tool-screens-account-route.md), [ADR 20261006-ungated-second-federated-entry-of-a-gated-remote](20261006-ungated-second-federated-entry-of-a-gated-remote.md), [ADR 20261101-crm-tool-shape-and-authorization](20261101-crm-tool-shape-and-authorization.md), [ADR 20260807-denial-taxonomy-shared-records-403-vs-404](20260807-denial-taxonomy-shared-records-403-vs-404.md)
@@ -117,6 +117,30 @@ this role were granted to everyone, or `auth` were down, who could read what?"
   the route table is matrix-tested, and the OWASP review lists this split explicitly.
 - A creator's identity lookup failing makes creator controls 503 (fail closed) while reads
   continue (AC-5.11).
+
+## Amendment 2026-12-18 — the ungated "My meetings" entry is retired (owner)
+
+**Decided by:** the owner, 2026-12-18 (after the user menu lost its "My meetings" row on 2026-12-17).
+
+Points 4 and the first and third items of the failure shape change; everything else stands.
+
+1. `meetings-ui` exposes `./App`, `./HostMeetings`, `./RecorderDock` and `./version`. **`./MyMeetings` is removed**, and the
+   shell mounts no remote at `/my-meetings/$`: that route only redirects `/my-meetings[/<rest>]` to `/meetings[/<rest>]`
+   (search and hash kept, history entry replaced). It stays for good, because links already handed out point at it:
+   stored notifications, Google Calendar event descriptions, bookmarks.
+2. Every link the suite generates now points at **`/meetings/m/<id>`** (meetings-api notifications and calendar event
+   descriptions, activities-api's meeting mirror, hours-api's labels, the CRM, Projects and the host panel).
+3. **What is given up.** A person who can open a meeting (creator, Operai participant, opted-in host reader) but does
+   NOT hold `meetings:access` no longer has a screen for it: the redirect lands on the gated tool, whose guard sends
+   them away. The server is unchanged: the `selfScoped` reads still answer them, but no page in the suite shows the
+   meeting to them; such a person is helped by giving the grant back, never by a role reading the content (point 2
+   stands). The owner accepted this
+   because every employee holds `meetings:access` by default (ADR 20261104-default-employee-grant-meetings-access,
+   AC-10.8), so the people affected are those whose grant was removed on purpose.
+4. **Also given up:** reading your meetings in the UI while `auth` is down. The gated route needs `/authz/me`; the
+   `selfScoped` API still answers, so this is a UI loss only (AC-10.6 amended).
+5. Re-opening an ungated screen for meetings needs a new decision: the reason this ADR gave in point 4 has not gone
+   away, it has been accepted as a cost.
 
 ## Compliance notes
 

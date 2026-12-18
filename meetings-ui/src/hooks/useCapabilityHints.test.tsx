@@ -36,7 +36,7 @@ describe('useCapabilityHints', () => {
     expect(result.current).toEqual({ canUseMeetings: true, canManageTemplates: true, canErase: true })
   })
 
-  it('an employee without the app has no entry points (My meetings still works: it asks no hint)', () => {
+  it('an employee without the app has no entry points', () => {
     const { result } = renderHook(() => useCapabilityHints())
     expect(result.current).toEqual({ canUseMeetings: false, canManageTemplates: false, canErase: false })
   })

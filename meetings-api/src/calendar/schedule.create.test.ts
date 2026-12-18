@@ -115,7 +115,7 @@ describe("a valid form makes one meeting and one event (AC-1.4, AC-1.7, AC-3.1, 
     expect(request.meetingId).toBe(view.id);
     // AC-3.1, AC-3.3: the notice in the meeting's language, a blank line, the link; nothing else.
     expect(event.description).toBe(describeEvent({ language: "en", meetingId: view.id, suitePublicUrl: env.SUITE_PUBLIC_URL as string }));
-    expect(event.description).toBe(`${recordingNotice.en}\n\n${env.SUITE_PUBLIC_URL}/my-meetings/m/${view.id}`);
+    expect(event.description).toBe(`${recordingNotice.en}\n\n${env.SUITE_PUBLIC_URL}/meetings/m/${view.id}`);
     expect(event.description).not.toContain("Big deal");
     expect(event.description).not.toContain("Quarterly review");
     expect(event.description).not.toContain("Acme");
@@ -123,7 +123,7 @@ describe("a valid form makes one meeting and one event (AC-1.4, AC-1.7, AC-3.1, 
 
   it("an Italian meeting's description is the Italian notice", async () => {
     const view = await created({ language: "it" });
-    expect(eventsOf()[0]!.description).toBe(`${recordingNotice.it}\n\n${env.SUITE_PUBLIC_URL}/my-meetings/m/${view.id}`);
+    expect(eventsOf()[0]!.description).toBe(`${recordingNotice.it}\n\n${env.SUITE_PUBLIC_URL}/meetings/m/${view.id}`);
   });
 
 

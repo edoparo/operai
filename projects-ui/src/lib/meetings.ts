@@ -40,8 +40,8 @@ export const scheduleMeetingHref = (projectId: string, taskId: string, title?: s
   return `/meetings/schedule?${params.toString()}`
 }
 
-/** A meeting's page in "My meetings", built from the id alone and only ever for an id the lookup returned. */
-export const meetingHref = (meetingId: string): string => `/my-meetings/m/${encodeURIComponent(meetingId)}`
+/** A meeting's page in the Meetings tool (`/meetings/m/<id>`), built from the id alone and only ever for an id the lookup returned. */
+export const meetingHref = (meetingId: string): string => `/meetings/m/${encodeURIComponent(meetingId)}`
 
 /** UX gating only (meetings-api decides): who holds `meetings:access` may start or schedule one. */
 export const useCanStartMeetings = (): boolean =>

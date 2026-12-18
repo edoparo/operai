@@ -94,7 +94,7 @@ describe("'inventory' — the two federated entries are declared for tsc", () =>
 // specs/20261104-meetings (ADR 20261006-ungated-second-federated-entry-of-a-gated-remote shape, ADR 20261104-host-extension-federated-panel-through-the-shell): the meetings remote exposes three
 // mountable entries besides ./version, and the shell exposes the host-extension seam.
 describe("'meetings' — the federated entries are declared for tsc, and the seam is exposed", () => {
-  it.each(['meetings/App', 'meetings/MyMeetings', 'meetings/HostMeetings'])("remotes.d.ts declares '%s'", (specifier) => {
+  it.each(['meetings/App', 'meetings/HostMeetings'])("remotes.d.ts declares '%s'", (specifier) => {
     expect(remotesDtsSource).toContain(`declare module '${specifier}'`)
   })
 

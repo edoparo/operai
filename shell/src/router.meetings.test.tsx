@@ -1,9 +1,9 @@
 /**
  * @vitest-environment jsdom
  *
- * Tests for the `/meetings/$` tool route and the ungated `/my-meetings/$`
- * route (specs/20261104-meetings, T49, AC-10.1, AC-10.4, AC-10.5, AC-1.4; ADR 20261006-ungated-second-federated-entry-of-a-gated-remote
- * shape: one remote, two entries, two different guards).
+ * Tests for the `/meetings/$` tool route and the `/my-meetings/$` redirect
+ * (specs/20261104-meetings, T49, AC-10.1 amended 2026-12-18, AC-10.5, AC-1.4: the ungated "My meetings"
+ * entry is retired and its address sends every link to the same path under `/meetings`).
  *
  * Mirrors router.account.test.tsx / router.notify.test.tsx: real RouterProvider,
  * `window.history` navigation, federated remotes mocked via `vi.mock`,
@@ -69,9 +69,6 @@ async function renderShellAt(path: string) {
 }
 
 beforeEach(() => {
-  vi.doMock('meetings/MyMeetings', () => ({
-    default: () => <div data-testid="my-meetings">My meetings mounted</div>,
-  }))
   vi.stubEnv('VITE_AUTH_URL', 'http://auth.test')
   getSession.mockResolvedValue({
     data: { user: { id: 'u1', email: 'consultant@welld.ch', name: 'Consultant' }, session: {} },
@@ -135,84 +132,70 @@ describe('/meetings/$ — the access-gated tool route (AC-10.1, AC-1.4)', () => 
     expect(screen.getByRole('link', { name: 'Meetings' }).getAttribute('href')).toBe('/meetings')
   })
 
-  it('carries an app-access beforeLoad on /meetings/$ and none on /my-meetings/$ (ADR 20261006-ungated-second-federated-entry-of-a-gated-remote shape)', async () => {
+  it('carries an app-access beforeLoad on /meetings/$', async () => {
     grantApps(['meetings'])
     const { router } = await renderShellAt('/meetings')
     await screen.findByTestId('meetings-app')
 
     const routes = router.routesByPath as Record<string, { options: { beforeLoad?: unknown } }>
     expect(typeof routes['/meetings/$'].options.beforeLoad).toBe('function')
-    expect(routes['/my-meetings/$'].options.beforeLoad).toBeUndefined()
   })
 })
 
-describe('/my-meetings/$ — the ungated, identity-scoped route (AC-10.1, AC-10.4, AC-10.5)', () => {
-  it('mounts meetings/MyMeetings for a caller with ZERO grants, with no redirect', async () => {
-    grantApps([])
+describe('/my-meetings/$ — a redirect to /meetings (AC-10.1 amended 2026-12-18)', () => {
+  it('builds the target from the rest of the path, the search and the hash', async () => {
+    const { myMeetingsTarget } = await import('./router')
+    expect(myMeetingsTarget(undefined, '', '')).toBe('/meetings')
+    expect(myMeetingsTarget('', '', '')).toBe('/meetings')
+    expect(myMeetingsTarget('m/abc', '', '')).toBe('/meetings/m/abc')
+    expect(myMeetingsTarget('m/abc', '?tab=summary', 'q-1')).toBe('/meetings/m/abc?tab=summary#q-1')
+  })
+
+  it('sends a stored meeting link to the meeting in the tool, replacing the history entry', async () => {
+    grantApps(['meetings'])
+    const historyLength = window.history.length
+
+    const { router } = await renderShellAt('/my-meetings/m/meeting-1')
+
+    expect(await screen.findByTestId('meetings-app')).not.toBeNull()
+    expect(router.state.location.pathname).toBe('/meetings/m/meeting-1')
+    expect(window.history.length).toBe(historyLength + 1)
+  })
+
+  it('sends the old list address to the tool', async () => {
+    grantApps(['meetings'])
 
     const { router } = await renderShellAt('/my-meetings')
 
-    expect(await screen.findByTestId('my-meetings')).not.toBeNull()
-    expect(router.state.location.pathname).toBe('/my-meetings')
-    expect(screen.queryByRole('heading', { name: 'No apps available yet' })).toBeNull()
-    // The tool itself stays invisible to this user (AC-10.4).
-    expect(screen.queryByRole('link', { name: 'Meetings' })).toBeNull()
+    expect(await screen.findByTestId('meetings-app')).not.toBeNull()
+    expect(router.state.location.pathname).toBe('/meetings')
   })
 
-  it('mounts for a deep link below /my-meetings (every notification and activity link points at /my-meetings/m/<id>)', async () => {
-    grantApps([])
-
-    const { router } = await renderShellAt('/my-meetings/m/abc')
-
-    expect(await screen.findByTestId('my-meetings')).not.toBeNull()
-    expect(router.state.location.pathname).toBe('/my-meetings/m/abc')
-  })
-
-  it('does not write operai_last_tool, and leaves a previously recorded tool untouched', async () => {
+  it('lands a caller without meetings:access on the tool guard, never on meeting content', async () => {
     grantApps(['estimai'])
+
+    const { router } = await renderShellAt('/my-meetings/m/meeting-1')
+
+    await screen.findByTestId('estimai-app')
+    expect(screen.queryByTestId('meetings-app')).toBeNull()
+    expect(router.state.location.pathname).not.toContain('/my-meetings')
+  })
+
+  it('does not write operai_last_tool on the way through', async () => {
+    grantApps(['meetings'])
     localStorage.setItem('operai_last_tool', 'refund')
 
     await renderShellAt('/my-meetings')
 
-    await screen.findByTestId('my-meetings')
-    expect(localStorage.getItem('operai_last_tool')).toBe('refund')
+    await screen.findByTestId('meetings-app')
+    expect(localStorage.getItem('operai_last_tool')).toBe('meetings')
   })
 
-  it('does not write operai_last_tool when it was empty either', async () => {
-    grantApps(['meetings'])
-
-    await renderShellAt('/my-meetings')
-
-    await screen.findByTestId('my-meetings')
-    expect(localStorage.getItem('operai_last_tool')).toBeNull()
-  })
-
-  it("shows RemoteMount's error state inside an intact shell when the remote fails to load", async () => {
-    vi.doMock('meetings/MyMeetings', () => {
-      throw new Error('Failed to fetch remoteEntry.js')
-    })
-    grantApps([])
-
-    await renderShellAt('/my-meetings')
-
-    const alert = await screen.findByRole('alert')
-    expect(alert.textContent).toContain("My meetings couldn't load")
-    expect(screen.getByRole('button', { name: 'Retry' })).not.toBeNull()
-    expect(screen.getByRole('button', { name: 'Consultant' })).not.toBeNull()
-  })
-
-  // 2026-12-17 (owner): the user menu no longer offers "My meetings" (the sidebar's Meetings is the way in). The route
-  // stays: every meeting link in the suite (notifications, calendar events, CRM, Hours) points at /my-meetings/m/<id>.
-  it('is no longer a user menu row, while the route still serves a meeting link', async () => {
+  it('is not a user menu row', async () => {
     grantApps(['estimai'])
     await renderShellAt('/estimai')
     await screen.findByTestId('estimai-app')
     fireEvent.click(screen.getByRole('button', { name: 'Consultant' }))
     expect(screen.queryByRole('menuitem', { name: 'My meetings' })).toBeNull()
-    cleanup()
-
-    const { router } = await renderShellAt('/my-meetings/m/meeting-1')
-    expect(await screen.findByTestId('my-meetings')).not.toBeNull()
-    expect(router.state.location.pathname).toBe('/my-meetings/m/meeting-1')
   })
 })

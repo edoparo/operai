@@ -245,7 +245,7 @@ describe('Operai meetings and ordinary events (AC-8.3, AC-8.7)', () => {
     expect(li.className).toContain('border-l-acc')
     const [title, host] = within(li).getAllByRole('link')
     expect(title!.textContent).toBe('Acme kickoff')
-    expect(title!.getAttribute('href')).toBe('/my-meetings/m/m%201')
+    expect(title!.getAttribute('href')).toBe('/meetings/m/m%201')
     expect(host!.textContent).toBe('Deal · Acme renewal')
     expect(host!.getAttribute('href')).toBe('/crm/deals/d1')
   })
@@ -255,7 +255,7 @@ describe('Operai meetings and ordinary events (AC-8.3, AC-8.7)', () => {
     const [title, host] = within(row('Acme kickoff')).getAllByRole('link')
     fireEvent.click(title!)
     fireEvent.click(host!)
-    expect(vi.mocked(navigateSuite).mock.calls).toEqual([['/my-meetings/m/m%201'], ['/crm/deals/d1']])
+    expect(vi.mocked(navigateSuite).mock.calls).toEqual([['/meetings/m/m%201'], ['/crm/deals/d1']])
   })
 
   it('shows the host line as plain text when the host is closed or unavailable, and not at all when it is gone or absent', () => {

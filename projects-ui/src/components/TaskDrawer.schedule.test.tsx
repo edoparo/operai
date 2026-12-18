@@ -107,7 +107,7 @@ describe('The drawer’s scheduled meetings (AC-6.6, AC-6.7, A1)', () => {
     const lines = screen.getAllByTestId(/^scheduled-meeting-m\d$/)
     expect(lines.map((line) => line.getAttribute('data-testid'))).toEqual(['scheduled-meeting-m1', 'scheduled-meeting-m2'])
     const link = screen.getByRole('link', { name: 'Kick-off' })
-    expect(link.getAttribute('href')).toBe('/my-meetings/m/m1')
+    expect(link.getAttribute('href')).toBe('/meetings/m/m1')
     expect(lines[1]!.textContent).toBe(strings.tasks.row.scheduledMeeting(formatDateTime(D2)))
     expect(lines[1]!.querySelector('a, button, [tabindex]')).toBeNull()
   })

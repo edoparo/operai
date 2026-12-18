@@ -5,15 +5,18 @@
  *
  *  1. From a deal (sales, with the grant): Start meeting -> the form is prefilled "Deal · title"
  *     and the title -> consent -> record with the fake microphone -> Stop -> processing -> ready
- *     (meetings-api's fake transcriber) -> the meeting is in the deal's Meetings card and in My
- *     meetings, and the deal timeline shows the meeting activity with an Open meeting link and
+ *     (meetings-api's fake transcriber) -> the meeting is in the deal's Meetings card and in the
+ *     Meetings tool's list, and the deal timeline shows the meeting activity with an Open meeting link and
  *     nothing of the content.
  *  2. Link an existing standalone meeting from the card; it appears there and on the timeline.
- *  3. A CRM reader without access (crm-technical) sees the activity, follows its link and lands
- *     on "Meeting not found" (the same words as a meeting that does not exist).
+ *  3. A CRM reader without access (crm-technical: crm:access, no meetings:access) sees the activity
+ *     and follows its link; since My meetings was retired (2026-12-18) that link opens the gated
+ *     Meetings tool, so the shell sends them back to the tool they hold (/crm) and nothing of the
+ *     meeting is shown. (Until then the ungated page answered "Meeting not found".)
  *  4. Host-visible (AC-5.6): once the creator allows it, a reader who may open the deal AND holds
  *     what the host demands (sales: deal:financials) can open the meeting; crm-technical, who may
- *     open the deal but lacks that, still cannot.
+ *     open the deal but lacks that, still cannot (meetings-api answers it 404; in the browser it
+ *     still has no Meetings tool to open it in).
  */
 import { expect } from '@playwright/test'
 import {
@@ -54,7 +57,7 @@ test.describe('specs/20261104-meetings T88: deal journey', () => {
     await cleanupPeople(runId)
   })
 
-  test('start from a deal, consent, record, stop, ready; it is on the deal and in My meetings (AC-1.1, AC-2.2, AC-11.2, AC-11.3, AC-14.1)', async ({
+  test('start from a deal, consent, record, stop, ready; it is on the deal and in the Meetings list (AC-1.1, AC-2.2, AC-11.2, AC-11.3, AC-14.1)', async ({
     browser,
   }) => {
     test.setTimeout(240_000)
@@ -104,9 +107,9 @@ test.describe('specs/20261104-meetings T88: deal journey', () => {
     await expect(page.getByRole('link', { name: `${dealTitle} kickoff` }).first()).toBeVisible({ timeout: 30_000 })
     // ...in the deal's timeline, as an activity that is a link and nothing else (AC-14.1/14.2)...
     await expect(page.getByRole('link', { name: 'Open meeting' }).first()).toBeVisible()
-    await expect(page.locator(`a[href="/my-meetings/m/${meetingId}"]`).first()).toBeVisible()
-    // ...and in My meetings.
-    await page.goto('/my-meetings')
+    await expect(page.locator(`a[href="/meetings/m/${meetingId}"]`).first()).toBeVisible()
+    // ...and in the Meetings tool's list.
+    await page.goto('/meetings')
     await expect(page.getByRole('row').filter({ hasText: `${dealTitle} kickoff` })).toBeVisible({ timeout: 30_000 })
     await ctx.close()
   })
@@ -126,7 +129,7 @@ test.describe('specs/20261104-meetings T88: deal journey', () => {
     await ctx.close()
   })
 
-  test('a CRM reader without access follows the activity link to not found; host-visible opens it for the right readers only (AC-14.4, AC-5.6)', async ({
+  test('a CRM reader without access follows the activity link back to the CRM; host-visible opens it for the right readers only (AC-14.4, AC-5.6)', async ({
     browser,
   }) => {
     const secret = await createMeetingViaApi(sales, {
@@ -141,10 +144,11 @@ test.describe('specs/20261104-meetings T88: deal journey', () => {
     const techCtx = await personContext(browser, technical)
     const tech = await techCtx.newPage()
     await tech.goto(`/crm/deals/${dealId}`)
-    const open = tech.locator(`a[href="/my-meetings/m/${secret.id}"]`)
+    const open = tech.locator(`a[href="/meetings/m/${secret.id}"]`)
     await expect(open).toBeVisible({ timeout: 30_000 })
     await open.click()
-    await expect(tech.getByText('Meeting not found')).toBeVisible({ timeout: 30_000 })
+    // The Meetings tool is gated: without meetings:access the shell sends them to the one tool they hold.
+    await expect(tech).toHaveURL(/\/crm\/?$/, { timeout: 30_000 })
     await expect(tech.getByText(SECRET)).toHaveCount(0)
 
     // The creator allows people who can open the deal. A second salesperson (deal:financials) can
@@ -152,13 +156,14 @@ test.describe('specs/20261104-meetings T88: deal journey', () => {
     await meetingsCall(sales, 'PATCH', `/meetings/${secret.id}`, { hostVisible: true })
     await meetingsCall(reader, 'GET', `/meetings/${secret.id}`)
     await meetingsCall(technical, 'GET', `/meetings/${secret.id}`, undefined, [404])
-    await tech.reload()
-    await expect(tech.getByText('Meeting not found')).toBeVisible({ timeout: 30_000 })
+    await tech.goto(`/meetings/m/${secret.id}`)
+    await expect(tech).toHaveURL(/\/crm\/?$/, { timeout: 30_000 })
+    await expect(tech.getByText(SECRET)).toHaveCount(0)
     await techCtx.close()
 
     const readerCtx = await personContext(browser, reader)
     const rd = await readerCtx.newPage()
-    await rd.goto(`/my-meetings/m/${secret.id}`)
+    await rd.goto(`/meetings/m/${secret.id}`)
     await expect(rd.getByRole('heading', { name: secret.title })).toBeVisible({ timeout: 30_000 })
     await expect(rd.getByText(SECRET)).toBeVisible()
     await readerCtx.close()

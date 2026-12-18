@@ -161,7 +161,7 @@ export async function toViews(c: Caller, rows: readonly ActivityRow[], session: 
       meeting:
         row.meetingId === null
           ? null
-          : { id: row.meetingId, href: `/my-meetings/m/${row.meetingId}`, scheduled: row.meetingScheduled, cancelled: row.meetingCancelled },
+          : { id: row.meetingId, href: `/meetings/m/${row.meetingId}`, scheduled: row.meetingScheduled, cancelled: row.meetingCancelled },
       // The date-time is shown to every reader of the task, whatever its details visibility (A1); a lookup elsewhere decides who gets the title.
       scheduledMeetings:
         row.type === "task"

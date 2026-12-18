@@ -28,7 +28,7 @@ describe('ScheduledMeetingLine', () => {
     const line = screen.getByTestId('scheduled-meeting-m1')
     expect(line.textContent).toBe(`${strings.tasks.scheduledMeeting(formatDateTime(START))} · Kick-off`)
     const link = screen.getByRole('link', { name: 'Kick-off' })
-    expect(link.getAttribute('href')).toBe('/my-meetings/m/m1')
+    expect(link.getAttribute('href')).toBe('/meetings/m/m1')
   })
 
   it('a reader who cannot sees the date-time alone: no title, no link, nothing focusable', () => {
@@ -62,7 +62,7 @@ describe('ScheduledMeetingLine', () => {
 
   it('builds the href from the id alone, path-encoded', () => {
     render(<ScheduledMeetingLine meeting={{ ...open, meetingId: 'a/b?c' }} title="T" />)
-    expect(screen.getByRole('link').getAttribute('href')).toBe('/my-meetings/m/a%2Fb%3Fc')
+    expect(screen.getByRole('link').getAttribute('href')).toBe('/meetings/m/a%2Fb%3Fc')
   })
 })
 

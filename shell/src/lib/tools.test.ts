@@ -82,7 +82,7 @@ describe('TOOLS — meetings', () => {
     expect(resolveLastToolPath()).toBe('/meetings')
   })
 
-  it('has no entry for /my-meetings — an identity-scoped screen, not a tool', () => {
+  it('has no entry for /my-meetings — a redirect to /meetings, not a tool', () => {
     expect(TOOLS.some((t) => t.to === '/my-meetings')).toBe(false)
     expect(isToolId('my-meetings')).toBe(false)
   })

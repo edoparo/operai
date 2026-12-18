@@ -171,7 +171,7 @@ describe('The task’s scheduled meetings (AC-6.6, AC-6.7, AC-10.2, A1)', () => 
     serve(lookup({ m1: 'Kick-off' }))
     show(taskActivity('t1', { scheduledMeetings: [scheduledMeeting('m1', D1), scheduledMeeting('m2', D2)] }))
     const link = await screen.findByRole('link', { name: 'Kick-off' })
-    expect(link.getAttribute('href')).toBe('/my-meetings/m/m1')
+    expect(link.getAttribute('href')).toBe('/meetings/m/m1')
     const plain = screen.getByTestId('scheduled-meeting-m2')
     expect(plain.textContent).toBe(strings.tasks.scheduledMeeting(formatDateTime(D2)))
     expect(plain.querySelector('a, button, [tabindex]')).toBeNull()

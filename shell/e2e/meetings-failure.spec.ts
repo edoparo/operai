@@ -79,7 +79,7 @@ test.describe('specs/20261104-meetings T90: failure and deletion', () => {
     leftovers.push(meeting.id)
     const ctx = await personContext(browser, creator)
     const page = await ctx.newPage()
-    await page.goto(`/my-meetings/m/${meeting.id}`)
+    await page.goto(`/meetings/m/${meeting.id}`)
     await expect(page.getByRole('heading', { name: meeting.title })).toBeVisible({ timeout: 30_000 })
 
     await page.getByRole('button', { name: 'Delete meeting' }).click()
@@ -95,13 +95,13 @@ test.describe('specs/20261104-meetings T90: failure and deletion', () => {
     await confirm.click()
 
     // Back on the list, which no longer has it.
-    await expect(page).toHaveURL(/\/my-meetings\/?$/, { timeout: 30_000 })
+    await expect(page).toHaveURL(/\/meetings\/?$/, { timeout: 30_000 })
     // design.md F14: "navigate to the list with Saved 'Meeting deleted'" (soft: the rest still runs)
     await expect.soft(page.getByText('Meeting deleted'), 'DEFECT D5: no deletion confirmation on the list').toBeVisible()
     await expect(page.getByText(meeting.title)).toHaveCount(0)
 
     // The old link is "not found" (the same words as a meeting nobody can open), and so is the API.
-    await page.goto(`/my-meetings/m/${meeting.id}`)
+    await page.goto(`/meetings/m/${meeting.id}`)
     await expect(page.getByText('Meeting not found')).toBeVisible({ timeout: 30_000 })
     await expect(page.getByText(SECRET)).toHaveCount(0)
     await meetingsCall(creator, 'GET', `/meetings/${meeting.id}`, undefined, [404])
