@@ -1,5 +1,16 @@
 # Operai — suite changelog
 
+## operai 0.22.0 — 2026-12-18
+
+- @operai/activities-api → 0.6.1 (patch)
+- @operai/crm-ui → 0.13.1 (patch)
+- @operai/hours-api → 0.2.3 (patch)
+- @operai/hours-ui → 0.3.1 (patch)
+- @operai/meetings-api → 0.6.6 (patch)
+- @operai/meetings-ui → 0.6.0 (minor)
+- @operai/projects-ui → 0.10.1 (patch)
+- @operai/shell → 0.10.0 (minor)
+
 ## operai 0.21.0 — 2026-12-18
 
 - @operai/crm-api → 0.12.0 (minor)
