@@ -314,12 +314,14 @@ docker compose up -d postgres
 (cd activities-api && direnv exec . bun run db:deploy)
 # accounting-api: its logical database is made by the idempotent one-shot first (specs/20261119-accounting), then Prisma applies
 # the init migration. Like letterhead's, so a fresh volume works whether or not `migrate deploy` would create the database itself.
-docker compose run --rm accounting-createdb
+# The one-shots and the letterhead URL read POSTGRES_USER / POSTGRES_PASSWORD, which the root `.envrc` loads; run under
+# `direnv exec .` (as the backends above are) so they use the local database's real credentials, not compose's `postgres` default.
+direnv exec . docker compose run --rm accounting-createdb
 (cd accounting-api && direnv exec . bun run db:deploy)
 # letterhead-api (Rust): its logical database is made by the one-shot, then its own binary applies the embedded
 # migrations (`letterhead-api migrate`; DATABASE_URL is the only variable it reads).
-docker compose run --rm letterhead-createdb
-(cd letterhead-api && DATABASE_URL="postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@localhost:5435/letterhead" cargo run -p letterhead-api -- migrate)
+direnv exec . docker compose run --rm letterhead-createdb
+direnv exec . sh -c 'cd letterhead-api && DATABASE_URL="postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@localhost:5435/letterhead" cargo run -p letterhead-api -- migrate'
 (cd hours-api && direnv exec . bun run db:deploy)
 """
 # specs/20261117-legal-entities (T9): copy the CRM's legal details into the legal-entity registry (auth). LOCAL compose
