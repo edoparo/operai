@@ -552,7 +552,7 @@ Reading the list:
 
 ## Closing
 
-- [ ] T50: All gates green; QE, security review and eval pass; spec status → done via `/wellforge:done` — refs: AC-1.1, AC-1.2, AC-1.3, AC-1.4, AC-1.5, AC-2.1, AC-2.2, AC-2.3, AC-2.4, AC-2.5, AC-2.6, AC-2.7, AC-3.1, AC-3.2, AC-3.3, AC-3.4, AC-4.1, AC-4.2, AC-4.3, AC-5.1, AC-5.2, AC-5.3, AC-5.4, AC-5.5, AC-6.1, AC-6.2, AC-6.3, AC-6.4, AC-7.1, AC-7.2, AC-7.3, AC-7.4, AC-7.5, AC-8.1, AC-8.2, AC-9.1, AC-9.2, AC-9.3, AC-9.4, AC-9.5, AC-9.6, AC-9.7, AC-9.8, AC-9.9, AC-9.10, AC-9.11, AC-9.12, AC-9.13, AC-9.14, AC-9.15, AC-9.16, AC-9.17 — deps: T14, T47, T49, T70, T71
+- [ ] T50: All gates green; QE, security review and eval pass; spec status → done via `/wellforge:done` — refs: all ACs — deps: T14, T47, T49, T70, T71
   - touch: `specs/20261117-legal-entities/spec.md`
   - agent: orchestrator
   - done when: `/wellforge:done 20261117-legal-entities` accepts: every task checked, QE PASS, no open high in the

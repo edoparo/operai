@@ -516,6 +516,6 @@ pool; it also holds the `worker` mode).
 
 ## Closing
 
-- [ ] T36: All gates green; QE, OWASP review and eval pass; spec status → done via `/wellforge:done` — refs: all — deps: T9, T17, T26, T31, T34, T35, T38, T40, T41, T43, T45, T46, T47, T48, T49, T50, T51, T52, T53, T54
-  - touch: `specs/20261116-letterhead-service/spec.md`, `specs/20261116-letterhead-service/qe-report.md`, `specs/20261116-letterhead-service/security-review.md`, `specs/20261116-letterhead-service/eval-report.md`, `letterhead-api/CHANGELOG.md`, `.changeset/*`
+- [ ] T36: All gates green; QE, OWASP review and eval pass; spec status → done via `/wellforge:done` — refs: all ACs — deps: T9, T17, T26, T31, T34, T35, T38, T40, T41, T43, T45, T46, T47, T48, T49, T50, T51, T52, T53, T54
+  - touch: `specs/20261116-letterhead-service/*`
   - done when: `/wellforge:done 20261116-letterhead-service` accepts. That means every task is checked, QE gives PASS, the owasp review has no open high, the eval report is fresh and passing, and changesets exist for letterhead-api, letterheads-ui, crm-api, crm-ui, auth, shell and operai-ui.
