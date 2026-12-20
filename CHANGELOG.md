@@ -1,5 +1,12 @@
 # Operai — suite changelog
 
+## operai 0.23.0 — 2026-12-20
+
+- @operai/auth → 0.13.0 (minor)
+- @operai/hours-api → 0.3.0 (minor)
+- @operai/hours-ui → 0.4.0 (minor)
+- @operai/meetings-api → 0.7.0 (minor)
+
 ## operai 0.22.0 — 2026-12-18
 
 - @operai/activities-api → 0.6.1 (patch)
