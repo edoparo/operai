@@ -2,10 +2,11 @@
 spec: 20261116
 stage: security
 date: 2026-12-21
-revision: 0982424275fa71601a1d96fd20f3773e2ad61deb
+revision: cefbb886c43d1f5025ba990596134d0bbf63c4c8
 scope: full
 verdict: PASS WITH NOTES
 trace_verdict: PASS
+rounds: round 2 at 0982424 (PASS WITH NOTES), round 3 at cefbb886 (PASS WITH NOTES, below; supersedes round 2)
 supersedes: security-review.md (2026-11, REVIEW REQUIRED)
 ---
 
@@ -75,3 +76,39 @@ F11 and F13 are owner or acceptance decisions rather than defects.
 - **N5:** `LH_WORKERS=2` serialises interactive work onto one worker: capacity, not a vulnerability.
 - **N7:** stale `out_of_scope` comment at `crm-ui/src/lib/crmApi.ts:495-496`.
 - **N8:** the `{id}` try-preview route answers 404 before body validation; reveals nothing beyond `GET /offer-templates/{id}`.
+
+## Round 3 (2026-12-21, at `cefbb886`)
+
+Re-review after fix round 3 (QE D7–D11), run beside QE round 4 on the same revision. Static read; no build, test, write or
+database. **This time the dependency audits were run.**
+
+**Verdict: PASS WITH NOTES.** 0 critical, 0 high, 0 medium, 8 low, 4 info: the open items of round 2, nothing new.
+
+**What changed since `0982424`** (lockfiles, specs, `.forge` and changesets aside): four test files
+(`crm-api/src/entity-profiles/letterheadUse.test.ts`, `letterhead-api/api/tests/pool.rs`, `letterhead-api/api/tests/render.rs`,
+`shell/e2e/letterheads-access.spec.ts`), no production path; `letterhead-api/Cargo.lock` patch bumps (serde_json 1.0.157, url 2.5.9,
+form_urlencoded 1.2.3, serde/serde_core/serde_derive 1.0.230, pin-project-lite 0.2.19); the 13 frontend lockfiles (vite 8.3.8,
+cross-spawn 7.1.2, operai-ui postcss dedupe). Nothing under `letterhead-api/api/src`, `letterhead-api/engine`, `letterheads-ui/src`,
+`.github/workflows/letterhead-api.yml` or the scoped TypeScript files changed, so round 2's findings and evidence stand.
+
+**Dependency audits**
+
+- `cargo-audit` 0.23.0, the CI job's command (`--deny unsound --deny yanked`, ignores RUSTSEC-2026-0194, -0195, -0459): **exit 0**,
+  509 crates, no vulnerability, unsound or yanked crate. 7 allowed "unmaintained" warnings (bincode RUSTSEC-2025-0141, chrono
+  RUSTSEC-2026-0543, paste RUSTSEC-2024-0436, rustybuzz RUSTSEC-2026-0206, ttf-parser RUSTSEC-2026-0192, unsafe-libyaml
+  RUSTSEC-2024-0449, yaml-rust RUSTSEC-2024-0320): hygiene, no exploit path found. QE's D7 fixes are in the lockfile.
+- `pnpm audit`: no critical in letterheads-ui, crm-ui, operai-ui or shell. Highs, none reachable from shipped code:
+
+| App | High | Which | Reachable in production |
+|---|---|---|---|
+| letterheads-ui | 1 | `ws` via `@module-federation/vite` › dts-plugin | No: build/dev tooling |
+| crm-ui | 1 | the same `ws` | No |
+| operai-ui | 1 | `ws` via Storybook | No: Storybook only |
+| shell | 17 | brace-expansion, js-yaml, nanoid, postcss, browserslist, source-map-js (eslint, typescript-eslint, postcss, autoprefixer, tailwind) and the same `ws` | No: lint and build time; none is in the browser bundle or a runtime server |
+
+  Hygiene follow-up (not blocking): bump the dev-tool chains (eslint, postcss, `@module-federation/vite`) when convenient.
+
+**F1–F15 / N1–N8 at `cefbb886`:** unchanged from round 2 (files unchanged): F2, F3, F4, F8 fixed (F8's command now reproduced
+locally, clean); F1 low residual (= N1, N6); F5, F6, F7 open low; F9 and F10 (= N3) partly fixed, low; F11 open, acceptable (record
+as accepted); F12, F13 owner decisions; F14 confirm `ams` in the console before go-live; F15 holds; N2, N4, N5, N7, N8 info. The
+recommendations of round 2's notes stand as written. Not checked: whether CI's `advisories` job is green on `cefbb886`.
