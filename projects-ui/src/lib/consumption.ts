@@ -35,11 +35,14 @@ export const OVER_PERCENT = 100
 export const SCALE_END_PERCENT = 125
 /** A date within this many days is near (D89): the same as specs/20261112-project-alerts. */
 export const NEAR_DAYS = 30
-/** Where the two thresholds sit, as percent of the bar's length: 80 % and 100 % of the reference on a 0–125 % scale (AC-5.14). */
-export const BAR_MARKS = { closeToLimit: 64, over: 80 } as const
-
 /** The bar's length, as the percent its positions are given in. */
 const BAR_END = 100
+
+/** Where a percent of the reference sits on the bar, whose scale ends at `SCALE_END_PERCENT` of the reference (D86). */
+const onBar = (percentOfReference: number): number => (BAR_END * percentOfReference) / SCALE_END_PERCENT
+
+/** Where the two thresholds sit, as percent of the bar's length: 80 % and 100 % of the reference on a 0–125 % scale (AC-5.14). */
+export const BAR_MARKS = { closeToLimit: onBar(CLOSE_TO_LIMIT_PERCENT), over: onBar(OVER_PERCENT) } as const
 
 /** A man-day is 8 hours (D27). */
 const MINUTES_PER_MAN_DAY = 8 * 60

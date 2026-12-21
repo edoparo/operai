@@ -26,7 +26,7 @@ type Compared = Extract<Drawn, { share: Share | null }>
  */
 function Duration({ minutes }: { minutes: number }) {
   return (
-    <span className="font-mono">
+    <span className="font-mono whitespace-nowrap">
       <span aria-hidden="true">{formatDuration(minutes * 60_000, { style: 'short' })}</span>
       <VisuallyHidden>{formatDuration(minutes * 60_000, { style: 'spoken' })}</VisuallyHidden>
     </span>
