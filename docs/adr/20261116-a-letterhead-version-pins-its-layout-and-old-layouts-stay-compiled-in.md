@@ -117,7 +117,7 @@ This decision is revisited when any of these happens:
 - **Combining marks.** Typst splits combining-mark clusters across lines; `letterhead-api/engine/src/layout/clusters.rs` repairs this after layout, with the PDF drawing unchanged.
 - **Unbreakable stretches.** UAX#14 unbreakable stretches are set as boxed chains.
 - **Table header.** A header with no room for a body line becomes an ordinary first row.
-- **Frame geometry (layout 1).** The frame sits 3 mm from the body and 5 mm from the page edge (`FRAME_GAP_MM`, `FRAME_EDGE_MM` in `engine/src/layout/mod.rs`); fit = margin − 8 mm. Line model: a line is 1 em, baseline 1.2 × spacing × size. Changing any of these is a new layout.
+- **Frame geometry (layout 1).** The frame sits 3 mm from the body and 5 mm from the page edge (`FRAME_GAP_MM`, `FRAME_EDGE_MM` in `engine/src/layout/mod.rs`); fit = margin − 8 mm. Line model: a line is 1 em, baseline 1.2 × spacing × size. Changing any of these is a new layout. *(Since 2026-11-18 the 3 mm gap is the default of a per-frame `gapMm`, not a constant: see the amendment of 2026-12-21.)*
 
 ## Amendment (2026-12-04) — an additive element may join layout 1 when the whole golden corpus stays byte-identical
 
@@ -127,3 +127,10 @@ Decided by the owner, 2026-12-04 (CRM option lines need a box the client can tic
 - **Why layout 1 and not a layout 2.** Every letterhead version saved so far is on layout 1, so a layout 2 would leave every existing letterhead unable to draw the box until someone saved a new version for each entity. The rule this ADR protects is that no line of an existing document moves; a new element that no existing request contains cannot move one.
 - **The condition, and its proof.** An existing layout may gain an element only when the element is new to the content model (no request before it could contain it) AND the whole golden corpus stays byte-identical after the change, with only `layout.lock` re-recorded in the same commit. Here, `LETTERHEAD_GOLDEN_RECORD=all` rewrote `layout-1/layout.lock` alone. A change that alters any existing golden page is still a new layout.
 - **Deploy order.** letterhead-api before crm-api: an older letterhead-api refuses the unknown member (`unknown_member`), so a document is never printed without its box.
+
+## Amendment (2026-12-21) — the frame gap, the document title's look and Inter joined layout 1 by the same rule
+
+Recorded by the owner, 2026-12-21, after the official eval of specs/20261116-letterhead-service found them unrecorded.
+
+- **What changed (2026-11-18, `8e343d04`, `6881e6b9`).** Each header and footer gained `gapMm` (0 to 40 mm), the document title's look gained `look.title` (8 to 36 pt, weight, colour), and Inter joined the closed font list. A version stored without the first two gets exactly what layout 1 drew before: a 3 mm gap and a 20 pt bold black title.
+- **Why this is not a new layout.** The rule of the 2026-12-04 amendment holds: the members are new (no stored version could hold them), their defaults are the old constants, and the whole golden corpus stayed byte-identical with only `layout.lock` re-recorded in each commit. "Changing any of these is a new layout" (frame geometry, above) still applies to a change of what an EXISTING version draws; making a constant configurable with the constant as its default does not change what any existing version draws.

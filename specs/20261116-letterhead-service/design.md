@@ -1039,3 +1039,10 @@ Drift found while implementing. Each is also marked at its place in the text abo
    preview, its note and its two keys go; the deviation from AC-10.14 is gone with them.
 8. **Stale lines fixed.** Coverage reads 15 flows (F1–F15); the "Which path the UI takes" bullet no longer
    says Try the wizard is outside this design.
+
+9. **Controls added after the design (2026-11-18; recorded 2026-12-21, owner, spec A7–A9).** Each header and footer
+   card has a **Distance from the body (mm)** number input (0 to 40, hint with the bounds, refused value named like
+   every bound; S4), after the vertical alignment and before the rule. The look of the document has a **Document title** group (size,
+   bold, colour, the heading groups' controls and errors) after the heading levels. The three font selects list
+   **Inter**. No new state, flow or dialog; keyboard and labels are those of the neighbouring inputs. A10 (the
+   option-line box) has no configurator control: it is content, set by the CRM.

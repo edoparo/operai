@@ -102,7 +102,8 @@ PDF, so that what the person previewed is what the PDF contains.
   same text on each page and the same position of every line, apart from the PDF's creation
   metadata.
 - **AC-1.5** The service renders these blocks: heading (levels 1 to 3), paragraph (runs of
-  text with bold, italic and underline), list (bulleted or numbered), table (a header row,
+  text with bold, italic and underline; optionally a box a reader ticks by hand, drawn once
+  before its text as a square outline, A10), list (bulleted or numbered), table (a header row,
   cells that hold paragraphs or lists, relative column widths), image, page break. A fixture
   that uses each block type renders with every block present, once, in order. *(owner for the
   block types; runs, header row and column widths proposed — to confirm, O14)*
@@ -241,8 +242,11 @@ documents look as they should without a developer.
   footer text has its own look, chosen from a closed set: size (6 to 14 pt), weight (regular or
   bold) and colour (a six-digit hexadecimal value); a value outside it is refused naming the
   line. Each header and each footer sets the vertical alignment of its three zones, top or
-  bottom, so that a one-line zone can sit level with the last line of a longer one.
-  *(owner: free text; zones kept, O8; four lines, line look and alignment by amendments A1–A3)*
+  bottom, so that a one-line zone can sit level with the last line of a longer one. Each header
+  and each footer sets its distance from the body, 0 to 40 mm; a version stored without one
+  keeps the 3 mm layout 1 always drew, and the fit check above counts that distance.
+  *(owner: free text; zones kept, O8; four lines, line look and alignment by amendments A1–A3;
+  distance from the body by A8)*
 - **AC-5.3** Given a render in which a placeholder's value makes a header or footer taller than
   its margin, then the render is refused with 422 `header_overflow` or `footer_overflow`; the
   header or footer is never drawn over the body or cut. (Long text first wraps inside its zone.)
@@ -273,7 +277,8 @@ documents look as they should without a developer.
   each heading level its size (8 to 24 pt), weight (regular or bold) and colour; the body
   text's size (8 to 14 pt) and line spacing (1.0 to 2.0); the table's header-row background
   colour, whether cell borders are drawn, and their colour; the list marker (bullet or dash for
-  bulleted lists). A value outside its bounds, or a colour that is not a six-digit hexadecimal
+  bulleted lists); the document title's (the `title` named style) size (8 to 36 pt), weight and
+  colour, in the heading font, which is 20 pt bold black for a version stored without it (A9). A value outside its bounds, or a colour that is not a six-digit hexadecimal
   value, is refused naming the option. A document rendered with a version prints the block
   types with that version's look, and the named styles of AC-1.7 are defined on top of it.
   *(owner, O14: the configurator sets the blocks' look; the option set and bounds proposed — to
@@ -332,9 +337,9 @@ header and choose its fonts, so that documents carry the entity's identity.
 - **AC-7.5** The letterhead's fonts are chosen from a closed list bundled with the service; a
   name outside it is refused. The service never fetches a font when it renders. Every font of
   the list prints Italian, French and German letters with accents, "€", "CHF" and the
-  typographic apostrophe. The list holds the suite's fonts (DM Sans, DM Mono, Syne) and wellD's
-  brand fonts (Ubuntu, Noto Serif), each with a licence that allows embedding in a PDF; a font whose licence does not allow it is
-  not on the list. *(owner, O7)*
+  typographic apostrophe. The list holds the suite's fonts (DM Sans, DM Mono, Syne), wellD's
+  brand fonts (Ubuntu, Noto Serif) and Inter (SIL OFL 1.1), each with a licence that allows embedding in a PDF; a font whose licence does not allow it is
+  not on the list. *(owner, O7; Inter by A7)*
 - **AC-7.6** A character that the chosen font does not hold prints a visible replacement mark,
   the render is not refused, and the answer states how many such characters there were, never
   which. *(owner, O11)*
@@ -604,3 +609,15 @@ Recorded from the owner's answers of 2026-11-16 *(owner)*; the plan decides how.
   preview's text with characters left out, each one a character the font lacks, at most as many
   as reported, never changed, added or reordered; equality stays required everywhere else, and
   the page count and pixel comparison are unchanged. Not owner-approved; the scope is unchanged.
+- **2026-12-21 — A7 to A10 (owner, Matteo Codogno): behaviour added after the merge, recorded.**
+  Four changes went to `main` outside this spec's workflow; the official eval of 2026-12-21
+  found them unrecorded. Each is additive and keeps every version stored earlier rendering as
+  before (the golden corpus stays byte-identical):
+  A7 Inter joins AC-7.5's closed list (`8e343d04`, `21b8d025`; 15 font files in all);
+  A8 each header and footer sets its distance from the body, 0 to 40 mm, default 3 mm (AC-5.2;
+  `8e343d04`, `21b8d025`), so the frame gap is no longer a constant of layout 1;
+  A9 the document title's look is configurable, 8 to 36 pt, default 20 pt bold black (AC-5.9;
+  `6881e6b9`, `1e948ef9`);
+  A10 a paragraph may carry a box a reader ticks by hand (AC-1.5, `Paragraph.checkbox`;
+  `3fbc8719`), the box of a CRM option line. Its layout rule is the 2026-12-04 amendment of
+  ADR 20261116-a-letterhead-version-pins-its-layout-and-old-layouts-stay-compiled-in.

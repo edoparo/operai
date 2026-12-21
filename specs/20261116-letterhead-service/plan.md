@@ -796,3 +796,22 @@ Test strategy additions (no row above is removed; the 79-AC table stands):
 | AC-5.3 | B-int | service `footer_overflow` → crm-api 409 `letterhead_overflow` with `frame`, `entity`, no value echoed (preview and generate) |
 | AC-10.7 | B-int | third concurrent preview of one person → 429 `preview_busy`, `Retry-After: 1`; switch off → 404 on both preview routes |
 | AC-10.14 | B-int, V-ui | id-less try-preview: pages for an unsaved template, nothing stored, cap and switch apply; a reader without `deal:manage` gets pages on both routes; a person without `deal:financials` → 403; crm-ui: never-saved template and read-only viewer show service pages (T53) |
+
+## Amendment (2026-12-21, owner) — A7 to A10 as built
+
+The spec's A7 to A10 record four changes made after the merge. The contracts, as built:
+
+- **`LetterheadConfig` v1** (`engine/src/config/model.rs`, `bounds.rs`): every header and footer frame has an optional
+  `gapMm` (number, 0 to 40, any value, default `DEFAULT_GAP_MM` = 3); the fit check of AC-5.2 is margin − 5 mm − `gapMm`
+  − rule thickness (`engine/src/layout/mod.rs`). `look` has an optional `title` `{ size: 8–36, bold, color }`, default
+  20 pt bold `000000`, drawn in the heading font for the `title` named style. `Font` gains `"Inter"` (two variable
+  files, `engine/fonts/Inter[opsz,wght].ttf` and the italic, SIL OFL 1.1; 15 font files in all). An out-of-range value
+  is refused naming the member, as every other bound (`config/tests.rs` `frame_gap`, the bounds table test).
+- **Content model** (`engine/src/content/model.rs`, `validate.rs`): a `paragraph` (body or cell) has an optional boolean
+  `checkbox`, serialised only when true; a non-boolean is `wrong_type` at the member (`content/tests.rs` `checkbox`).
+  crm-api sets it on the description of an option line (`src/offers/blocks.ts`). An older letterhead-api refuses it as
+  `unknown_member`, so letterhead-api deploys first.
+- **No new route, table or migration.** The members live in the stored config JSON and in the request content; a
+  version stored before them reads with the defaults, and the golden corpus is unchanged.
+- **letterheads-ui**: a "Distance from the body (mm)" input on each header and footer, a "Document title" group in
+  the look of the document, Inter in the font lists (design.md Amendment 9).
