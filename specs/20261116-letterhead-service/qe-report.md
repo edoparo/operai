@@ -2,10 +2,10 @@
 spec: 20261116
 stage: qe
 date: 2026-12-21
-revision: cefbb886c43d1f5025ba990596134d0bbf63c4c8
+revision: 3b1d5ff685f1659b8fc121b0c87e5e292fd22c1a
 scope: full
-branch: main (rounds 3 and 4); lh/qe (round 1, at b6d2a66c), lh/qe2 (round 2, at af331fbb)
-verdict: FAIL (round 4, 2026-12-21, one deterministic red row, D13: critical cross-spawn advisory left in crm-api and auth; supersedes round 3 FAIL, round 2 PASS and round 1 FAIL)
+branch: main (rounds 3, 4 and 5); lh/qe (round 1, at b6d2a66c), lh/qe2 (round 2, at af331fbb)
+verdict: PASS (round 5, 2026-12-21, scope full, at 3b1d5ff6: D13 closed, every production gate green, 79 of 79 ACs pass; supersedes round 4 FAIL, round 3 FAIL, round 2 PASS and round 1 FAIL)
 ---
 
 # QE report: Letterhead service
@@ -782,3 +782,138 @@ Counts: 79 ACs, 79 with an executed check, 0 FAIL, 74 PASS, 3 PASS with a deploy
 - **Defects:** D13 (medium, FAIL because of it), D12 (info, open).
 - **Pending owner:** T40 and the owner-to-confirm decisions (as in round 3).
 - **Tests added by me:** none. Two throwaway artefacts (a Playwright config keeping three web servers, a `direnv` stub) were not committed and are gone / outside the tree.
+
+## Round 5 (2026-12-21)
+
+Revision `3b1d5ff685f1659b8fc121b0c87e5e292fd22c1a` (main = origin/main, short `3b1d5ff6`), scope **full**, rigor production, run after `753fa5dd` (T40 done, AC-8.4 and
+AC-10.4 evidence amended by the owner), `677bbe32` (D13 fix: cross-spawn 7.1.2 in `auth/bun.lock` and `crm-api/bun.lock`) and `3b1d5ff6` (a run trace). Between `cefbb886`
+(round 4) and this revision no file under `letterhead-api/`, `letterheads-ui/`, `crm-ui/`, `crm-api/src`, `auth/src`, `shell/`, `operai-ui/` or `.github/` changed
+(`git diff --stat cefbb886 HEAD` over those paths is empty), so round 4's product results are re-run here, not assumed. Same host as round 4 (macOS arm64, Rust 1.100.0,
+bun 1.4.5, node 24.22.1, Playwright 1.61.1). My own stack: containers `lh-qe5-pg` (Postgres 17, :5495) and `lh-qe5-minio` (:9095); databases `letterhead_test`,
+`letterhead_svc_lh_qe5`, `letterhead_svc_lh_qe5b`, `auth_lh_qe5`, `auth_test_lh_qe5`, `crm_lh_qe5`, `crm_test_lh_qe5`, `activities_lh_qe5`; buckets `letterhead`,
+`letterhead-test-qe5`, `crm-qe5`, `activities-qe5`; services on 13001 (auth), 18084 (crm-api), 18087 (activities-api), 18088 (letterhead-api, a release binary of this
+tree), previews on 15173 / 15181 / 15186. Every Playwright run had my own auth and CRM database URLs exported, a `direnv` stub first on `PATH` and a throwaway config
+`shell/playwright.qe5.config.ts` (the repo's config with the web-server list cut to the shell, crm-ui and letterheads-ui), deleted afterwards.
+
+### Verdict: PASS
+
+D13 is closed by an executed check and nothing it touched broke. All 79 ACs have an executed check or, for the five that waited on T40, a recorded deployed
+measurement that I judged and could not reproduce (I cannot reach production and did not call it). Every production gate is green. CI at the judged commit is green
+(with a note on what it did and did not run). One new observation (a clock-boundary flake in a crm-api test, O5) and the standing E9 and D12.
+
+| Check | Threshold | Actual | Result |
+|---|---|---|---|
+| D13: dependency audit, Bun backends (`bun audit` in `auth` and `crm-api`) | 0 critical | **0 critical in both.** auth: 17 vulnerabilities (11 high, 4 moderate, 2 low; was 20 with 1 critical); crm-api: 5 (3 high, 2 moderate; was 8 with 1 critical). The lockfile diff of `677bbe32` is exactly cross-spawn 7.0.6 to 7.1.2 in both files, nothing else | ✓ (D13 closed) |
+| auth `tsc --noEmit`; `bun test` (own database `auth_test_lh_qe5`) | clean / all green | clean; 1 779 pass, 36 skip, 0 fail (same as round 4) | ✓ |
+| crm-api `tsc --noEmit`; shared copies (`bun scripts/check-shared-copies.ts` at the repo root, and its test) | clean | clean; 38 groups in sync; 33 tests pass | ✓ |
+| crm-api `bun test` (own database `crm_test_lh_qe5`) | all green | first full run: 2 406 pass, 4 skip, 2 fail (E9 and O5, below); second full run: **2 407 pass, 4 skip, 1 fail (E9 only)**, identical to round 4. O5's test passes 3 of 3 alone (48 of 48 in its file) | ✓ (E9, O5) |
+| Contract test against my letterhead-api (`LETTERHEAD_REQUIRE_CONTRACT=1`, a service token minted at my auth, service database with an active letterhead for both entities) | green | 7 pass, 0 fail, 570 expects | ✓ |
+| letterhead-api `cargo fmt --all --check` | clean | rc 0 | ✓ |
+| letterhead-api `cargo clippy --workspace --all-targets --locked -D warnings` | 0 | rc 0 | ✓ |
+| letterhead-api `cargo test --workspace --locked --no-fail-fast -- --skip conformance::` (DB and S3 required, `LETTERHEAD_REQUIRE_DB_TESTS=1`, real pg_dump 17 through `docker exec`, `LETTERHEAD_RESIDUE_REQUIRE_PG_DUMP=1`, `LETTERHEAD_REQUIRE_PDFIUM=1`) | all green | rc 0: 753 passed, 0 failed, 1 ignored (the manual script). No O4 race this time | ✓ |
+| Conformance with pdfium 8125 | pixel diff <= 0.5 %, text equal, 1 pt control fails | max 0.3396 % (margin 0.1604, unchanged); 2 tests pass | ✓ |
+| Worst-case tests in release, the CI step's own command (`LETTERHEAD_WORST_CASE_TESTS=1 cargo test --release -p letterhead-api --locked --test pool --test render -- --test-threads=1`) | green | pool 38 of 38, render 41 of 41, rc 0 | ✓ |
+| Advisory scan (the `advisories` job's own command: cargo-audit 0.23.0, advisory database refreshed to 1 673 advisories, the same three ignores, `--deny unsound --deny yanked`) | rc 0 | rc 0; only the 7 allowed "unmaintained" warnings (bincode, paste, rustybuzz, ttf-parser, unsafe-libyaml, yaml-rust and one chrono notice). Ignore-facts: `cargo tree -i libsqlite3-sys` prints nothing; the only parent of quick-xml 0.38.4 is `citationberg` | ✓ |
+| CI on the judged commit (`gh run list`, `3b1d5ff6`) | green | `letterhead-api` run 50885989728: `changed paths` success; `fmt, clippy, tests, golden corpus, conformance` **skipped** and `advisory scan` **skipped** (the workflow's path filter: this commit changed no file under `letterhead-api/` or the workflow); `changeset-check` run 50885989800 success. No other workflow ran (nothing pending, nothing red). The heavy jobs last ran, green, at `cefbb886` (run 50839712718), whose letterhead-api tree is byte-identical to this revision's; I re-ran all of their commands locally (rows above). `meetings-eval-live` run 50783440091 (commit `0982424`) is an old pending run of an unrelated workflow | ✓ (heavy jobs skipped by design, evidence at `cefbb886` plus the local re-run) |
+| Secret scan (betterleaks, the repo's allowlist) | 0 real secrets | `betterleaks git` over `cefbb886..HEAD` (the three new commits): no leaks. `betterleaks dir` over a `git archive` of the tracked content of letterhead-api, letterheads-ui, crm-ui/src, crm-api/src, auth/src, shell/src, operai-ui/src, .github: 16 hits, the same count as round 4 and the same content (no file under those paths changed), all placeholders (compose / test database URLs, service-container passwords in the workflow, fake credentials inside tests) | ✓ |
+| Dependency audit, JavaScript, 13 frontends (`pnpm audit --audit-level=critical`, plus the JSON critical count) | 0 critical | rc 0 and 0 critical in every one (shell, estimai-ui, refund-ui, admin-ui, notify-ui, inventory-ui, crm-ui, meetings-ui, projects-ui, letterheads-ui, accounting-ui, hours-ui, operai-ui) | ✓ |
+| operai-ui lint / `tsc -b` / tests | green | rc 0 / rc 0 / 431 pass (35 files) | ✓ |
+| letterheads-ui lint / `tsc -b` / tests | green | rc 0 / rc 0 / 566 pass (25 files) | ✓ |
+| crm-ui lint / `tsc -b` / tests | green | rc 0 / rc 0 / 1 876 pass (101 files) | ✓ |
+| shell lint / `tsc -b` / tests | green | rc 0 / rc 0 / 770 pass (48 files) | ✓ |
+| `check-react-skew.mjs`; `check-changeset.test.mjs`; `check-changeset.mjs` (CI mode, `cefbb886..3b1d5ff6`) | OK | OK; 7 pass, 0 fail; "app code changed under auth, crm-api, matched changeset(s): .changeset/bun-services-cross-spawn-d13.md" | ✓ |
+| `bun test tools/env-doctor/` | green | 310 pass, 0 fail | ✓ |
+| Shell e2e, letterheads (access, browser contract, versions, configurator), real Chromium through the shell | green | **22 passed, 0 failed** (2.5 min) | ✓ |
+| Shell e2e, T34 `crm-offer-wizard-service.spec.ts` (fresh service database `..._qe5b`, switch on, the spec's own relay; the "no letterhead" journey ran) | green | 9 passed, 0 skipped (43.7 s) | ✓ |
+| design.md: states, a11y, reuse | all designed states present | walked by the 31 journeys above (empty entity, read-only, versions, history, conflict, refused values, preview-pane states, retries, not configured, Try the wizard); unit axe checks green; no new component duplicates a library one | ✓ |
+| Exploratory UI pass | designed flows walked | the 31 Playwright journeys are the pass (real shell, real services); no separate manual session | ✓ |
+| Mutation (changed lines) | production: the gate's threshold | `ADVISORY - not run`, as in rounds 3 and 4: the feature is merged (the merge-base diff of HEAD is empty), cargo-mutants is not installed, Stryker over 566 + 1 876 tests was not started. No survivors triaged | ADVISORY |
+| Local latency, 10 pages (supporting; round 4's run, nothing under `letterhead-api/` changed) | preview p95 < 1 s, PDF p95 < 3 s | not re-measured here; round 4: preview p95 93 ms, PDF p95 41 ms. The deployed record below is what counts | supporting |
+| Deployed measurements and regions (AC-1.9, AC-1.10, AC-3.8; AC-8.4 and AC-10.4 by the amended T40) | the owner's record meets the ACs | judged from `spike.md` § Measured on the deployed service (T40) and `tasks.md` T40, below; **not reproduced by me, I cannot reach production and called nothing** | ✓ (record judged) |
+
+### The five ACs that waited on T40, judged against the record
+
+What I read: `tasks.md` T40 (amended 2026-12-21 by the owner, Done 2026-12-21) and `spike.md` § "Measured on the deployed service (T40, 2026-12-21)" and § Not measured.
+
+| AC | Requirement (spec.md) | Recorded evidence | Judgement |
+|---|---|---|---|
+| AC-1.9 | 10-page preview reply < 1 s at p95, on the deployed service, one caller at a time | 50 renders of a 10-page, 127-block document (`offer-it` x 2.35, 23 889 bytes) against `https://letterhead-api.operai.welld.io`: client p95 **662 ms** (p50 515, cold 589, max 755), the service's own `ms=` p95 **324 ms**; run 2026-12-21 16:33 UTC from a laptop in Switzerland, so the client figure includes the network and a 0.86 MB answer | **PASS** on the record (two measures agree, 662 ms is 34 % under the limit; server margin 3x) |
+| AC-1.10 | 10-page PDF reply < 3 s at p95, same measure | 50 renders: client p95 **622 ms** (max 1 286 ms, one outlier; server max 218 ms), server p95 **206 ms** | **PASS** on the record (a 4.8x margin client side) |
+| AC-3.8 | EU region, `no-store` on every render answer | service `letterhead-api` and its Postgres in `europe-west4-drams3a`, bucket `letterhead` in `ams` (both EU); `no-store` seen live in earlier rounds and re-run in the integration tests here (753 green); residency guard tests green | **PASS** (region from the record, header and guard from executed tests) |
+| AC-8.4 | the configurator preview follows an edit within 2 s at p95 (the AC does not say "deployed") | owner decision recorded in T40: the local end-to-end proxy of T34 is the evidence, worst p95 **1.33 s** (configurator 4 pages: 466 / 476 ms); the configurator e2e journey ("the preview follows an edit without saving", keyboard-only) ran green here | **PASS** on the amended T40; the AC text does not require a deployed run, so no spec amendment is needed |
+| AC-10.4 | the wizard preview follows the draft within 2 s at p95 | same record: 10 pages 524 / 546 ms, the 25-page worst case **1 323 / 1 330 ms**; `crm-offer-wizard-service` journeys (9) green here, the "previous pages stay, never blank" ones included | **PASS** on the amended T40, with the note below |
+
+Note on AC-10.4 (not a defect): `spike.md` itself says the deployed service is about 2x slower server-side than the local proxy, so the 25-page worst case (1.33 s locally,
+908 / 987 ms of it the service's own time) could approach or pass 2 s deployed. The owner accepted this on 2026-12-21 and left the CRM switch off (`LETTERHEAD_SERVICE_ENABLED`
+still off in production), so no user sees it; the record asks for it to be timed by hand when the switch is turned on. I leave that as an open owner follow-up (O6), not a QE row.
+
+### Closure
+
+| Defect | Fix | Check run here | Result |
+|---|---|---|---|
+| D13 critical cross-spawn advisory in auth and crm-api (medium) | `677bbe32`: cross-spawn 7.1.2 in both `bun.lock` | `bun audit`: 0 critical in both (above); lockfile diff is that one line per file; auth `tsc` clean and 1 779 pass; crm-api `tsc` clean, 2 407 pass, only E9; shared copies and contract test green; CI `changeset-check` green with the new changeset | **Closed** |
+| D12 (info) | none | `crm-api/src/offers/contentSchema.ts` still says "a disconnect does not cancel the request"; the per-person cap is still 2 | **Open, unchanged** |
+
+### Defects
+
+None open that fails a gate. D12 (info) stays open: the crm-api preview slot is held until the service answers, and `contentSchema.ts:67` words it as above.
+
+### Environment faults and notes (not defects)
+
+- **E9** (unchanged) `crm-api/src/offer-drafts/offerDrafts.preview.test.ts` "refuses to start with the switch on and no URL or no service client to reach it" fails here with
+  `Expected: 1, Received: 0` on the "no service client" case: the child process runs in `crm-api/`, where bun loads the developer's local environment file, which holds a
+  service client id. It is the one failing test of the crm-api suite, as in rounds 3 and 4. A clean checkout has no such file.
+- **O5 (new, observation, test flake, not product).** In the first full crm-api run `generation.letterhead.test.ts` "with the switch on > takes the pages from the service: its
+  bytes are the offer's PDF ..." failed at line 236 (`expect(Buffer.from(stored).equals(Buffer.from(await servicePdf()))).toBe(true)`); it passed in the second full run and 3 of 3
+  alone (48 of 48). Root cause, shown with a script: the test builds the fake service's PDF twice (once when the fake answers, once for the comparison) with `pdf-lib`, whose
+  `PDFDocument.create()` stamps CreationDate and ModDate from `new Date()` at one-second resolution; two documents made back to back are byte-equal, two made across a second
+  boundary are not (script result: equal across 1.1 s: false; equal back to back: true). So the test fails whenever the clock second ticks between the two calls, a small chance
+  per run (the test took 70 ms). It is not new in this commit range (the file is unchanged) and the product is unaffected; it is a latent flake that could redden CI once. Fix
+  for a dev agent, not me: pass `{ updateMetadata: false }` / set the dates in `servicePdf()`, or build the expected PDF once and reuse its bytes.
+- **E11** (unchanged) the contract test needs a letterhead-api database in which both entities have an active letterhead; after T34's journeys welld_it has none in the fresh
+  database, so I ran the contract test against the other service database (the one the configurator e2e saved both letterheads into).
+- **Isolation incident: none.** One slip, caught before any effect: my first Playwright start sourced a stale copy of my own stack script that still named round 4's
+  database port 5494, where nothing listens, so the fixture failed with ECONNREFUSED at once and wrote nowhere; I fixed the script and re-ran. No dev database, bucket or
+  production service was touched.
+
+### Observations (not defects)
+
+- **O2** The conformance margin is 0.1604 points (0.3396 % against 0.5 %), unchanged.
+- **O6** (owner follow-up) Time the 25-page wizard preview by hand when crm-api's `LETTERHEAD_SERVICE_ENABLED` is turned on (see the note under AC-10.4).
+- The heavy CI jobs were skipped at `3b1d5ff6` by the workflow's path filter, so the last CI run of the Rust service is `cefbb886`'s. That is correct behaviour; anyone reading "green" for this
+  commit should read it as "nothing to run", backed by the identical tree.
+
+### AC results (79)
+
+| AC | Result | Proof that ran here |
+|---|---|---|
+| 1.1 to 1.8 | PASS | api integration (render, preview), conformance (max 0.3396 %), golden second render identical, layout pinning, contract test (7 / 570) |
+| 1.9 | PASS | deployed p95 662 ms client / 324 ms server, from the T40 record (judged, not reproduced) |
+| 1.10 | PASS | deployed p95 622 ms client / 206 ms server, from the T40 record (judged, not reproduced) |
+| 2.1 to 2.4 | PASS | golden injection property and fuzz, engine world log, worker tests, image `url` / `path` refusal |
+| 3.1 to 3.6 | PASS | byte-identical 401s, log test, refusals (413, 422, 301 pages), worst-case table tests (release, pool 38 / 38, render 41 / 41), reserved PDF slot, killed idle worker replaced (AC-3.4) |
+| 3.7 | PASS | residue test with real pg_dump 17 |
+| 3.8 | PASS | residency guard tests, `no-store` in the render tests, regions `europe-west4-drams3a` and `ams` from the T40 record |
+| 4.1 to 4.9 | PASS | write, restore, router table, trigger refusals on real Postgres, TRUNCATE refused, change rows, `version_conflict`, `unknown_entity`, layout pinning |
+| 5.1 to 5.9 | PASS | bounds, first and last page variants, rule, "Pagina {page} di {pages}", it / en, look options, `footer_overflow` |
+| 6.1 to 6.6 | PASS | catalog, escapes, `missingPlaceholders`, address join, bracket segments; no `entityData`, residue |
+| 7.1 to 7.7 | PASS | sniffing, SVG corpus, size limits, 13 pinned fonts, glyph rule, background |
+| 8.1 | PASS | auth seed; access e2e 6 of 6 (link in the Settings group) |
+| 8.2, 8.3, 8.5 to 8.9 | PASS | 403 and `out_of_scope`, keyboard flow and labels, "(SAMPLE)" and registry details, PagePreview and `useLatestResult` tests, history, leave guard and Italian, auth seed |
+| 8.4 | PASS | configurator e2e (preview follows an edit without saving, keyboard only); p95 per the amended T40 (T34 proxy, worst 1.33 s; configurator 476 ms) |
+| 9.1 to 9.3 | PASS | expense table for `welld_ch`, schema-name test, the service names no caller |
+| 10.1 | PASS | crm-api tests (generation.letterhead 48 of 48 alone), contract test, T34 e2e; T35 sign-off recorded (`signoff/README.md`, owner, 2026-11-17) |
+| 10.2, 10.3, 10.5, 10.6, 10.8 to 10.13 | PASS | crm-api tests, contract test (7 / 570), UI tests, T34 e2e |
+| 10.4 | PASS | crm-api, UI, T34 e2e; p95 per the amended T40 (T34 proxy, worst 1.33 s) |
+| 10.7 | PASS | crm-api, UI, T34 e2e (service stopped mid-session: notice, pages stay, Try again works) |
+| 10.14 | PASS | crm-api, UI, T34 e2e (saved, never saved and read-only viewer) |
+
+Counts: 79 ACs, 79 with an executed check or a judged record, **79 PASS, 0 FAIL, 0 waiting**.
+
+### Remaining
+
+- **Defects:** none that fails a gate. D12 (info, open).
+- **Owner follow-ups:** O6 (time the 25-page preview when the CRM switch goes on), the owner-to-confirm decisions of round 3, and, for a dev agent, the O5 test flake (low).
+- **Mutation:** ADVISORY, not run, for the standing reason.
+- **Tests added by me:** none. Throwaway artefacts (a Playwright wrapper config, a `direnv` stub, a two-line pdf-lib script) were not committed; the config is deleted, the stub and script live in the session scratchpad.
+- **Isolation and cleanup:** services on 13001, 18084, 18087, 18088 and the three previews were stopped (no listener left on any of those ports); containers `lh-qe5-pg` and `lh-qe5-minio` were removed, which removed all my databases and buckets; `shell/playwright.qe5.config.ts` deleted. I changed no tracked file except this one and committed nothing. `git status` at the end shows `specs/20261116-letterhead-service/security-report.md` as modified: not by me (the parallel security run).

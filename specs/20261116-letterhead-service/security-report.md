@@ -2,11 +2,11 @@
 spec: 20261116
 stage: security
 date: 2026-12-21
-revision: cefbb886c43d1f5025ba990596134d0bbf63c4c8
+revision: 3b1d5ff6
 scope: full
 verdict: PASS WITH NOTES
 trace_verdict: PASS
-rounds: round 2 at 0982424 (PASS WITH NOTES), round 3 at cefbb886 (PASS WITH NOTES, below; supersedes round 2)
+rounds: round 2 at 0982424 (PASS WITH NOTES), round 3 at cefbb886 (PASS WITH NOTES), round 4 at 3b1d5ff6 (PASS WITH NOTES, below; supersedes rounds 2 and 3)
 supersedes: security-review.md (2026-11, REVIEW REQUIRED)
 ---
 
@@ -112,3 +112,22 @@ cross-spawn 7.1.2, operai-ui postcss dedupe). Nothing under `letterhead-api/api/
 locally, clean); F1 low residual (= N1, N6); F5, F6, F7 open low; F9 and F10 (= N3) partly fixed, low; F11 open, acceptable (record
 as accepted); F12, F13 owner decisions; F14 confirm `ams` in the console before go-live; F15 holds; N2, N4, N5, N7, N8 info. The
 recommendations of round 2's notes stand as written. Not checked: whether CI's `advisories` job is green on `cefbb886`.
+
+## Round 4 (2026-12-21, at `3b1d5ff6`)
+
+Re-review after fix round 4 (D13) and T40. Static read plus dependency audits and a CI check; no build, test, write or database.
+
+**Verdict: PASS WITH NOTES.** 0 critical, 0 high, 0 medium, 8 low, 4 info: the open items of rounds 2 and 3, nothing new.
+
+**What changed since `cefbb886`:** `git diff --stat cefbb886..3b1d5ff6 -- letterhead-api letterheads-ui crm-api/src crm-ui/src auth/src shell/src operai-ui/src .github .railway` prints nothing, so the feature's code, workflow and IaC are unchanged and round 3's conclusions stand. The commits touched `auth/bun.lock` and `crm-api/bun.lock` (cross-spawn 7.0.6 to 7.1.2, one line each, with a changeset), two `.forge/runs` traces, and the spec docs (`spike.md`, `tasks.md`, QE and security reports).
+
+**Dependency audits**
+- `cargo-audit` 0.23.0, the CI job's command (`--deny unsound --deny yanked`, ignores RUSTSEC-2026-0194, -0195, -0459) on `letterhead-api/Cargo.lock`: **exit 0**, no vulnerability, unsound or yanked crate; the same 7 allowed "unmaintained" warnings as round 3.
+- `bun audit`: **auth** exit 1, 17 (11 high, 4 moderate, 2 low), **0 critical**; **crm-api** exit 1, 5 (3 high, 2 moderate), **0 critical**. The critical cross-spawn advisory (GHSA-ghv9-86vm-4v8m) is gone (D13 fixed). The highs are fast-uri, mysql2, deepmerge-ts and effect in the Prisma-dev and OpenAPI chains, not feature code; neither service uses MySQL.
+- `pnpm audit`: **0 critical** in letterheads-ui (1 high), crm-ui (1), operai-ui (1) and shell (17), all exit 1 because of highs. The `ws` DoS comes from `@module-federation/vite` dts-plugin or Storybook; the shell's 17 are eslint, postcss, tailwind and similar tooling. None is in the browser bundle or a production server.
+
+**CI on `3b1d5ff6`:** the `letterhead-api` run (50885989728) is success, but only `changed paths` ran; the test and `advisory scan` jobs were skipped (no letterhead path changed). The last run that ran `advisory scan` is `cefbb886` (50839712718): success, with the same `Cargo.lock`, and the local run above agrees.
+
+**Temporary `letterhead-perf` client (`753fa5dd`):** scope `letterhead:render` only, in `SERVICE_CLIENTS` about 3 minutes (16:31-16:34 UTC), secret a Railway variable on auth, never printed or committed. The repo holds only the client id, scope and variable name, no secret. Residue: `caller=system:letterhead-perf` lines in Railway logs, harmless. The reviewer could not verify removal; the main loop did (2026-12-21, after the run): `railway variables --service auth` lists no `LETTERHEAD_PERF_CLIENT_SECRET`, `SERVICE_CLIENTS` holds no `letterhead-perf` entry, and auth's `/health` answers 200. The reviewer also asked whether the run left letterhead rows: `perf/render-perf.ts` calls only `POST /v1/render/preview` and `POST /v1/render/pdf`, which render a request body and store nothing, so no row was written.
+
+**Findings at `3b1d5ff6`:** F2, F3, F4, F8 fixed; F1 residual (N1, N6), F5, F6, F7 open (low); F9 and F10 partly fixed (low); F11 open, recommend recording as accepted; F12 and F13 owner decisions; F14 `ams` now recorded in `spike.md`; F15 holds; N2, N4, N5, N7, N8 info. The recommendations in round 2's notes stand as written. Process note: the temporary-client procedure in `infra/README.md` could add one line, "remove the client entry first, then the variable, and confirm both".
