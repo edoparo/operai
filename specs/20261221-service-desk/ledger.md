@@ -1,7 +1,7 @@
 ---
 topic: Service desk per project — external guests open and follow tickets on a project, wellD answers them
 grilled: 2026-12-21
-target: idea
+target: idea — specs written from it: specs/20261221-service-desk (S1); S2 and S3 to come
 complete: true
 ---
 
@@ -52,6 +52,7 @@ Decided (the user chose):
 - D27 One comment model on every project task: the author may delete their comment (real delete, no trace, D17) and comments are never edited (A11 promoted), on internal tasks as on tickets. Accepted: internal history depends on authors not deleting. Rejected: untouchable history on internal tasks (edit with versions, never delete, as threads D31) — B13b, recommended option chosen
 - D28 A comment written by wellD (on an internal task, or a reply or internal note on a ticket) notifies NO colleague: no in-app, no email. Unchanged: the guest owner is emailed about wellD replies (D2, D16) and a guest reply notifies the ticket assignee (A14). Rejected: assignee and participants in-app (recommended), the same by email — B13c, user's choice
 - D29 Project threads (specs/20261103-project-collaboration) are no longer wanted: comments on every project task (D26) cover the discussion; the spec is to be retired — user, 2026-12-21 (answers O2)
+- D30 A guest can be ERASED on request by an administrator: their email address and name disappear everywhere (lists, ticket ownership, portal); their tickets stay on their projects, each showing "Former guest" as owner; the erasure is final; the same address added back later is a NEW guest who does not see the erased guest's tickets. Removal from every list (not an erasure) still keeps the guest (A6). Rejected: approving S1 with O1 accepted as risk plus a data-in-one-place constraint (recommended), leaving S1 in draft — user, 2026-12-21 (answers O1)
 Delegated (the user deferred to the recommendation):
 Found (read from the repo, not asked):
 - F1 Service desk was left out of the projects spec as a later spec (D1); the SLA of a maintenance project records two priorities, high and normal, each with a take-in-charge time in working days (default 1 and 3), "the future service desk will measure against these numbers" (D10) — specs/20261103-projects/ledger.md, spec.md Non-goals
@@ -86,5 +87,9 @@ Assumed (not load-bearing; strike any that is wrong):
 - A19 The calling application's side (its configuration, an "open a ticket" button, taking the screenshot) belongs to that application's own backlog, not to these Operai specs; any number of applications may use the webhook, and the specs name none of them (user, 2026-12-21: never name a specific application); a webhook ticket carries the same fields as A10 (the screenshot as an image or attachment)
 - A18 Rigor tier `production` for S1 (S2 and S3 may take `mvp`): S1 brings the first principals outside wellD's domains into Operai, a person (F4) and an application (D23), so the security floor and ADRs on both apply at plan time
 - A20 A revoked or wrong webhook key is refused exactly like a missing one; webhook calls are rate-limited per desk
+- A21 Asking a code for an unlisted address looks exactly like asking one for a listed address (no email is sent): the sign-in page never tells who is on a list — added while writing S1, not asked
+- A22 A sign-in code is valid for 10 minutes, works once, and stops working after 5 wrong attempts — added while writing S1, not asked
+- A23 The ticket owner's name (or email address) is shown to every guest of the desk, since every guest reads every ticket (D10); a guest sees a ticket's title, description, attachments, state, owner and opening date only — added while writing S1, not asked
+- A24 Emails to guests are bilingual (Italian and English): a guest's language is unknown before they first sign in — added while writing S1, not asked
+- A25 Erasing a guest removes their identity (email address, name), not what they wrote: a ticket's title, description and attachments stay as written, even if they contain the guest's name; an erasure that cannot remove every reference is refused and changes nothing (activities AC-8.4 posture) — added while writing S1, not asked
 Open (unresolved — each needs an owner):
-- O1 What happens to a guest's personal data (email, name, their tickets' authorship, comments) when they are removed from every list or ask to be erased — owner: Edoardo, with Matteo
