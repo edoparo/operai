@@ -171,9 +171,10 @@ const hourPackageView = (
 
 /**
  * The type-specific `terms` of the `Terms` view: the stored terms of the project's type, absent members `null`. An hour
- * package carries its `currentPeriod` at `today`, the Europe/Zurich business day (specs/20261112-project-hours T3).
+ * package carries its `currentPeriod` at `today`, the Europe/Zurich business day (specs/20261112-project-hours T3). `today`
+ * is required: it is the one day `toTermsView` resolved and also states as `asOf`, never a second read of the clock (AC-5.29).
  */
-export function termsView(row: TermsRow, today: string = businessDay()) {
+export function termsView(row: TermsRow, today: string) {
   switch (row.type) {
     case "fixed_price":
       return {
