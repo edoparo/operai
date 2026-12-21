@@ -1,6 +1,7 @@
 ---
 spec: 20261116
 generated: 2026-11-16
+synced: 2026-12-21
 ---
 
 # Tasks: Letterhead service — one engine that lays out a whole document, for every tool
@@ -10,6 +11,10 @@ Order: service foundation and engine → early deploy and performance gate on Ra
 service routes → auth → shared UI → configurator → CRM API → CRM UI → closing.
 `letterhead-api/` paths: `engine/` = the pure crate, `api/` = the supervisor (HTTP, DB, bucket,
 pool; it also holds the `worker` mode).
+
+Re-synced 2026-12-21 after the spec's A7–A10 and the plan's amendment of that date: they record behaviour
+already built and merged (Inter, the frame's distance from the body, the document title's look, a paragraph's
+tick box), so no task is added, changed or reopened.
 
 ## Foundation
 
