@@ -413,6 +413,9 @@ pub enum TestLayout {
     Hog { mib: usize },
     /// Panics with a marker in its message.
     Panic,
+    /// Exits at once, with no answer: the pool's end of the pipe closes under the job. What a job meets when it
+    /// reaches a worker that is dying (killed, but not yet seen dead by the pool's check).
+    Vanish,
     /// Answers with a JSON description of the worker's process: pid, number of environment variables, arguments.
     /// (As the body of a PDF reply.)
     Probe,

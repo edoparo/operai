@@ -55,6 +55,8 @@ const fake = {
   sleeps: [] as number[],
 };
 
+const SERVICE_PDF_DATE = new Date("2026-01-01T00:00:00Z");
+
 /** The service's PDF: A4 pages that carry their own text, and the service's own title and producer. */
 async function servicePdf(pages = fake.pages): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
@@ -66,6 +68,10 @@ async function servicePdf(pages = fake.pages): Promise<Uint8Array> {
   doc.setTitle("SERVICE-DOCUMENT");
   doc.setProducer("letterhead-api");
   doc.setCreator("letterhead-api");
+  // Fixed dates: pdf-lib stamps the current second otherwise, and the tests compare these bytes with a
+  // second build of the same document (QE O5: a build that straddles a second boundary differed).
+  doc.setCreationDate(SERVICE_PDF_DATE);
+  doc.setModificationDate(SERVICE_PDF_DATE);
   return doc.save({ useObjectStreams: false });
 }
 

@@ -704,9 +704,13 @@ describe("LETTERHEAD_SERVICE_ENABLED is read as the literal \"true\" (env.ts)", 
   };
   const WIRED = { LETTERHEAD_API_URL: "http://localhost:8088", SERVICE_CLIENT_ID: "crm-api", SERVICE_CLIENT_SECRET: "test-secret-test-secret-test-secret-0123" };
 
-  /** `env.ts` evaluated afresh in its own process, as the service starts it. */
+  /**
+   * `env.ts` evaluated afresh in its own process, as the service starts it. `--no-env-file`: Bun would otherwise
+   * load `crm-api/.env` from the cwd on top of `env`, and a developer's `SERVICE_CLIENT_ID` there made the "no
+   * service client" case start (QE E9). The child sees exactly `BASE` plus `extra`.
+   */
   async function boot(extra: Record<string, string>) {
-    const proc = Bun.spawn([process.execPath, "-e", "const { env } = await import('./src/lib/env'); console.log(`switch=${env.LETTERHEAD_SERVICE_ENABLED}`);"], {
+    const proc = Bun.spawn([process.execPath, "--no-env-file", "-e", "const { env } = await import('./src/lib/env'); console.log(`switch=${env.LETTERHEAD_SERVICE_ENABLED}`);"], {
       cwd: crmApi,
       env: { ...BASE, ...extra },
       stdout: "pipe",

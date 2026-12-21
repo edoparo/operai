@@ -173,6 +173,10 @@ fn tests() -> Vec<Test> {
             pool_replaces_a_worker_killed_while_idle,
         ),
         (
+            "pool_answers_worker_failed_when_the_worker_dies_under_the_job_and_serves_the_next",
+            pool_answers_worker_failed_when_the_worker_dies_under_the_job_and_serves_the_next,
+        ),
+        (
             "pool_caller_a_saturating_gets_busy_while_caller_b_is_served",
             pool_caller_a_saturating_gets_busy_while_caller_b_is_served,
         ),
@@ -1120,6 +1124,36 @@ fn pool_replaces_a_worker_killed_while_idle() {
         assert!(pdf_of(served).starts_with(b"%PDF"));
         assert_ne!(pool.idle_pids()[0], before);
         assert!(wait_until_gone(before, Duration::from_secs(5)));
+    });
+}
+
+/// The other half of `pool_replaces_a_worker_killed_while_idle` (QE D11a, eval round 3): a job that reaches a
+/// worker as it dies (the pool's check saw it alive, then its pipe closed with no answer) is the 503
+/// `worker_failed` of the plan's error table, never a hang or a panic of the supervisor; the dead worker is
+/// replaced and the next job is served. `Vanish` makes the worker exit on receiving the job, so the race of a
+/// real dying worker is not needed to reach this path.
+fn pool_answers_worker_failed_when_the_worker_dies_under_the_job_and_serves_the_next() {
+    block_on(async {
+        let pool = Pool::start(config(1, 1)).expect("start");
+        let before = pool.idle_pids()[0];
+        let started = Instant::now();
+        let error = pool
+            .render("crm", job(Output::Pdf).with_test_layout(TestLayout::Vanish))
+            .await
+            .expect_err("a worker that dies under the job is a failure");
+        assert_eq!(error, PoolError::WorkerFailed);
+        assert_eq!(error.to_string(), "worker_failed");
+        assert!(
+            started.elapsed() < Duration::from_secs(10),
+            "answered when the pipe closed, not at the deadline"
+        );
+        assert!(wait_until_gone(before, Duration::from_secs(5)));
+        let served = pool
+            .render("crm", job(Output::Pdf))
+            .await
+            .expect("next job");
+        assert!(pdf_of(served).starts_with(b"%PDF"));
+        assert_ne!(pool.idle_pids()[0], before);
     });
 }
 

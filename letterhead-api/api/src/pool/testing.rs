@@ -28,6 +28,7 @@ pub fn run(layout: &TestLayout) -> Option<(Reply, Vec<Vec<u8>>)> {
             None
         }
         TestLayout::Panic => panic!("marker-4711 must not reach a log"),
+        TestLayout::Vanish => std::process::exit(9),
         TestLayout::Probe => {
             let probe = serde_json::json!({
                 "pid": std::process::id(),
