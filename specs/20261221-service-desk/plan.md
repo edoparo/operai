@@ -1,7 +1,8 @@
 ---
 spec: 20261221
 feature: 20261221-service-desk
-status: draft
+status: approved
+approved: 2026-12-21
 ---
 
 # Plan: Service desk (base): desks and wellD-side tickets

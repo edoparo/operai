@@ -324,6 +324,8 @@
   screens. _Avoid:_ help center, client area.
 - **Default assignee**: the person on the project to whom a desk assigns every ticket a guest or an
   application opens. _Avoid:_ triage owner, dispatcher.
+- **List entry**: one email address on a desk's list, with an optional name; the name belongs to that desk's entry, so the
+  same guest may carry different names on different desks. _Avoid:_ member, subscriber, contact (a CRM contact).
 - **Webhook key**: the one secret an application presents to open tickets on one desk; shown once,
   rotated with a 24-hour overlap or revoked at once. _Avoid:_ API key, token.
 - **Former guest**: what a ticket shows as its owner once its guest has been erased; the erasure is

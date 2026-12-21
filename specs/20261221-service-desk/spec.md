@@ -86,7 +86,9 @@ project's client can send their requests there.
 - AC-1.4 Given an internal project (no client company), then no desk can be activated on it (A7).
 - AC-1.5 Given an active desk, when a manager changes its default assignee to someone on the
   project, then tickets opened afterwards go to the new one and tickets already open keep their
-  assignee.
+  assignee. *(That tickets opened afterwards go to the new default assignee is observed when a guest
+  or an application opens a ticket: see AC-5.4 in `service-desk-portal` and AC-7.2 in
+  `service-desk-webhook`.)*
 - AC-1.6 Given the default assignee is no longer on the project, then the desk keeps them as its
   default assignee and the desk page says they are no longer on the project, until a manager
   picks another (A16).
