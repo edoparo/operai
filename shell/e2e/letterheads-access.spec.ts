@@ -48,8 +48,21 @@ test.beforeAll(async () => {
 const toolLink = (page: import('@playwright/test').Page) =>
   page.getByRole('navigation', { name: 'Tool navigation' }).getByRole('link', { name: 'Letterheads', exact: true })
 
+// Letterheads lives in the sidebar's collapsed "Settings" group (Sidebar.tsx, SETTINGS_TOOL_IDS); a new context starts
+// with the group closed, so a holder sees the link only after opening it.
+const openSettingsGroup = async (page: import('@playwright/test').Page) => {
+  const settings = page
+    .getByRole('navigation', { name: 'Tool navigation' })
+    .getByRole('button', { name: 'Settings', exact: true })
+  await expect(settings).toBeVisible({ timeout: 30_000 })
+  if ((await settings.getAttribute('aria-expanded')) !== 'true') await settings.click()
+  await expect(settings).toHaveAttribute('aria-expanded', 'true')
+}
+
 test.describe('specs/20261116-letterhead-service T26: access to the Letterheads tool (AC-8.1, AC-8.9)', () => {
-  test('a person without the access permission does not see the tool and is refused at the route (AC-8.1)', async ({ browser }) => {
+  test('a person without the access permission does not see the tool and is refused at the route (AC-8.1)', async ({
+    browser,
+  }) => {
     const context = await contextFor(browser, people.nobody)
     const page = await context.newPage()
     const toService: string[] = []
@@ -66,7 +79,9 @@ test.describe('specs/20261116-letterhead-service T26: access to the Letterheads 
     for (const path of ['/letterheads', '/letterheads?entity=welld_ch', '/letterheads/anything/below?view=history']) {
       await page.goto(path)
       await expect(page.getByRole('navigation', { name: 'Tool navigation' })).toBeVisible({ timeout: 30_000 })
-      await expect.poll(() => new URL(page.url()).pathname, { message: `${path} is left` }).not.toMatch(/^\/letterheads/)
+      await expect
+        .poll(() => new URL(page.url()).pathname, { message: `${path} is left` })
+        .not.toMatch(/^\/letterheads/)
       await expect(page.getByRole('heading', { name: 'Letterheads', level: 1 })).toHaveCount(0)
       await expect(page.getByTestId('letterheads-form')).toHaveCount(0)
     }
@@ -77,14 +92,19 @@ test.describe('specs/20261116-letterhead-service T26: access to the Letterheads 
     const read = await lhCall<{ code?: string }>(people.nobody, 'GET', '/v1/letterheads')
     expect(read.status).toBe(403)
     expect(read.body.code).toBe('forbidden')
-    expect((await lhCall(people.nobody, 'POST', '/v1/letterheads/welld_ch/preview', { config: {}, language: 'en' })).status).toBe(403)
+    expect(
+      (await lhCall(people.nobody, 'POST', '/v1/letterheads/welld_ch/preview', { config: {}, language: 'en' })).status,
+    ).toBe(403)
     await context.close()
   })
 
-  test('a holder of access sees the tool in the suite and reaches /letterheads from it (AC-8.1)', async ({ browser }) => {
+  test('a holder of access sees the tool in the suite and reaches /letterheads from it (AC-8.1)', async ({
+    browser,
+  }) => {
     const context = await contextFor(browser, people.viewer)
     const page = await context.newPage()
     await page.goto('/')
+    await openSettingsGroup(page)
     await expect(toolLink(page)).toBeVisible({ timeout: 30_000 })
     await expect(toolLink(page)).toHaveAttribute('href', '/letterheads')
     await toolLink(page).click()
@@ -98,18 +118,29 @@ test.describe('specs/20261116-letterhead-service T26: access to the Letterheads 
   })
 
   test('the seed gives both permissions to `admin` only: no other system role holds either (AC-8.9)', async () => {
-    const roles = (await authCall<Array<{ id: string; name: string; isSystem: boolean }>>(people.admin, 'GET', '/admin/roles')).body
+    const roles = (
+      await authCall<Array<{ id: string; name: string; isSystem: boolean }>>(people.admin, 'GET', '/admin/roles')
+    ).body
     expect(roles.length).toBeGreaterThan(1)
     const holders: Record<string, string[]> = {}
     for (const role of roles) {
-      const detail = (await authCall<{ rules: Array<{ resource: string; action: string; conditions: unknown }> }>(
-        people.admin,
-        'GET',
-        `/admin/roles/${role.id}`,
-      )).body
+      const detail = (
+        await authCall<{ rules: Array<{ resource: string; action: string; conditions: unknown }> }>(
+          people.admin,
+          'GET',
+          `/admin/roles/${role.id}`,
+        )
+      ).body
       const held = detail.rules
-        .filter((r) => (r.resource === 'letterheads' && r.action === 'access') || (r.resource === 'letterhead' && r.action === 'manage'))
-        .map((r) => `${r.resource}:${r.action}${r.conditions === null || r.conditions === undefined ? '' : ' (conditioned)'}`)
+        .filter(
+          (r) =>
+            (r.resource === 'letterheads' && r.action === 'access') ||
+            (r.resource === 'letterhead' && r.action === 'manage'),
+        )
+        .map(
+          (r) =>
+            `${r.resource}:${r.action}${r.conditions === null || r.conditions === undefined ? '' : ' (conditioned)'}`,
+        )
       if (held.length > 0) holders[role.name] = held
     }
     // The roles this spec made for itself hold them on purpose; the system roles are the seed's.
@@ -177,9 +208,14 @@ test.describe('specs/20261116-letterhead-service T26: who may change a letterhea
     })
     expect(save.status).toBe(403)
     expect(save.body.code).toBe('forbidden')
-    const restore = await lhCall<{ code?: string }>(people.viewer, 'POST', `/v1/letterheads/welld_ch/versions/1/restore`, {
-      baseVersion: before.welld_ch,
-    })
+    const restore = await lhCall<{ code?: string }>(
+      people.viewer,
+      'POST',
+      `/v1/letterheads/welld_ch/versions/1/restore`,
+      {
+        baseVersion: before.welld_ch,
+      },
+    )
     expect(restore.status).toBe(403)
     expect(restore.body.code).toBe('forbidden')
     const upload = await fetch(`${LETTERHEADS_API_URL}/v1/letterheads/welld_ch/assets`, {
@@ -240,9 +276,14 @@ test.describe('specs/20261116-letterhead-service T26: who may change a letterhea
     })
     expect(refused.status).toBe(403)
     expect(refused.body.code).toBe('out_of_scope')
-    const restoreRefused = await lhCall<{ code?: string }>(people.chManager, 'POST', '/v1/letterheads/welld_it/versions/1/restore', {
-      baseVersion: itBefore,
-    })
+    const restoreRefused = await lhCall<{ code?: string }>(
+      people.chManager,
+      'POST',
+      '/v1/letterheads/welld_it/versions/1/restore',
+      {
+        baseVersion: itBefore,
+      },
+    )
     expect(restoreRefused.status).toBe(403)
     expect(restoreRefused.body.code).toBe('out_of_scope')
     expect(await activeVersion(people.admin, 'welld_it')).toBe(itBefore)

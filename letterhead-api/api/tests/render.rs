@@ -2334,7 +2334,18 @@ mod busy {
 
     /// A document that keeps one worker busy for a good while: a table of many rows.
     fn heavy() -> Value {
-        let rows: Vec<Value> = (0..500)
+        table_of(500)
+    }
+
+    /// Long enough to still be running half a second after it is sent, on a fast machine in a release build
+    /// (500 rows were not, on Apple silicon: QE round 3, D11b). Every cell counts against `MAX_BLOCKS` (5 000):
+    /// 1 600 rows x 3 cells + the table = 4 801, under it, and under the page limit.
+    fn heavier() -> Value {
+        table_of(1600)
+    }
+
+    fn table_of(row_count: usize) -> Value {
+        let rows: Vec<Value> = (0..row_count)
             .map(|n| {
                 json!([
                     cell(&format!("row {n}")),
@@ -2488,7 +2499,7 @@ mod busy {
         // Give up after half a second: the connection is closed with the render still running.
         let gave_up = tokio::time::timeout(
             Duration::from_millis(500),
-            post(&world.server, "/v1/render/pdf", &token, &heavy()),
+            post(&world.server, "/v1/render/pdf", &token, &heavier()),
         )
         .await;
         assert!(gave_up.is_err(), "the heavy render takes longer than that");

@@ -279,6 +279,8 @@ describe("the verdict is remembered per key (DD-76)", () => {
     expect((await link()).status).toBe(200);
   });
 
+  // LETTERHEAD_MEMO_LIMIT + 1 store-and-link round trips against the database, by design (the eviction is what is tested):
+  // about 5 s on a developer machine, past bun's default timeout (QE round 3, D10).
   it("holds at most LETTERHEAD_MEMO_LIMIT keys: the oldest is checked again", async () => {
     await readyDealWithProfiles();
     const pdf = await goodPdf();
@@ -292,7 +294,7 @@ describe("the verdict is remembered per key (DD-76)", () => {
     bucket.reads = [];
     await link();
     expect(bucket.reads).toEqual([first]);
-  });
+  }, 20_000);
 });
 
 describe("a stored letterhead that fails the check refuses the generate route (DD-76, AC-11.4)", () => {

@@ -328,6 +328,33 @@ fn pid_is_alive(pid: u32) -> bool {
         .unwrap_or(false)
 }
 
+/// Whether a child of this process has exited: a zombie (its exit not yet collected by the pool) or gone. Unlike
+/// `kill -0`, which still succeeds for a zombie, this says the process no longer runs.
+fn has_exited(pid: u32) -> bool {
+    match Command::new("ps")
+        .args(["-o", "stat=", "-p", &pid.to_string()])
+        .output()
+    {
+        Ok(out) => {
+            let stat = String::from_utf8_lossy(&out.stdout);
+            stat.trim().is_empty() || stat.trim_start().starts_with('Z')
+        }
+        Err(_) => false,
+    }
+}
+
+/// `kill -9` is asynchronous: the signal is sent at once, the process ends a moment later. Waits for the end.
+fn wait_until_exited(pid: u32, within: Duration) -> bool {
+    let started = Instant::now();
+    while started.elapsed() < within {
+        if has_exited(pid) {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    has_exited(pid)
+}
+
 fn wait_until_gone(pid: u32, within: Duration) -> bool {
     let started = Instant::now();
     while started.elapsed() < within {
@@ -1079,6 +1106,14 @@ fn pool_replaces_a_worker_killed_while_idle() {
             .status()
             .expect("kill");
         assert!(status.success());
+        // The worker has died BETWEEN jobs: wait for the death itself, since the signal only starts it. A job that
+        // reaches a worker in the instant it is dying is a different case, answered 503 `worker_failed` (plan, error
+        // table) like a worker that dies during its job (`pool_replaces_a_worker_that_panics_and_says_nothing_of_the_job`,
+        // the memory-cap kills); in release builds it was what this test met (QE round 3, D11a).
+        assert!(
+            wait_until_exited(before, Duration::from_secs(5)),
+            "the killed worker exits"
+        );
         // The OOM killer, a crash: the next job is not lost to it. (The dead worker is reaped when the pool next
         // looks at it, so its pid is free after that and not before.)
         let served = pool.render("crm", job(Output::Pdf)).await.expect("served");
