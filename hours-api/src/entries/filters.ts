@@ -158,13 +158,21 @@ export function projectMeetingsKey(meetingIds: readonly string[]): string {
   return meetingsKeyOf("project:", meetingIds);
 }
 
-/** What `entryQuery` hands back: the database's question, and (under a `dealId` / `projectId` filter) the key of the meetings it counted. */
+/** The keys of the meetings a query's host filters counted: one per host filter, `null` for one the query does not name. */
+export interface LinkedMeetingsKeys {
+  /** `dealMeetingsKey` of the meetings linked to the deal NOW; `null` without a `dealId` filter. */
+  readonly deal: string | null;
+  /** `projectMeetingsKey` of the meetings linked to the project NOW; `null` without a `projectId` filter. */
+  readonly project: string | null;
+}
+
+/** No host filter: no meetings counted. */
+export const NO_LINKED_MEETINGS: LinkedMeetingsKeys = { deal: null, project: null };
+
+/** What `entryQuery` hands back: the database's question, and the keys of the meetings its host filters counted. */
 export interface EntryQuery {
   readonly where: Prisma.TimeEntryWhereInput;
-  /** `dealMeetingsKey` of the meetings linked to the deal NOW; `null` without a `dealId` filter. */
-  readonly dealMeetings: string | null;
-  /** `projectMeetingsKey` of the meetings linked to the project NOW; `null` without a `projectId` filter. */
-  readonly projectMeetings: string | null;
+  readonly meetings: LinkedMeetingsKeys;
 }
 
 /**
@@ -193,7 +201,9 @@ export async function entryQuery(filters: EntryFilters, scope: EntryScope): Prom
   };
   return {
     where,
-    dealMeetings: forDeal === undefined ? null : dealMeetingsKey(forDeal.meetingIds),
-    projectMeetings: forProject === undefined ? null : projectMeetingsKey(forProject.meetingIds),
+    meetings: {
+      deal: forDeal === undefined ? null : dealMeetingsKey(forDeal.meetingIds),
+      project: forProject === undefined ? null : projectMeetingsKey(forProject.meetingIds),
+    },
   };
 }

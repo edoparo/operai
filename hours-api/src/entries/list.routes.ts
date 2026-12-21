@@ -19,7 +19,7 @@ import { ProblemSchema } from "../lists/errorDocs";
 import { isWellFormedId } from "../lists/idRule";
 import { readScope } from "../oversight/scope";
 import { conflict } from "../lib/problem";
-import { entryQuery, filterShape, invalidRequest, readFilters } from "./filters";
+import { entryQuery, filterShape, invalidRequest, NO_LINKED_MEETINGS, readFilters, type EntryFilters, type LinkedMeetingsKeys } from "./filters";
 import { dayDate, isCalendarDay } from "./rules";
 import { ENTRY_INCLUDE, TimeEntryViewSchema, viewEntries } from "./view";
 
@@ -42,8 +42,7 @@ interface Position {
   readonly day: string;
   readonly createdAtMs: number;
   readonly id: string;
-  readonly dealMeetings: string | null;
-  readonly projectMeetings: string | null;
+  readonly meetings: LinkedMeetingsKeys;
 }
 
 const CURSOR_MAX_LENGTH = 200;
@@ -60,12 +59,11 @@ const MEETINGS_KEY = /^[A-Za-z0-9_-]{11}$/;
  */
 export function mintCursor(
   row: { readonly day: Date; readonly createdAt: Date; readonly id: string },
-  dealMeetings: string | null = null,
-  projectMeetings: string | null = null,
+  meetings: LinkedMeetingsKeys = NO_LINKED_MEETINGS,
 ): string {
   const day = row.day.toISOString().slice(0, 10);
   const createdAt = String(row.createdAt.getTime()).padStart(13, "0");
-  const keys = [dealMeetings, projectMeetings].flatMap((key) => (key === null ? [] : [`|${key}`])).join("");
+  const keys = [meetings.deal, meetings.project].flatMap((key) => (key === null ? [] : [`|${key}`])).join("");
   return Buffer.from(`${day}|${createdAt}|${row.id}${keys}`, "utf8").toString("base64url");
 }
 
@@ -76,7 +74,10 @@ export function mintCursor(
  * day inside `from..to`, 13 digits, and an id inside the id rule. Checked in full before anything reaches the
  * database: a NUL would be a 500 in `text`, an impossible day a 500 in `date`.
  */
-function readCursor(cursor: string, from: string, to: string, withDeal: boolean, withProject: boolean): Position | null {
+function readCursor(cursor: string, filters: Pick<EntryFilters, "from" | "to" | "dealId" | "projectId">): Position | null {
+  const { from, to } = filters;
+  const withDeal = filters.dealId !== undefined;
+  const withProject = filters.projectId !== undefined;
   if (cursor.length > CURSOR_MAX_LENGTH || !CURSOR_ALPHABET.test(cursor)) return null;
   const text = Buffer.from(cursor, "base64url").toString("utf8");
   if (Buffer.from(text, "utf8").toString("base64url") !== cursor) return null;
@@ -88,9 +89,9 @@ function readCursor(cursor: string, from: string, to: string, withDeal: boolean,
   if (!isCalendarDay(day) || day < from || day > to) return null;
   if (!EPOCH_MS.test(createdAt) || !isWellFormedId(id)) return null;
   if (!keys.every((key) => MEETINGS_KEY.test(key))) return null;
-  const dealMeetings = withDeal ? (keys.shift() ?? null) : null;
-  const projectMeetings = withProject ? (keys.shift() ?? null) : null;
-  return { day, createdAtMs: Number(createdAt), id, dealMeetings, projectMeetings };
+  const deal = withDeal ? (keys.shift() ?? null) : null;
+  const project = withProject ? (keys.shift() ?? null) : null;
+  return { day, createdAtMs: Number(createdAt), id, meetings: { deal, project } };
 }
 
 /** The rows strictly after `position` in the list's order (`day desc, createdAt desc, id desc`). */
@@ -171,7 +172,7 @@ entryListRouter.openapi(listEntriesRoute, async (c) => {
   // After the period: a cursor's day is judged against `from..to`, which must hold first.
   let position: Position | null = null;
   if (query.cursor !== undefined) {
-    position = readCursor(query.cursor, filters.from, filters.to, filters.dealId !== undefined, filters.projectId !== undefined);
+    position = readCursor(query.cursor, filters);
     if (position === null) throw invalidRequest("cursor", "is not a cursor this API returned");
   }
   const limit = query.limit === undefined ? DEFAULT_LIMIT : Number(query.limit);
@@ -182,13 +183,13 @@ entryListRouter.openapi(listEntriesRoute, async (c) => {
   // meetings-api: a caller who may not read everyone's hours never makes hours-api ask it anything.
   const userId = c.get("userId");
   const scope = await readScope(filters, { sub: userId, permEpoch: c.get("permEpoch"), authorization });
-  const { where, dealMeetings, projectMeetings } = await entryQuery(filters, scope);
+  const { where, meetings } = await entryQuery(filters, scope);
   // The deal's and the project's meetings are asked again on every page; when they are no longer the ones the walk began with, its
   // pages would be filtered against two different sets, so the page is refused and the walk starts over.
-  if (position !== null && position.dealMeetings !== dealMeetings) {
+  if (position !== null && position.meetings.deal !== meetings.deal) {
     throw conflict("deal_meetings_changed", "The meetings linked to this deal changed since the first page: read the list again from the start");
   }
-  if (position !== null && position.projectMeetings !== projectMeetings) {
+  if (position !== null && position.meetings.project !== meetings.project) {
     throw conflict("project_meetings_changed", "The meetings linked to this project changed since the first page: read the list again from the start");
   }
   const rows = await db.timeEntry.findMany({
@@ -201,5 +202,5 @@ entryListRouter.openapi(listEntriesRoute, async (c) => {
   const page = rows.slice(0, limit);
   const last = page[page.length - 1];
   const { items, unavailable } = await viewEntries(authorization, page, userId);
-  return c.json({ items, nextCursor: rows.length > limit && last !== undefined ? mintCursor(last, dealMeetings, projectMeetings) : null, unavailable }, 200);
+  return c.json({ items, nextCursor: rows.length > limit && last !== undefined ? mintCursor(last, meetings) : null, unavailable }, 200);
 });

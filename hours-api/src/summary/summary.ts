@@ -74,18 +74,30 @@ interface ReadRecord {
   readonly roleHolder: string | null;
 }
 
-/**
- * Asks the record's owner, as the caller, whether the caller reads it, and who holds the role that sees its people. 404 for `reader: false` and for a
- * record the owner does not hold, one body for both; 503 when the owner could not say. A role the owner did not state (an owner that predates the
- * fact, plan § Deploy order) is nobody's: never a grant.
- */
-async function readRecord(record: SummaryRecord, authorization: string): Promise<ReadRecord> {
-  return record.type === "project"
-    ? readAt(resolveProjects, record, authorization, (project) => project.projectManagerId)
-    : readAt(resolveDeals, record, authorization, (deal) => deal.ownerUserId);
+/** What the summary needs of each kind of record: a project or a deal, one entry each (as src/totals/totals.ts `RecordGrouping`). */
+interface RecordKind {
+  /**
+   * Asks the record's owner, as the caller, whether the caller reads it, and who holds the role that sees its people. 404 for `reader: false` and for
+   * a record the owner does not hold, one body for both; 503 when the owner could not say. A role the owner did not state (an owner that predates the
+   * fact, plan § Deploy order) is nobody's: never a grant.
+   */
+  readonly read: (record: SummaryRecord, authorization: string) => Promise<ReadRecord>;
+  /** The entries that count for the record: on it, and on the meetings linked to it NOW (503 while meetings-api cannot say, never low). */
+  readonly condition: (id: string) => Promise<{ readonly condition: Prisma.TimeEntryWhereInput }>;
 }
 
-/** `readRecord` at one owner: `resolve` is projects-api's or crm-api's, `roleHolder` reads the role it states from the open record (plan D-P2). */
+const RECORD_KINDS: Readonly<Record<SummaryRecord["type"], RecordKind>> = {
+  project: {
+    read: (record, authorization) => readAt(resolveProjects, record, authorization, (project) => project.projectManagerId),
+    condition: projectCondition,
+  },
+  deal: {
+    read: (record, authorization) => readAt(resolveDeals, record, authorization, (deal) => deal.ownerUserId),
+    condition: dealCondition,
+  },
+};
+
+/** `RecordKind.read` at one owner: `resolve` is projects-api's or crm-api's, `roleHolder` reads the role it states from the open record (plan D-P2). */
 async function readAt<Open extends { readonly state: "open" }>(
   resolve: (authorization: string, ids: readonly string[]) => Promise<ResolveOutcome<{ readonly state: "missing" } | Open>>,
   record: SummaryRecord,
@@ -191,8 +203,9 @@ async function byPerson(figures: Figures, authorization: string): Promise<{ grou
  */
 export async function summaryOf(request: SummaryRequest, session: Session): Promise<SummaryAnswer> {
   const { record, window } = request;
-  const read = await readRecord(record, session.authorization);
-  const { condition } = record.type === "project" ? await projectCondition(record.id) : await dealCondition(record.id);
+  const kind = RECORD_KINDS[record.type];
+  const read = await kind.read(record, session.authorization);
+  const { condition } = await kind.condition(record.id);
   const right = await peopleRight(read, session);
 
   const figures = await figuresOf(condition, window, right === "granted");
