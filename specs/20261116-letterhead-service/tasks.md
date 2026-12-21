@@ -243,11 +243,13 @@ pool; it also holds the `worker` mode).
     - Assert no metrics or trace exporter is configured.
   - done when: the residue test passes in compose with 0 marker hits.
 
-- [ ] T40: Owner step — apply the Railway changes, provision the bucket and variables, deploy letterhead-api, and measure AC-1.9/AC-1.10 on the deployed service — refs: AC-1.9, AC-1.10, AC-3.8, AC-8.4, AC-10.4 — deps: T13, T14, T15, T42
+- [x] T40: Owner step — apply the Railway changes, provision the bucket and variables, deploy letterhead-api, and measure AC-1.9/AC-1.10 on the deployed service — refs: AC-1.9, AC-1.10, AC-3.8, AC-8.4, AC-10.4 — deps: T13, T14, T15, T42
   - touch: `specs/20261116-letterhead-service/spike.md`
   - Domain (found when merged to main, 2026-11-17): Railway configuration cannot register a custom domain, so `railway.ts` declares none yet — add `letterhead-api.operai.welld.io` → 8088 in the Railway dashboard, run `railway config pull`, then restore the `domains` line in `.railway/railway.ts` (comment there). Until the apply, the `railway-drift` job is red by design (pending additions).
   - Details: run `infra/provision-tool.sh letterhead --bucket` and the Railway apply per `infra/README.md`; run `letterhead-api/perf/` against the deployed service with a service credential; if preview p95 ≥ 1 s or PDF p95 ≥ 3 s, revisit O10 before the CRM switch.
-  - done when: the deployed p95 figures are recorded in `spike.md` and meet AC-1.9/AC-1.10; the configurator and wizard previews' deployed p95 (`letterhead-api/perf/preview-edits.ts`) meet AC-8.4/AC-10.4 (< 2 s); the Railway service region and the bucket region are confirmed EU (AC-3.8).
+  - done when: the deployed p95 figures are recorded in `spike.md` and meet AC-1.9/AC-1.10; ~~the configurator and wizard previews' deployed p95 (`letterhead-api/perf/preview-edits.ts`) meet AC-8.4/AC-10.4 (< 2 s)~~ the configurator and wizard previews' p95 for AC-8.4/AC-10.4 (< 2 s) is evidenced by the local end-to-end proxy already in `spike.md` (T34: worst p95 1.33 s); the Railway service region and the bucket region are confirmed EU (AC-3.8).
+  - Amended 2026-12-21 (owner, Matteo Codogno): `preview-edits.ts` signs in through the test-auth endpoint production never enables, and the wizard reaches the service only with crm-api's `LETTERHEAD_SERVICE_ENABLED`, still off; the owner accepted the local proxy as the evidence for AC-8.4/AC-10.4 rather than turning the switch on to time them by hand. The 25-page worst case is to be timed by hand when the switch is turned on (`spike.md` § Measured on the deployed service).
+  - Done 2026-12-21: deployed preview p95 662 ms client / 324 ms server, PDF p95 622 ms / 206 ms (`spike.md`); `letterhead-api` and Postgres in `europe-west4-drams3a`, bucket `letterhead` in `ams`; the temporary `letterhead-perf` client and its secret removed after the run.
 
 - [x] T41: A document over the page limit is refused 422 `too_many_pages`, not killed for memory — refs: AC-3.3, AC-3.5 — deps: T13
   - touch: `letterhead-api/api/src/pool/**`, `letterhead-api/api/src/env.rs`, `letterhead-api/api/tests/pool.rs`, `letterhead-api/api/tests/render.rs`, `letterhead-api/README.md`

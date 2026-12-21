@@ -107,21 +107,49 @@ generator and checker). Not production code.
 | AC | Proposed | Spike | Plan value |
 | --- | --- | --- | --- |
 | AC-1.3 pixel tolerance | 0.5 % | 0.43 % max (tolerant metric) | 0.5 % with A5's metric |
-| AC-1.9 preview 10 pages p95 | 1 s | 0.11 s local | 1 s, confirmed on Railway in the first deploy task |
-| AC-1.10 PDF 10 pages p95 | 3 s | 0.05 s local | 3 s, same |
+| AC-1.9 preview 10 pages p95 | 1 s | 0.11 s local | 1 s; **deployed: 0.66 s client, 0.32 s server (T40, 2026-12-21)** |
+| AC-1.10 PDF 10 pages p95 | 3 s | 0.05 s local | 3 s; **deployed: 0.62 s client, 0.21 s server (T40, 2026-12-21)** |
 | AC-3.3 limits | 20 MiB / 5 000 blocks / 200 000 chars / 300 pages | worst accepted: 1.35 s, 855 MiB | kept |
 | AC-3.4 timeout | 30 s | worst 1.8 s local | kept at 30 s (headroom for a slower vCPU) |
 | AC-5.1 margins | 5–100 mm, body ≥ 100 × 150 mm | brand: 32/34/25.4/25.4 mm | kept |
 | AC-7.3 logo limits | 2 MiB / 25 MP / 10 000 SVG elements | not stressed | kept |
-| AC-8.4 / AC-10.4 preview in 2 s | 2 s | compute ≤ 0.11 s + ~650 KiB payload | kept |
+| AC-8.4 / AC-10.4 preview in 2 s | 2 s | compute ≤ 0.11 s + ~650 KiB payload | kept; evidence is the local end-to-end proxy below (worst p95 1.33 s), owner decision 2026-12-21 (T40) |
+
+## Measured on the deployed service (T40, 2026-12-21)
+
+`letterhead-api/perf/render-perf.ts` against `https://letterhead-api.operai.welld.io` (production, deployed revision of `main`
+at 16:28 UTC), 2026-12-21 16:33:02–16:33:54 UTC, from a laptop in Switzerland (so the client figures include the round trip to
+`europe-west4` and a 0.86 MB preview answer). Credential: a temporary service client `letterhead-perf` with scope
+`letterhead:render` only, added to `auth`'s `SERVICE_CLIENTS` at 16:31, removed at 16:34, its secret deleted (never printed or
+committed). Document: `offer-it` x 2.35 (127 blocks), 10 pages, 23 889 bytes, `welld_it`, legal-entity version 2.
+
+| Series (10 pages) | n | client cold | client p50 | client p95 | client max | server p50 | server p95 | server max | Target | Result |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Preview (PNG + text of every page), AC-1.9 | 50 | 589 ms | 515 ms | **662 ms** | 755 ms | 264 ms | **324 ms** | 355 ms | p95 < 1 s | met |
+| PDF, AC-1.10 | 50 | 311 ms | 311 ms | **622 ms** | 1 286 ms | 158 ms | **206 ms** | 218 ms | p95 < 3 s | met |
+
+Server figures are the service's own `ms=` on each `render route=… caller=system:letterhead-perf` log line (Railway logs, nearest
+rank), over every 10-page render of the run including the uncounted warm-up ones (57 previews, 52 PDFs), so slightly pessimistic.
+Server time on Railway is about 2× the local container proxy (preview p50 148 → 264 ms, PDF 67 → 158 ms): a slower vCPU, as
+expected; the margin to the targets is still 3× (preview) and 14× (PDF) server-side. The client's PDF max (1.29 s) is one
+network outlier: the server's PDF max is 218 ms.
+
+**AC-3.8, regions (Railway, 2026-12-21):** service `letterhead-api` and its Postgres in `europe-west4-drams3a`; bucket
+`letterhead` live in `ams`. Both EU.
+
+**AC-8.4 / AC-10.4 (owner decision, 2026-12-21):** not repeated on the deployed stack. Their script signs in through the
+test-auth endpoint production never enables, and the wizard reaches the service only with crm-api's `LETTERHEAD_SERVICE_ENABLED`,
+which is still off. The local end-to-end proxy (§ Not measured, T34: worst p95 1.33 s against 2 s) is accepted as their evidence;
+the deployed service is ~2× slower server-side than that proxy's. On the 10-page previews (under 550 ms end to end there) that
+still leaves the 2 s budget; the 25-page worst case (1.33 s there) could approach or pass it if its server share doubles, so it
+is the one to time by hand when the CRM switch is turned on.
 
 ## Not measured
 
 - **Worker memory of the worst accepted table on Linux (T46, 2026-11-17).** VmHWM of the render worker, read from `/proc/<pid>/status` every 50 ms, in `rust:1.100.0-bookworm` run as Railway runs the service (`--cpus=2 --memory=4000000000`), release build, `LETTERHEAD_WORST_CASE_TESTS=1`, cap raised to 4 GiB so nothing is killed, one fresh worker per table (`api/tests/pool.rs`, 1 660 rows x 3 cells, 4 984 blocks): the 300-page table (accepted) **1 604 448 kB = 1.53 GiB**, the 301-page table (refused 422) **1 606 372 kB = 1.53 GiB**. That is above T41's 1.35 GiB (macOS) and above the 1.5 GiB cap it set, so the default cap is 2 GiB and the container 5 GB (`infra/README.md`). On macOS `ps` showed 1.62 and 1.78 GiB for the same two tables (macOS RSS accounting differs; both are under 2 GiB). One run each; the figures are for these two letterhead-less layouts of `config("F", None)`, not a bound for every layout (the limits of AC-3.3 do not bound pages).
 
-- Latency on the deployed service (Railway `europe-west4`): the targets have a 9×–60× margin
-  locally; the first deploy task (T40, the owner's step) measures AC-1.9/1.10 there before the CRM work starts.
-  Still not measured: what follows is a **local constrained-container proxy**, not that measurement.
+- Latency on the deployed service: **measured, see § Measured on the deployed service (T40) above.** What follows is the
+  **local constrained-container proxy** that preceded it; for AC-8.4 and AC-10.4 it remains the evidence (owner decision, T40).
 - **The two previews, end to end, on a local proxy stack (T34, 2026-11-17; `letterhead-api/perf/preview-edits.ts`).** AC-8.4 (configurator) and
   AC-10.4 (CRM wizard) ask for the new pages within 2 s of an edit in 95 % of edits. Measured in headless Chromium through the real shell, signed in as a
   real administrator, against the real `auth`, crm-api (`LETTERHEAD_SERVICE_ENABLED=true`, calling the service directly) and letterhead-api: 40 scripted
