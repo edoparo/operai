@@ -1,0 +1,109 @@
+{
+  "schema": "wellforge-run/v3",
+  "plugin_version": "2.83.0",
+  "run_id": "2026-12-21T23-12-27Z-implement-20261116-letterhead-service",
+  "command": "implement",
+  "feature": "20261116-letterhead-service",
+  "rigor": "production",
+  "rigor_recorded": null,
+  "started": "2026-12-21T22:49:09Z",
+  "finished": "2026-12-21T23:12:27Z",
+  "agents": [
+    {
+      "agent": "quality-engineer",
+      "tasks": [],
+      "outcome": "PASS",
+      "model": "claude-opus-5-5",
+      "effort": "unknown"
+    },
+    {
+      "agent": "owasp-reviewer",
+      "tasks": [],
+      "outcome": "PASS WITH NOTES",
+      "model": "claude-opus-5-5",
+      "effort": "unknown"
+    }
+  ],
+  "drift_events": [],
+  "collision_events": [],
+  "env_faults": [],
+  "verdicts": {
+    "qe": "PASS",
+    "security": "PASS"
+  },
+  "fix_rounds": {
+    "used": 5,
+    "cap": 2,
+    "extensions": [
+      {
+        "round": 3,
+        "granted": "2026-12-21",
+        "defects": [
+          "D7",
+          "D8",
+          "D9",
+          "D10",
+          "D11"
+        ]
+      },
+      {
+        "round": 4,
+        "granted": "2026-12-21",
+        "defects": [
+          "D13"
+        ]
+      },
+      {
+        "round": 5,
+        "granted": "2026-12-21",
+        "defects": [
+          "eval-r3:spec_fidelity(a)",
+          "O5",
+          "E9",
+          "D11a"
+        ]
+      }
+    ]
+  },
+  "revisions": {
+    "qe": "e50f1ec7eb7b63ae1937aff8cfeb051290fb1571",
+    "security": "e50f1ec7eb7b63ae1937aff8cfeb051290fb1571"
+  },
+  "evidence": {
+    "qe": {
+      "revision": "e50f1ec7eb7b63ae1937aff8cfeb051290fb1571",
+      "environment": "2.83.0",
+      "policy": "evidence-v1",
+      "scope": "full"
+    },
+    "security": {
+      "revision": "e50f1ec7eb7b63ae1937aff8cfeb051290fb1571",
+      "environment": "2.83.0",
+      "policy": "evidence-v1",
+      "scope": "full"
+    }
+  },
+  "security": {
+    "matched_rules": [
+      "production: every batch reviewed"
+    ],
+    "dispatched": true,
+    "notes": [
+      "F1 residual (shared service identity: previews can starve PDFs)",
+      "F5 worker without OS sandbox",
+      "F6 one public listener, no header-read timeout",
+      "F7 orphaned bucket object on insert failure",
+      "F9 CI actions and base images pinned by tag",
+      "F10 retire script without confirmation flag",
+      "F11 token cache window, record as accepted",
+      "F12-F15 info (entity scoping of reads, actor_name email fallback, bucket residency allowlist, holds)"
+    ]
+  },
+  "isolation": "main tree; QE in own containers lh-qe6-pg/lh-qe6-minio, own DBs and ports, direnv stub on PATH; no isolation incident",
+  "result": "success",
+  "notes": "QE round 6 PASS at e50f1ec7 (full scope): 79/79 ACs (five rest on the owner's T40 deployed record), every production gate green, CI run 50918378067 success incl. heavy job; A7-A10 match the code (bounds, defaults, 15 fonts), each clause has an executed test; O5 closed (6/6), E9 closed (crm-api 2408 pass 0 fail), D11a gap closed (pool 39/39 debug and release); Vanish absent from a release build. Open: D12 info; O8 suggest a permanent e2e for the three new controls; O9 report says 13 fonts, it is 15; mutation not run (no cargo-mutants, Stryker cannot resolve link:../operai-ui). Security round 5 PASS WITH NOTES at e50f1ec7: 0 crit/high/med, 8 low and 4 info carried, nothing new; cargo audit rc 0; bun/pnpm highs are dev tooling; shell's 3 --prod advisories traced by the main loop to better-auth > vitest, not in the bundle. Isolation: QE used lh-qe6 containers/DBs/ports, no dev or production data touched.",
+  "tokens": null,
+  "cost_usd": null,
+  "terse": false,
+  "control_run_id": null
+}

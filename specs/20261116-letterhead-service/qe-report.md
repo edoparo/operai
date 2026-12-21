@@ -1,11 +1,11 @@
 ---
 spec: 20261116
 stage: qe
-date: 2026-12-21
-revision: 3b1d5ff685f1659b8fc121b0c87e5e292fd22c1a
+date: 2026-12-22
+revision: e50f1ec7eb7b63ae1937aff8cfeb051290fb1571
 scope: full
-branch: main (rounds 3, 4 and 5); lh/qe (round 1, at b6d2a66c), lh/qe2 (round 2, at af331fbb)
-verdict: PASS (round 5, 2026-12-21, scope full, at 3b1d5ff6: D13 closed, every production gate green, 79 of 79 ACs pass; supersedes round 4 FAIL, round 3 FAIL, round 2 PASS and round 1 FAIL)
+branch: main (rounds 3, 4, 5 and 6); lh/qe (round 1, at b6d2a66c), lh/qe2 (round 2, at af331fbb)
+verdict: PASS (round 6, 2026-12-22, scope full, at e50f1ec7: A7-A10 verified against the code, O5 and E9 closed, D11a gap closed, every production gate green, 79 of 79 ACs pass; supersedes round 5 PASS, round 4 FAIL, round 3 FAIL, round 2 PASS and round 1 FAIL)
 ---
 
 # QE report: Letterhead service
@@ -917,3 +917,123 @@ Counts: 79 ACs, 79 with an executed check or a judged record, **79 PASS, 0 FAIL,
 - **Mutation:** ADVISORY, not run, for the standing reason.
 - **Tests added by me:** none. Throwaway artefacts (a Playwright wrapper config, a `direnv` stub, a two-line pdf-lib script) were not committed; the config is deleted, the stub and script live in the session scratchpad.
 - **Isolation and cleanup:** services on 13001, 18084, 18087, 18088 and the three previews were stopped (no listener left on any of those ports); containers `lh-qe5-pg` and `lh-qe5-minio` were removed, which removed all my databases and buckets; `shell/playwright.qe5.config.ts` deleted. I changed no tracked file except this one and committed nothing. `git status` at the end shows `specs/20261116-letterhead-service/security-report.md` as modified: not by me (the parallel security run).
+
+
+## Round 6 (2026-12-22)
+
+Revision `e50f1ec7eb7b63ae1937aff8cfeb051290fb1571` (main = origin/main, short `e50f1ec7`), scope **full**, rigor production. Since round 5 (`3b1d5ff6`): reports and run traces
+(`7c3ab997`, `c2030f6f`), the owner's amendment A7-A10 in spec, plan, design and an ADR (`8ec0fceb`), test-only fixes from eval round 3 (`f6d70382`) and a tasks re-sync stamp
+(`e50f1ec7`). `git diff --stat 3b1d5ff6..HEAD` over product code shows exactly: `letterhead-api/api/src/pool/job.rs` (+3) and `testing.rs` (+1), both the `Vanish` test layout under
+`#[cfg(any(test, feature = "test-slow"))]`, `letterhead-api/api/tests/pool.rs` (+34), and two crm-api test files. No engine, letterheads-ui, crm-ui, shell or operai-ui source changed, so A7-A10
+describe behaviour that was already in the tree at round 5; I verified it by reading the code and running its tests, not by assuming. Same host as round 5 (macOS arm64, Rust 1.100.0, bun 1.4.5, node 24.22.1,
+Playwright 1.61.1). My own stack: containers `lh-qe6-pg` (Postgres 17, :5496) and `lh-qe6-minio` (:9096); databases `letterhead_test`, `letterhead_svc_lh_qe6`, `letterhead_svc_lh_qe6b`, `auth_lh_qe6`,
+`auth_test_lh_qe6`, `crm_lh_qe6`, `crm_test_lh_qe6`, `activities_lh_qe6`; buckets `letterhead`, `letterhead-test-qe6`, `crm-qe6`, `activities-qe6`; services on 13001 (auth), 18084 (crm-api),
+18087 (activities-api), 18088 (letterhead-api, a release binary of this tree), previews on 15173 / 15181 / 15186. Every Playwright run had my own auth and CRM database URLs exported, a `direnv`
+stub first on `PATH` and a throwaway config `shell/playwright.qe6.config.ts` (the repo's config with the web-server list cut to the shell, crm-ui and letterheads-ui), deleted afterwards.
+
+### Verdict: PASS
+
+All 79 ACs have an executed check (or, for the five that waited on T40, the owner's recorded deployed measurement judged in round 5, unchanged). A7-A10 match the code, and each clause has an executed
+check. O5 and E9 are closed, the D11a gap has its test (debug and release), the Vanish layout is not in the production binary. Every production gate is green and the heavy CI jobs ran green on this commit.
+No defect open. Everything that could run ran; nothing is blocked. Mutation testing is ADVISORY, not run (reason below).
+
+| Check | Threshold | Actual | Result |
+|---|---|---|---|
+| CI on the judged commit (`gh run list --commit e50f1ec7...`) | green | `letterhead-api` run 50918378067: `changed paths` success, **`fmt, clippy, tests, golden corpus, conformance` success** (it ran this time: the commit changed `letterhead-api/`), `advisory scan (cargo-audit, Cargo.lock)` success; `changeset-check` run 50918377942 success. Nothing pending or red | ✓ |
+| letterhead-api `cargo fmt --all --check` | clean | rc 0 | ✓ |
+| letterhead-api `cargo clippy --workspace --all-targets --locked -D warnings` | 0 | rc 0 | ✓ |
+| letterhead-api `cargo test --workspace --locked --no-fail-fast -- --skip conformance::` (DB and S3 required, `LETTERHEAD_REQUIRE_DB_TESTS=1`, real pg_dump 17 through `docker exec`, `LETTERHEAD_RESIDUE_REQUIRE_PG_DUMP=1`, `LETTERHEAD_REQUIRE_PDFIUM=1`) | all green | rc 0: 753 passed, 0 failed (engine unit + golden corpus included). Note: the pool binary has a custom harness that treats `--skip conformance::` as a name filter, so it reports "0 tests, 39 filtered out" in this command (as in round 5); it is run on its own in the next rows | ✓ |
+| Pool tests in debug, on their own (`cargo test -p letterhead-api --locked --test pool`) | green incl. the new D11a test | 39 passed, 0 failed, 0 filtered out; `pool_answers_worker_failed_when_the_worker_dies_under_the_job_and_serves_the_next` ok (0.1 s); `real_worker_refuses_a_test_layout` ok (2.9 s) | ✓ |
+| Worst-case tests in release, the CI step's own command (`LETTERHEAD_WORST_CASE_TESTS=1 cargo test --release -p letterhead-api --locked --test pool --test render -- --test-threads=1`) | green | pool **39 of 39** (the new test ok), render 41 of 41, rc 0 | ✓ |
+| Vanish layout unreachable in production | not in the image | `TestLayout` and `pool::testing` are `#[cfg(any(test, feature = "test-slow"))]` (job.rs:404, mod.rs:35); `Dockerfile` builds `cargo build --release --locked -p letterhead-api` with no features; a fresh release build of exactly that command: `strings` finds no `vanish`, `marker-4711` or `"hog"` in the binary; `real_worker_refuses_a_test_layout` (the real binary refuses a `loop` job with `Failed` and ends) passes | ✓ |
+| Conformance with pdfium 8125 | pixel diff <= 0.5 %, text equal, 1 pt control fails | max 0.3396 % (margin 0.1604, unchanged); rc 0 | ✓ |
+| Advisory scan (the CI job's command: cargo-audit, advisory database 1 673 advisories, the same three ignores, `--deny unsound --deny yanked`) | rc 0 | rc 0; only the 7 allowed "unmaintained" warnings (bincode, chrono, paste, rustybuzz, ttf-parser, unsafe-libyaml, yaml-rust). `cargo tree -i libsqlite3-sys` prints nothing; the only parent of quick-xml 0.38.4 is `citationberg`. The CI `advisory scan` job is also green | ✓ |
+| Dependency audit, Bun backends (`bun audit` in `auth` and `crm-api`) | 0 critical | **0 critical in both.** auth 18 (12 high, 4 moderate, 2 low), crm-api 6 (4 high, 2 moderate): one more high in each than round 5 with **unchanged lockfiles** (`git diff 3b1d5ff6..HEAD -- bun.lock` empty), i.e. advisories published since. The crm-api highs: deepmerge-ts (Prisma tooling), effect <= 3.22.0 ReDoS in `Schema.TemplateLiteral` (crm-api never uses `Schema.TemplateLiteral`: grep finds no use), mysql2 x2 and valibot (all reached only through the `prisma` dev CLI, not a runtime path; the services use `pg`). None is in the feature's reachable code | ✓ (O7) |
+| Dependency audit, JavaScript, 13 frontends (`pnpm audit --audit-level=critical`, plus the JSON critical count) | 0 critical | rc 0 and 0 critical in every one (shell, estimai-ui, refund-ui, admin-ui, notify-ui, inventory-ui, crm-ui, meetings-ui, projects-ui, letterheads-ui, accounting-ui, hours-ui, operai-ui) | ✓ |
+| Secret scan (betterleaks, the repo's allowlist) | 0 real secrets | `betterleaks git` over `3b1d5ff6..HEAD`: no leaks. `betterleaks dir` over a `git archive` of letterhead-api, letterheads-ui, crm-ui/src, crm-api/src, auth/src, shell/src, operai-ui/src, .github: 16 hits, the same count as rounds 4 and 5, placeholders only | ✓ |
+| auth `tsc --noEmit`; `bun test` (own database `auth_test_lh_qe6`) | clean / all green | clean; 1 779 pass, 36 skip, 0 fail | ✓ |
+| crm-api `tsc --noEmit`; `bun test` (own database `crm_test_lh_qe6`) | clean / all green | clean; **2 408 pass, 4 skip, 0 fail** (round 5: 2 407 pass and E9 failing: E9 is gone) | ✓ |
+| O5 closed: `generation.letterhead.test.ts` repeated | stable | 6 of 6 runs 48 pass, 0 fail, plus the full run above. The fix (`f6d70382`) pins both PDF dates (`setCreationDate`, `setModificationDate`) so a build across a second boundary no longer differs | ✓ (O5 closed) |
+| E9 closed: `offerDrafts.preview.test.ts` | green | 32 pass, 0 fail; the boot child now runs with `--no-env-file`, so the "no service client" case sees only the test's own environment | ✓ (E9 closed) |
+| Shared copies (`bun scripts/check-shared-copies.ts`, and its test) | in sync | 38 groups in sync; 33 pass, 0 fail | ✓ |
+| Contract test against my letterhead-api (`LETTERHEAD_REQUIRE_CONTRACT=1`, a service token minted at my auth, a database with an active letterhead for both entities) | green | 7 pass, 0 fail, 570 expects | ✓ |
+| operai-ui / letterheads-ui / crm-ui / shell: lint, `tsc -b`, tests | green | all rc 0; 431 (35 files) / 566 (25) / 1 876 (101) / 770 (48) pass, 0 fail | ✓ |
+| `check-react-skew.mjs`; `check-changeset.test.mjs`; `bun test tools/env-doctor/` | OK | OK; 7 pass; 310 pass, 0 fail. CI `changeset-check` on this commit success | ✓ |
+| Shell e2e, letterheads (access, browser contract, versions, configurator) through the shell | green | **22 passed, 0 failed** (2.5 min); frontends built by the config's own `build && preview` | ✓ |
+| Shell e2e, T34 `crm-offer-wizard-service.spec.ts` (fresh service database `..._qe6b`, switch on, the spec's own relay) | green | 9 passed, 0 skipped (43.5 s) | ✓ |
+| A7-A9 controls, user-visible, through the real shell (a throwaway spec of mine, deleted, not committed: see below) | controls exist, reach the preview request, persist | passed: two "Distance from the body (mm)" inputs, the "Document title" group, `Inter` among the body font options; a preview request carried `look.title.size = 28`, `fonts.body = "Inter"` and `variants.default.header.gapMm = 12.5` and answered 200; 41 mm refused at save; 12.5 saved, and version n+1 read back from the service holds `gapMm` 12.5, `look.title.size` 28, `fonts.body` "Inter" | ✓ |
+| design.md (incl. Amendment 9): states, a11y, reuse | all designed states present | walked by the 31 journeys above plus the A7-A9 spec; the configurator e2e "every control has a visible label and a name, and is reached by Tab (AC-8.3)" passes with the new inputs in the form; unit axe checks green; no new component duplicates a library one | ✓ |
+| Exploratory UI pass | designed flows walked | the 32 Playwright journeys are the pass (real shell, real services); no separate manual session | ✓ |
+| Mutation (changed lines) | production: the gate's threshold | `ADVISORY - not run`. Feature merged, so the merge-base diff is empty; cargo-mutants is not installed (and the engine suite is 750+ tests with a Typst world, hours per run). I did attempt Stryker on the A8/A9 files of letterheads-ui (`run-mutation.sh letterheads-ui --mutate src/components/VariantCard.tsx --mutate src/lib/formState.ts --install`): it exited 2 before mutating, "Failed to resolve import `@operai/ui`" in the Stryker sandbox (the library is a `link:../operai-ui` devDependency, which the sandbox copy does not carry). Fixing that means a Stryker config for the repo, which is not mine to add. package.json and lockfile were restored byte for byte, `.stryker-tmp` removed. No survivors triaged | ADVISORY |
+| Deployed measurements and regions (AC-1.9, AC-1.10, AC-3.8; AC-8.4 and AC-10.4 by the amended T40) | the owner's record meets the ACs | unchanged since round 5 (`spike.md` § Measured on the deployed service, `tasks.md` T40); not reproduced, I cannot reach production and called nothing | ✓ (record judged) |
+
+### A7-A10 against the code (the new and changed ACs)
+
+I read the amendment text and compared each number, default and placement with the code, and ran or read the check that covers each clause.
+
+| Amendment / AC | Document says | Code says | Executed check | Result |
+|---|---|---|---|---|
+| A7 / AC-7.5: Inter in the closed list, SIL OFL, 15 font files | Inter joins DM Sans, DM Mono, Syne, Ubuntu, Noto Serif; 15 files | `engine/fonts/` holds 15 `.ttf` (DM Mono 3, DM Sans 2, Inter 2 variable, Noto Serif 2, Syne 1, Ubuntu 5) and `Inter-OFL.txt`; `Font::Inter` | `layout/tests.rs`: `LAYOUT_1_FONTS.len() == 15`, one face per file, Inter prints (`family == "Inter"`, accents), the pinned-font hashes; `config/tests.rs`: `"Inter"` accepted, `"inter"`, `"INTER"`, `"Inter Tight"`, `"Inter Display"` refused; letterheads-ui catalog fixtures and the three font selects list `Inter`; my A7 e2e check | ✓ |
+| A8 / AC-5.2: `gapMm` 0-40 mm per header and footer, default 3, counted in the fit check; "after the vertical alignment" | bounds 0-40, default 3 | `bounds::GAP_MM = 0..=40`, `DEFAULT_GAP_MM = 3.0`, `#[serde(default = "default_gap_mm")]`, validated at `/variants/*/header|footer/gapMm`; layout passes `gap` to the frame; the field order is `valign, gapMm, rule` (`validate.rs` FRAME) | `config/tests.rs`: range edges at all four pointers, a stored config without `gapMm` reads as 3 and re-serialises with 3, explicit values 12.5 and 0 kept; `layout/frame/tests.rs`: header or footer moves exactly by the distance (7 mm, 3 mm, 14 mm checked to 0.05 pt) and the body does not move, a stored-without config draws byte-identically to an explicit 3, AC-5.3 overflow at 17 mm ok / 18 mm refused in a 25 mm margin, save-time `check_fit` uses the distance; `VariantCard.test.tsx` (input, pointer, value, refusal); e2e (above) | ✓ |
+| A9 / AC-5.9: document title 8-36 pt, weight, colour, default 20 pt bold black, heading font | bounds and default as stated | `TITLE_SIZE_PT = 8..=36`, defaults 20 / bold / `000000`, `Look.title` serde default, "drawn in the heading font" | `config/tests.rs`: size bounds, set beside the headings, absent member gets the default (validate and read-back), colour lower-cased, bad title names its member, a title problem does not hide others; `fieldPath.test.tsx` (names, "use a number between 8 and 36 pt", order after Heading 3 and before Body); `ConfiguratorPage.save.test.tsx` (group after Heading 3 and before Body text, save, stored-without default `{20, true, 000000}`, refusal); e2e (above) | ✓ |
+| A10 / AC-1.5: `Paragraph.checkbox` | optional boolean, drawn once before the text as a square outline; older letterhead-api refuses it | optional, serialised only when true | `content/tests.rs`: a non-boolean is `wrong_type` at the member; layout tests draw it (golden corpus byte-identical, `layout.lock` re-recorded, per the ADR amendment); crm-api option-line tests and the T34 e2e | ✓ |
+| ADR amendment, plan amendment, design Amendment 9, tasks stamp | match the above | the plan's "fit = margin - 5 mm - gapMm - rule thickness" matches the AC-5.3 test arithmetic (25 - 5 - 3 = 17 mm of room at gap 3 with an 8 pt line; 17 ok, 18 not) | read and compared | ✓ |
+
+Mismatches found between documents and code: none. One wording point, not a defect: the ADR's older bullet says "fit = margin - 8 mm"; the amendment under it correctly marks the 3 mm as the default of `gapMm`, so the line stays true only at the default gap. The design's Amendment 9 says the gap input comes "after the vertical alignment and before the rule", which is the order of the validator's member list. There is no e2e journey of the repo that exercises the three new controls (the committed e2e only reaches them in the all-controls label journey); the unit and component tests cover them, and my throwaway spec proved them end to end. A permanent journey would be a cheap addition for a dev agent (observation O8, not a gap in any AC).
+
+### Closure of round 5's open items
+
+| Item | Check run here | Result |
+|---|---|---|
+| O5 (generation.letterhead.test.ts flake, low) | `f6d70382` fixes the PDF dates; 7 runs green | **Closed** |
+| E9 (preview boot test reads a developer's local environment file) | `f6d70382` adds `--no-env-file`; 32 of 32 and the full crm-api suite 0 fail | **Closed** |
+| D11a (no test for a worker dying under a job, from eval round 3) | `pool_answers_worker_failed_when_the_worker_dies_under_the_job_and_serves_the_next`: answers 503 `worker_failed` (PoolError::WorkerFailed) in under 10 s, the dead pid is gone, the next job is served by another worker; passes in debug (39 of 39) and release (39 of 39) | **Closed** |
+| D12 (info) | `crm-api/src/offers/contentSchema.ts` wording and the per-person cap of 2 unchanged | **Open, info** |
+
+I did not break the new test to see it fail: `Vanish` makes the worker `exit(9)` on receipt, so the assertion `error == WorkerFailed` can only hold if the pool's pipe-closed path runs; a pool that hung would fail the 10 s bound and one that panicked would abort the harness.
+
+### AC results (79)
+
+| AC | Result | Proof that ran here |
+|---|---|---|
+| 1.1 to 1.8 | PASS | api integration (render, preview), conformance (max 0.3396 %), golden second render identical, layout pinning, contract test (7 / 570); 1.5 includes `checkbox` (A10) |
+| 1.9, 1.10 | PASS | deployed p95 662 / 622 ms client from the T40 record (judged, not reproduced) |
+| 2.1 to 2.4 | PASS | golden injection property and fuzz, engine world log, worker tests, image `url` / `path` refusal |
+| 3.1 to 3.6 | PASS | byte-identical 401s, log test, refusals (413, 422, 301 pages), worst-case table tests (release, pool 39 of 39, render 41 of 41), reserved PDF slot, killed idle worker replaced (AC-3.4), worker dying under a job (new) |
+| 3.7 | PASS | residue test with real pg_dump 17 |
+| 3.8 | PASS | residency guard tests, `no-store` in the render tests, regions from the T40 record |
+| 4.1 to 4.9 | PASS | write, restore, router table, trigger refusals on real Postgres, TRUNCATE refused, change rows, `version_conflict`, `unknown_entity`, layout pinning |
+| 5.1 to 5.9 | PASS | bounds, first and last variants, rule, page-number text, it / en, look options; 5.2 `gapMm` and 5.9 `look.title` per the table above; `footer_overflow` / `header_overflow` with a distance |
+| 6.1 to 6.6 | PASS | catalog, escapes, `missingPlaceholders`, address join, bracket segments; no `entityData`, residue |
+| 7.1 to 7.7 | PASS | sniffing, SVG corpus, size limits, 15 pinned font files incl. Inter, glyph rule, background |
+| 8.1 to 8.9 | PASS | auth seed, access e2e, keyboard flow and labels, preview states, history, leave guard and Italian, versions; 8.4 p95 per the amended T40 plus the configurator e2e |
+| 9.1 to 9.3 | PASS | expense table for `welld_ch`, schema-name test, the service names no caller |
+| 10.1 to 10.14 | PASS | crm-api tests (2 408, 0 fail), contract test (7 / 570), UI tests, T34 e2e 9 of 9 (service stopped mid-session, no letterhead, Try the wizard, read-only viewer) |
+
+Counts: 79 ACs, 79 with an executed check or a judged record, **79 PASS, 0 FAIL, 0 waiting**.
+
+### Defects
+
+None open that fails a gate. D12 (info) stays open.
+
+### Environment faults and notes (not defects)
+
+- **E11** (unchanged) the contract test needs a letterhead-api database in which both entities have an active letterhead; after T34's journeys welld_it has none in the fresh `..._qe6b` database, so I ran the contract test against the other service database (both entities saved there by the configurator e2e).
+- **E12** (new, tooling) Stryker cannot run on letterheads-ui because its sandbox does not resolve the `link:../operai-ui` dependency. It needs a repo Stryker config; not run, ADVISORY.
+- **Isolation incident: none.** One of my own commands (`pkill -f target/release/letterhead-api`) is pattern-based; it matched only my own release binary, and no developer process was running on that path (checked by the ports I listened on and the containers present). I used PIDs and port-owner kills for everything else.
+
+### Observations (not defects)
+
+- **O2** The conformance margin is 0.1604 points (0.3396 % against 0.5 %), unchanged.
+- **O6** (owner follow-up) Time the 25-page wizard preview by hand when crm-api's `LETTERHEAD_SERVICE_ENABLED` is turned on (see round 5).
+- **O7** `bun audit` counts moved by one high each in auth (17 to 18) and crm-api (5 to 6) with identical lockfiles: new advisories, all in Prisma-tooling or unused-API paths. Watch, no critical.
+- **O8** Add one committed e2e journey for the gap, document title and Inter controls (my throwaway spec is a model); the controls are unit-tested and e2e-proven only by my uncommitted run.
+- **O9** Round 5 wrote "13 pinned fonts" in AC 7.1 to 7.7; the engine pins 15 font files (Inter's two included) and `layout/tests.rs` asserts 15. A reporting slip of mine, not a code change.
+
+### Remaining
+
+- **Defects:** none that fails a gate. D12 (info, open).
+- **Owner follow-ups:** O6, and the owner-to-confirm decisions of round 3.
+- **Mutation:** ADVISORY, not run (reason in the table).
+- **Tests added by me:** none committed. A throwaway Playwright spec for A7-A9 (`shell/e2e/zz-qe6-amendments.spec.ts`) passed once and was deleted; the throwaway config, scripts and stub live in the session scratchpad.
+- **Isolation and cleanup:** services on 13001, 18084, 18087, 18088 and the three previews were stopped (no listener left on any of those ports or on 5496 / 9096); containers `lh-qe6-pg` and `lh-qe6-minio` removed (all my databases and buckets with them); `shell/playwright.qe6.config.ts` and `letterheads-ui/.stryker-tmp` deleted. No dev database, bucket, container or production service was touched. I changed no tracked file except this one and committed nothing; `git status` shows `security-report.md` as modified, not by me (the parallel security run).
