@@ -7,8 +7,7 @@ import type { EntryDialogLists } from './components/EntryDialog'
 import { durationText } from './components/EntryDialogModel'
 import { createEntry, getTimeLists } from './lib/hoursApi'
 import type { EntryInput } from './lib/hoursApi.types'
-import { TIME_ENTRY_RECORDED } from './lib/timeEntryRecordedEvent'
-import type { TimeEntryRecordedDetail } from './lib/timeEntryRecordedEvent'
+import { announceTimeEntryRecorded } from './lib/timeEntryRecordedEvent'
 import { MY_HOURS_PATH, checkProps, presetOf } from './RecordHoursModel'
 import type { RecordHoursProps } from './RecordHoursModel'
 import { strings } from './strings'
@@ -116,8 +115,7 @@ function RecordHoursButton(props: RecordHoursProps) {
     close()
     // Only now: a refused or failed save threw above, so no panel is told of hours that were not recorded. The fact is the target and
     // nothing else (D-P6); the figures are read again by whoever shows them, from their owner, never taken from this.
-    const detail: TimeEntryRecordedDetail = on === 'none' ? { on, targetId: '' } : { on, targetId }
-    window.dispatchEvent(new CustomEvent(TIME_ENTRY_RECORDED, { detail }))
+    announceTimeEntryRecorded(on, targetId)
   }
 
   const dismiss = () => {

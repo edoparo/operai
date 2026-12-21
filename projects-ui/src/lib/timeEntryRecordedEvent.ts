@@ -40,6 +40,16 @@ export function isTimeEntryRecordedDetail(value: unknown): value is TimeEntryRec
 }
 
 /**
+ * Announce a save on a target: dispatch the event on `window` with the one detail the guard accepts, the target and nothing
+ * else (other work names none, so its `targetId` is `''` whatever was passed). Record hours calls it only after a save that
+ * succeeded, never after a refused or failed one.
+ */
+export function announceTimeEntryRecorded(on: TimeEntryRecordedDetail['on'], targetId: string): void {
+  const detail: TimeEntryRecordedDetail = on === 'none' ? { on, targetId: '' } : { on, targetId }
+  window.dispatchEvent(new CustomEvent(TIME_ENTRY_RECORDED, { detail }))
+}
+
+/**
  * Listen for a save on ONE target while a panel is mounted: `onRecorded` runs only when the event passes the guard and names
  * exactly that target (`on` and `targetId`); anything else is ignored, and nothing is taken from the event. Returns the function
  * that stops listening, an effect's cleanup.

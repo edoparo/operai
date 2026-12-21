@@ -41,8 +41,9 @@ export const checkProps = (props: HostHoursProps): HostHoursProps => {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
-/** A whole number of minutes the screen can show: a finite number, never negative. */
-const isMinutes = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0
+/** A whole, non-negative number of minutes: what a total of recorded hours is (as projects-ui's reader of the same answer). */
+const isMinutes = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 
 const isGroups = (value: unknown): value is TotalsGroup[] =>
   Array.isArray(value) &&

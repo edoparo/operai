@@ -98,6 +98,13 @@ describe('countsForDealLine: the deal a meeting’s hours count for (AC-2.6, AC-
     )
   })
 
+  it('a readable deal that came without a label is "name unavailable", never named by its id (as a project)', () => {
+    const noLabel = { state: 'linked', visibility: 'visible', id: 'd-secret-id', label: null, href: '/crm/deals/d1' }
+    const line = countsForDealLine(meetingWith(noLabel as unknown as MeetingDeal))
+    expect(line).toBe(n.countsForUnavailableDeal)
+    expect(line).not.toContain('d-secret-id')
+  })
+
   it('a deal that could not be read at all is "unknown right now", said for the deal or the project (one line for both)', () => {
     expect(countsForDealLine(meetingWith({ state: 'unknown' }))).toBe(n.countsForUnknownDeal)
     expect(n.countsForUnknownDeal).toBe('The deal or project these hours count for is unknown right now')

@@ -1,11 +1,13 @@
 /**
+ * @vitest-environment jsdom
+ *
  * The `operai:time-entry-recorded` event's name and detail guard (specs/20261112-project-hours T10; plan § "Browser event",
  * § Refreshing after Record hours; D84, D-P6; AC-2.8). The guard is what a listener (`HostHours` here, `ConsumptionBlock` in
  * projects-ui) asks before it acts on anything that arrives on `window`: any script of the page can dispatch an event with
  * this name, so a `detail` that is not exactly the content-free pair is ignored, never read for what else it carries.
  */
-import { describe, expect, it } from 'vitest'
-import { TIME_ENTRY_RECORDED, isTimeEntryRecordedDetail } from './timeEntryRecordedEvent'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { TIME_ENTRY_RECORDED, announceTimeEntryRecorded, isTimeEntryRecordedDetail } from './timeEntryRecordedEvent'
 
 describe('the event name', () => {
   it('is the one the plan and the listeners in projects-ui use', () => {
@@ -84,5 +86,28 @@ describe('isTimeEntryRecordedDetail accepts exactly { on, targetId } (plan § Br
     if (!isTimeEntryRecordedDetail(detail)) throw new Error('the guard refused a valid detail')
     const target: { on: 'project' | 'deal' | 'none'; targetId: string } = detail
     expect(target).toEqual({ on: 'deal', targetId: 'd1' })
+  })
+})
+
+describe('announceTimeEntryRecorded dispatches the one detail every listener accepts (plan § Browser event, D-P6)', () => {
+  const heard: unknown[] = []
+  const listen = (event: Event) => heard.push((event as CustomEvent<unknown>).detail)
+  beforeEach(() => {
+    window.addEventListener(TIME_ENTRY_RECORDED, listen)
+  })
+  afterEach(() => {
+    window.removeEventListener(TIME_ENTRY_RECORDED, listen)
+    heard.length = 0
+  })
+
+  it.each([
+    ['a project', 'project', 'p1', { on: 'project', targetId: 'p1' }],
+    ['a deal', 'deal', 'd1', { on: 'deal', targetId: 'd1' }],
+    ['other work, whatever id it was given', 'none', 'p1', { on: 'none', targetId: '' }],
+  ] as const)('names %s and nothing else', (_what, on, targetId, expected) => {
+    announceTimeEntryRecorded(on, targetId)
+
+    expect(heard).toEqual([expected])
+    expect(isTimeEntryRecordedDetail(heard[0])).toBe(true)
   })
 })
