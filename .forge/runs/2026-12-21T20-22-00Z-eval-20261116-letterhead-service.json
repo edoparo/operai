@@ -1,0 +1,45 @@
+{
+  "schema": "wellforge-run/v3",
+  "plugin_version": "2.83.0",
+  "run_id": "2026-12-21T20-22-00Z-eval-20261116-letterhead-service",
+  "command": "eval",
+  "feature": "20261116-letterhead-service",
+  "rigor": "production",
+  "rigor_recorded": null,
+  "started": "2026-12-21T20:22:00Z",
+  "finished": "2026-12-21T21:17:26Z",
+  "agents": [
+    {
+      "agent": "evaluator",
+      "tasks": [],
+      "outcome": "FAIL",
+      "model": "claude-opus-5-5",
+      "effort": "unknown",
+      "score": 76.8
+    }
+  ],
+  "drift_events": [],
+  "collision_events": [],
+  "env_faults": [],
+  "verdicts": {
+    "eval": "FAIL"
+  },
+  "score": 76.8,
+  "revisions": {
+    "eval": "7c3ab9970c1bf81b5cc60c890fce2caa1a0b7c7e"
+  },
+  "evidence": {
+    "eval": {
+      "revision": "7c3ab9970c1bf81b5cc60c890fce2caa1a0b7c7e",
+      "environment": "2.83.0/default-v4",
+      "policy": "evidence-v1",
+      "scope": "full"
+    }
+  },
+  "result": "failure",
+  "notes": "Official eval round 3: FAIL 76.8 / 80 (rubric default-v4, weights 125). Every dimension at or above its floor: ac_satisfaction 4/4, spec_fidelity 3/3, test_quality 4/3, code_quality 4/3, design_fidelity 4/3, ui_craft 4/2, trajectory 4/2. Fails on total: spec drift after merge (Inter font vs AC-7.5, gapMm vs AC-5.2, look.title vs AC-5.9, Paragraph.checkbox only in an ADR amendment) and every 'owner to confirm' amendment still open (A6, plan batches 2-3, design amendments 1-8, T46/T51/T53 decisions, 2026-11-17 ADR amendment). Weak points: O5 flake, E9 not hermetic, D11a fix leaves the dying-idle-worker 503 path untested, no mutation evidence, hand-reconstructed traces (the 17-05-00Z trace's start corrected here), QE row '13 pinned fonts' stale (15).",
+  "tokens": null,
+  "cost_usd": null,
+  "terse": false,
+  "control_run_id": null
+}

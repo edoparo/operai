@@ -6,7 +6,7 @@
   "feature": "20261116-letterhead-service",
   "rigor": "production",
   "rigor_recorded": null,
-  "started": "2026-12-21T17:05:00Z",
+  "started": "2026-12-21T16:30:00Z",
   "finished": "2026-12-21T16:45:34Z",
   "agents": [
     {
@@ -48,7 +48,7 @@
     ]
   },
   "result": "partial",
-  "notes": "T40 closed (commit 753fa5dd): deployed preview p95 662 ms client / 324 ms server, PDF p95 622/206 ms, regions EU; owner amended T40 so the local proxy is the AC-8.4/10.4 evidence. Owner-granted fix round 4 for D13: cross-spawn 7.0.6 -> 7.1.2 in auth and crm-api bun.lock (lockfile only); bun audit shows no critical in either; typecheck green; Prisma CLI runs. Tests on the *_test DBs: crm-api 1 fail and auth 4 fail, identical with the change stashed (pre-existing, from this machine's direnv env: e.g. offerDrafts.preview.test.ts boot() inherits SERVICE_CLIENT_ID); auth dispatcher retry test failed once in a full run, 6/6 alone (load flake). The nine other Bun services carry the same critical via the same Prisma chain; not in this feature's scope. Verified in the main loop, not by QE; QE FAIL stands until a full QE run on the final revision.",
+  "notes": "T40 closed (commit 753fa5dd): deployed preview p95 662 ms client / 324 ms server, PDF p95 622/206 ms, regions EU; owner amended T40 so the local proxy is the AC-8.4/10.4 evidence. Owner-granted fix round 4 for D13: cross-spawn 7.0.6 -> 7.1.2 in auth and crm-api bun.lock (lockfile only); bun audit shows no critical in either; typecheck green; Prisma CLI runs. Tests on the *_test DBs: crm-api 1 fail and auth 4 fail, identical with the change stashed (pre-existing, from this machine's direnv env: e.g. offerDrafts.preview.test.ts boot() inherits SERVICE_CLIENT_ID); auth dispatcher retry test failed once in a full run, 6/6 alone (load flake). The nine other Bun services carry the same critical via the same Prisma chain; not in this feature's scope. Verified in the main loop, not by QE; QE FAIL stands until a full QE run on the final revision. Times corrected 2026-12-21 after the eval flagged them: the run started ~16:30Z (temporary perf client added on auth), not 17:05Z as first written; the run_id keeps its original, mistaken stamp so the file name stays stable.",
   "tokens": null,
   "cost_usd": null,
   "terse": false,
