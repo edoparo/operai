@@ -1,0 +1,98 @@
+{
+  "schema": "wellforge-run/v3",
+  "plugin_version": "2.83.0",
+  "run_id": "2026-12-21T08-41-42Z-implement-20261116-letterhead-service",
+  "command": "implement",
+  "feature": "20261116-letterhead-service",
+  "rigor": "production",
+  "rigor_recorded": null,
+  "started": "2026-12-21T08:41:42Z",
+  "finished": "2026-12-21T09:23:20Z",
+  "agents": [
+    {
+      "agent": "quality-engineer",
+      "tasks": [],
+      "outcome": "FAIL",
+      "model": "claude-sonnet-5-5",
+      "effort": "unknown"
+    },
+    {
+      "agent": "owasp-reviewer",
+      "tasks": [],
+      "outcome": "PASS WITH NOTES",
+      "model": "unknown",
+      "effort": "unknown"
+    }
+  ],
+  "drift_events": [],
+  "collision_events": [],
+  "env_faults": [
+    {
+      "agent": "quality-engineer",
+      "class": "secret env",
+      "detail": "crm-api switch test's child process loads the developer's local env file (SERVICE_CLIENT_ID) \u2014 E9",
+      "resolved_by": "not resolved; reported"
+    },
+    {
+      "agent": "quality-engineer",
+      "class": "test identity",
+      "detail": "contract test needs registry IBAN and contacts the e2e setup leaves empty \u2014 E10",
+      "resolved_by": "saved one version per entity in QE's own auth DB"
+    },
+    {
+      "agent": "quality-engineer",
+      "class": "isolation",
+      "detail": "first Playwright attempt had no DATABASE_URL; shell fixture grantRole fell back to direnv and ran one idempotent grant-role admin on e2e account le-e2e-admin@operai.test against auth's DEV database",
+      "resolved_by": "own auth env + direnv stub from the second attempt; disclosed to owner"
+    }
+  ],
+  "verdicts": {
+    "qe": "FAIL",
+    "security": "PASS"
+  },
+  "fix_rounds": {
+    "used": 2,
+    "cap": 2,
+    "extensions": []
+  },
+  "revisions": {
+    "qe": "0982424275fa71601a1d96fd20f3773e2ad61deb",
+    "security": "0982424275fa71601a1d96fd20f3773e2ad61deb"
+  },
+  "evidence": {
+    "qe": {
+      "revision": "0982424275fa71601a1d96fd20f3773e2ad61deb",
+      "environment": "2.83.0",
+      "policy": "evidence-v1",
+      "scope": "full"
+    },
+    "security": {
+      "revision": "0982424275fa71601a1d96fd20f3773e2ad61deb",
+      "environment": "2.83.0",
+      "policy": "evidence-v1",
+      "scope": "full"
+    }
+  },
+  "security": {
+    "matched_rules": [
+      "production: every batch reviewed"
+    ],
+    "dispatched": true,
+    "notes": [
+      "F1 residual (N1/N6) preview/PDF share queue as system:crm-api",
+      "F5 worker not sandboxed",
+      "F6 single public listener, no header timeout",
+      "F7 orphan object when insert_asset fails",
+      "F9 residual tag-pinned actions and FROM images",
+      "F10 residual (N3) retire script lacks confirmation",
+      "F11 token cache window, accept"
+    ]
+  },
+  "isolation": "main tree, QE on own Postgres/MinIO containers and ports",
+  "result": "escalated",
+  "notes": "Verification-only re-run after plugin upgrade to 2.83.0 (evidence records). QE FAIL on D7 (high: cargo audit \u2014 serde_json RUSTSEC-2026-0650/0649/0659, url RUSTSEC-2026-0592, 4 yanked crates; scheduled advisories job red since 2026-11-23), D8 medium (vite/cross-spawn), D9-D11 low, D12 info. Fix-round cap already spent (eval round 2); defects go to the owner. Security reviewer could not run cargo-audit locally; D7 is QE's.",
+  "tokens": null,
+  "cost_usd": null,
+  "terse": false,
+  "control_run_id": null
+}
