@@ -1,7 +1,7 @@
 ---
 topic: Service desk per project — external guests open and follow tickets on a project, wellD answers them
 grilled: 2026-12-21
-target: idea — specs written from it: specs/20261221-service-desk (S1); S2 and S3 to come
+target: idea — specs written from it: specs/20261221-service-desk (base), -portal, -webhook, -guest-erasure (S1, split by D31); S2 and S3 to come
 complete: true
 ---
 
@@ -53,6 +53,7 @@ Decided (the user chose):
 - D28 A comment written by wellD (on an internal task, or a reply or internal note on a ticket) notifies NO colleague: no in-app, no email. Unchanged: the guest owner is emailed about wellD replies (D2, D16) and a guest reply notifies the ticket assignee (A14). Rejected: assignee and participants in-app (recommended), the same by email — B13c, user's choice
 - D29 Project threads (specs/20261103-project-collaboration) are no longer wanted: comments on every project task (D26) cover the discussion; the spec is to be retired — user, 2026-12-21 (answers O2)
 - D30 A guest can be ERASED on request by an administrator: their email address and name disappear everywhere (lists, ticket ownership, portal); their tickets stay on their projects, each showing "Former guest" as owner; the erasure is final; the same address added back later is a NEW guest who does not see the erased guest's tickets. Removal from every list (not an erasure) still keeps the guest (A6). Rejected: approving S1 with O1 accepted as risk plus a data-in-one-place constraint (recommended), leaving S1 in draft — user, 2026-12-21 (answers O1)
+- D31 S1 is split into FOUR specs because one 73-AC feature is too big for one run: the base (desks and wellD-side tickets, specs/20261221-service-desk), the guest portal (specs/20261221-service-desk-portal), the webhook (specs/20261221-service-desk-webhook, built alongside the portal right after the base, so D3's "not a later phase" holds) and guest erasure (specs/20261221-service-desk-guest-erasure); AC ids kept. Amends D22 (which made S1 one spec). Rejected: 3 specs (core still ~53 ACs), no split — user, 2026-12-21
 Delegated (the user deferred to the recommendation):
 Found (read from the repo, not asked):
 - F1 Service desk was left out of the projects spec as a later spec (D1); the SLA of a maintenance project records two priorities, high and normal, each with a take-in-charge time in working days (default 1 and 3), "the future service desk will measure against these numbers" (D10) — specs/20261103-projects/ledger.md, spec.md Non-goals
