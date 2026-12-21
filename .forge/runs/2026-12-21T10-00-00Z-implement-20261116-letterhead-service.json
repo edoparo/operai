@@ -1,0 +1,43 @@
+{
+  "schema": "wellforge-run/v3",
+  "plugin_version": "2.83.0",
+  "run_id": "2026-12-21T10-00-00Z-implement-20261116-letterhead-service",
+  "command": "implement",
+  "feature": "20261116-letterhead-service",
+  "rigor": "production",
+  "rigor_recorded": null,
+  "started": "2026-12-21T10:00:00Z",
+  "finished": "2026-12-21T13:53:39Z",
+  "agents": [
+    {
+      "agent": "main-loop",
+      "tasks": [],
+      "outcome": "completed",
+      "model": "claude-opus-5-5",
+      "effort": "unknown"
+    }
+  ],
+  "drift_events": [],
+  "collision_events": [],
+  "env_faults": [],
+  "verdicts": {},
+  "fix_rounds": {
+    "used": 3,
+    "cap": 2,
+    "extensions": [
+      {
+        "round": 3,
+        "granted": "2026-12-21",
+        "defects": [
+          "D7"
+        ]
+      }
+    ]
+  },
+  "result": "partial",
+  "notes": "Fix round 3 (owner-granted past the cap) for QE D7 only: cargo update of serde_json 1.0.157, url 2.5.9, serde/serde_core/serde_derive 1.0.230, pin-project-lite 0.2.19. Verified in the main loop, not by QE: cargo-audit 0.23.0 with the CI's command and ignores rc 0; ignore-facts step OK; fmt, clippy -D warnings clean; cargo test --workspace --locked (conformance skipped as CI) 753 passed, 0 failed, 1 ignored on throwaway postgres:17 + MinIO. D8-D11 open; QE FAIL stands until a full QE run on the final revision.",
+  "tokens": null,
+  "cost_usd": null,
+  "terse": false,
+  "control_run_id": null
+}
