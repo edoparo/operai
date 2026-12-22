@@ -5,8 +5,8 @@ status: draft
 
 # Design: Service desk (base): the Desk card, the ticket mark and the ticket owner
 
-Spec: `specs/20261221-service-desk/spec.md` (approved, 21 ACs, with AC-1.10 and AC-1.11). Plan: `plan.md` § UI surface and § API contracts (approved; the architect is amending it for D32 and D33, so this design reads the two as a `409 project_not_open` on the refused writes and a `version` in the guest write answers).
-Ledger decisions applied: D32 (a desk on a closed or cancelled project is read-only except Deactivate) and D33 (guest writes answer the desk's new version).
+Spec: `specs/20261221-service-desk/spec.md` (approved, 24 ACs: AC-1.10 and AC-1.11, and AC-6.9 to AC-6.11 added by the 2026-12-22 amendment). Plan: `plan.md` § UI surface and § API contracts (approved; the architect is amending it for D32 and D33, so this design reads the two as a `409 project_not_open` on the refused writes and a `version` in the guest write answers).
+Ledger decisions applied: D32 (a desk on a closed or cancelled project is read-only except Deactivate), D33 (guest writes answer the desk's new version) and **D35** (the project page's task board has a bounded height and each lane scrolls its own cards; amended in on 2026-12-22, see F10, S11 and D-10; everything else in this file is untouched by it).
 Scope: the base's surfaces in **projects-ui** only. The guest's portal, access emails, the webhook key panel and the guests
 erasure page are other specs' designs and are not drawn here. Where this design leaves a seam for them it says so (§ Seams).
 
@@ -14,9 +14,14 @@ Read first, as `AGENTS.md` requires: `operai-ui/docs/building-pages.md`, `operai
 `operai-ui/src/index.ts`. Existing screens read: `ProjectDetailPage`, `TeamCard` / `AttachedTeams`, `TasksCard`, `TaskBoard`,
 `TaskCard`, `TaskDrawer`, `TaskFormDialog`, `StateActions`, `LoadState`, `Badges`, `TaskModel`.
 
-> **Live audit not done.** The only dev server answering on `:5173` was another application's login page (redirected
+> **Live audit not done (original revision).** The only dev server answering on `:5173` was another application's login page (redirected
 > to `/login`), not Operai's shell, so no screen of projects-ui could be inspected first-hand. The design is derived
 > from the source. No service was started.
+>
+> **D35 revision, rendered: yes.** The 2026-12-22 amendment was designed against the running Operai stack (shell `:5173`, a seeded
+> session, a demo project with two task cards, reading only; no project data was created, changed or deleted). Card and lane sizes
+> below are measured there; the scrolled states were checked by cloning cards into the page's DOM and injecting the proposed rules
+> in the browser, never by writing data.
 
 ---
 
@@ -33,6 +38,7 @@ Read first, as `AGENTS.md` requires: `operai-ui/docs/building-pages.md`, `operai
 | D-7 | **Remove (a guest) is a `danger` confirmation.** | The guest loses their place on the list; it is reversible by adding the address again, but the confirmation names what stays (their tickets). |
 | D-8 | **Success feedback is local to the Desk card** (`Saved`, compact, auto-dismiss), not the page-level banner `TeamCard` uses. | INC-19: feedback where the person acted. The page banner is far above a card at the page's middle. |
 | D-9 | **On a closed or cancelled project the desk's refused controls are `aria-disabled` when they are card-level (Reactivate, Change, Add guest) and absent when they repeat per row (Remove, the banner's Choose another person).** One shared reason, the closed note, describes the disabled ones. Deactivate stays an ordinary button. | design-system § Buttons rule 5: `aria-disabled` when the person must reach the control to learn why. The tabs rule ("left out, never disabled") is about *permission*; here the manager has the permission and the *project's state* removes the action, and the reason is the one thing worth reading. The readers' no-button rule stays (permission, absent). Per-row Remove would add N dead tab stops all saying the same sentence, so it is absent, and the note above the list says why. Nothing in this card can ever enable them (a cancelled project never reopens), so there is no "fix it and retry" path to design. **Strike it** and all four are absent. |
+| D-10 | **(D35) The project page's task board is bounded on each lane's card list, to `min(34rem, 60vh)`; the board, the lanes' headers and footers and every other page are untouched.** One new optional `Board` property switches it on; only `TaskBoard` in project mode passes it. | AC-6.9 to AC-6.11 and the two non-goals (My tasks and the CRM pipeline unchanged; nothing about what a lane shows or loads changes). The value and the choice of the list (not the lane) as the bounded box are argued in S11. **Strike it** and the project page keeps today's unbounded lanes. |
 ---
 
 ## Flows
@@ -161,6 +167,29 @@ deactivated desk of an open project; on a closed or cancelled one **Remove** is 
    the same re-read restores the controls.
 6. Activation on a closed or cancelled project stays as F1 and S1 (no desk row, no button).
 
+### F10. A long board stays short (US-6: AC-6.9, AC-6.10, AC-6.11; D35)
+
+Entry: the project page, Tasks card, any person who can read the project (the bound is not a permission). My tasks and the CRM
+pipeline are not entry points; they do not change.
+
+1. The board loads as today. Each lane that holds more cards than fit in the bound has a scrollbar on its card list and a part of
+   the next card showing under the last full one; a lane that fits looks exactly as before.
+2. **Load more** (Open, Done) appends the next page below the cards already there. The lane's scroll position does not move, the
+   board's height does not change, the button stays where it was, and the existing polite line says how many arrived (`loadedMore`).
+   The new cards are reached by scrolling the lane. No focus moves.
+3. **Show older** (Done): the Done lane's cards are replaced by its loading line while the all-time list is read (existing
+   behaviour: a new list starts empty), the board keeps its height (the lanes stretch to the tallest), then the Done cards appear,
+   the list starting at its top, and scroll inside the lane if they exceed the bound.
+4. To get to the Meetings card, or the Purchase order or Terms card, below the Tasks card, the person scrolls the page: the wheel or
+   a drag outside a lane scrolls the page; the wheel inside a lane scrolls the lane and, at the end of the lane, the page (the
+   browser's default chaining, deliberately not stopped). The page is therefore never longer than one bounded board, however many
+   cards are loaded.
+5. Dragging a card onto a lane, with the pointer or the keyboard (Space, then ← / →, then Space), is unchanged: the lane's whole
+   box is the drop target, and the move is the same write. Every move that needs no dragging (the drawer's buttons) is untouched
+   (AC-6.11).
+6. Opening a card (click, Enter) opens the drawer over the page; the lanes keep their scroll positions underneath; closing it returns
+   focus to the card (the board's own rule), which the browser scrolls into view inside its lane if the card had moved.
+
 ### Data flow: the desk's version (D33, replaces gap G2)
 
 The page's `useDesk` holds the `DeskView` and its `version`. Every desk write sends `If-Match: "<version>"` and takes the new
@@ -183,6 +212,10 @@ each guest write; no screen changes.
   unusable if a manager cannot see why the controls are off or that deactivation is one-way there); the email shown under a named list entry (D-1); the "no longer on the list" marker in the form
   (protects AC-6.5 from a silent downgrade); the "Task added. It is not shown while Tickets only is on." sentence; the
   `onProject === null` warning (ADR 20261126-teams rule, the contract carries `null`).
+- **D35 (AC-6.9 to AC-6.11):** all three have a surface (F10, S11). No new copy, string, icon or ARIA name is added: the bound is
+  a box, not a control. **AC-6.9's wording does not match the page's order** (gap G8): on the page the Hours, Team and Desk cards sit
+  *above* the Tasks card, and only the Meetings card and the Purchase order or Terms card sit below it. The design bounds the board,
+  which serves the criterion's purpose either way.
 - **Not designed, by scope:** the access email's outcome in the add dialog, the key panel, anything a guest sees.
 
 ---
@@ -346,6 +379,88 @@ also refuses it, 422, and the trigger is the second wall).
 The dialog is one `FormDialog` (its own form) mounted by the board beside the drawer, as today; the picker is a plain control
 inside it, so no form is nested.
 
+### S11. The bounded task board (project page only; AC-6.9, AC-6.10, AC-6.11; D35)
+
+Surface: the Tasks card's `TaskBoard` in `mode="project"`. `Board` stays the one component; My tasks (`mode="my"`) and the CRM's
+`PipelineBoard` do not ask for the bound and are byte-for-byte as today.
+
+**What is bounded, and why the list and not the lane.** The bound is on each lane's **card list** (the `ul.board-cards`), never on
+the lane. The lane's title, count and header note (Done's "Done in the last 30 days") sit above the list and the footer ("Load
+more", "Show older") below it, **outside the scrolling box**, so "stay in view without scrolling the lane" (AC-6.10) holds by
+construction, with no sticky positioning and no fade. A bound on the whole lane would have to give the list whatever height is
+left after a footer of 0, 1 or 2 buttons and an optional error line, so the same board would show a different number of cards per
+lane and per state; bounding the list makes the number of cards in view the same in every lane and the board's height a constant.
+The lanes still stretch to the tallest (the grid, unchanged), so an under-bound lane is as tall as its scrolling neighbour and the
+whole lane stays one drop target (below).
+
+**The value: `max-height: min(34rem, 60vh)`** (one definition, in `operai-ui/src/styles/tokens.css`, with the other `.board*` rules).
+
+| Fact | Measured / reasoned |
+|---|---|
+| A plain card on the project page | 90 px (12 px padding, 1 px border, title 20, due line 16, assignee line 16, two 4 px gaps) |
+| A ticket card | 113 px (adds the badge row); with a scheduled-meeting line or a state badge, about 133 px |
+| Gap between cards | 8 px (`.board-cards`) |
+| `34rem` | 544 px = 136 x 4 px, on the 4 px grid |
+| What 544 px shows | 5 plain cards in full plus 62 px of the sixth; 4 ticket cards in full plus 68 px of the fifth |
+| `32rem` (the offered value) | 512 px: 5 plain cards plus a 22 px sliver, which looks like clipped markup rather than "more below" |
+| Board height at the bound | Open lane (no footer): 588 px. Done lane: about 645 px (header note +20 px, footer button 25 px, +12 px gap). Measured with 16 cards, plain and ticket mixed, in the Open lane |
+| Why `60vh` | on a viewport under 907 px high the board must still leave the page reachable: with 60vh the lane is never more than 60 % of the screen, so there is always page to grab (a touch screen has no "outside the lane" otherwise). At 640 px high the list is 384 px (3 plain cards, a peek of the fourth) |
+
+The user was offered 32rem for about 6 to 7 cards; the measured cards are 90 to 133 px, not about 72 px, so 7 cards do not fit in
+any bound that is also short. 34rem keeps the board under one laptop screen and shows a visible next card. The number is one line
+in `tokens.css`; changing it moves nothing else (open question Q1).
+
+**The box.** Properties of `.board-bounded .board-cards` (a new modifier on `.board`, set by the new `Board` property, see Component
+inventory):
+
+| Property | Value | Reason |
+|---|---|---|
+| `max-height` | `min(34rem, 60vh)` | the bound |
+| `overflow-y` / `overflow-x` | `auto` / `hidden` | vertical scroll only; horizontal is the board's |
+| `padding` | `4px` all sides | the card's focus ring is a 2 px outline with a 2 px offset, so it reaches 4 px outside the card; the scroll box clips at its padding edge, so without this the ring is cut on three sides. Measured with the rule injected: the first card's ring is complete, 4 px from the box edge |
+| `margin` | `-4px` all sides | cancels the padding, so cards keep today's x, width and spacing to the header and footer (measured: card x identical with and without) |
+| `scrollbar-gutter` | `stable` | a classic scrollbar appearing after "Load more" would narrow every card and rewrap its text; the gutter is reserved once. No effect with overlay scrollbars |
+| `scroll-padding-block` | `8px` | a card brought into view by focus is scrolled to 8 px from the edge, so its 4 px ring is whole and a hint of the neighbour shows |
+| not set | `overscroll-behavior`, `scroll-behavior` | scroll chaining to the page stays (F10 step 4); no smooth scrolling exists to switch off under reduced motion (checked: computed value `auto`) |
+
+**States** (every one stated; all except the first two exist today and only get a height limit):
+
+| State | What the person sees |
+|---|---|
+| Lane at or under the bound | No scrollbar, no padding visible, no change from today. The lane is still as tall as the tallest lane in the board, as today. |
+| Lane over the bound | The list scrolls inside the lane; native scrollbar; the next card shows partly under the last full one; title, count, header note and footer unmoved. |
+| Empty lane | The lane draws its `board-empty` line instead of the list; there is no list to bound or scroll. Unchanged. |
+| First load, failed load, 403 | The board is not rendered (`Loading`, `TaskListFailure`); nothing here applies. Unchanged. |
+| "Show older" in flight | The Done lane has no cards while its new list reads (existing), so it shows its loading line, the board keeps its height through the other lanes' stretch and the lane's own minimum (`16rem`), then the cards arrive at the list's top. |
+| "Load more" in flight or failed | The button's busy label and the existing warning line sit in the footer, which does not scroll. New cards append below the viewport of the list; the scroll position is kept. |
+| Re-read after a write (`refreshing`) | Cards stay mounted, so each lane's scroll position is kept. |
+| A card being dragged | The overlay is the library's `DragOverlay`, drawn over the page, never inside a list, so no overflow clips it. The picked-up card stays in its list, dimmed. The drop highlight (`data-drop`) is on the whole lane (`section`), which the bound does not touch: the border and `--acc-lo` fill cover header, list and footer. A refused lane is dimmed as a whole. Dragging near a list's edge auto-scrolls it (the drag library scrolls the card's scrollable ancestor). |
+| The drawer open | The page's scroll is locked and the drawer is over the board; lane scroll positions are kept; on close the card takes focus and is scrolled into view if it moved. |
+| 360 px | The board keeps scrolling sideways (3 lanes of at least `14rem`); the bound is vertical and applies to each lane as before. `60vh` limits a lane to under two thirds of the screen, so a vertical swipe outside a lane still scrolls the page. |
+
+**Scroll affordance.** Nothing new. A native scrollbar where the platform draws one, and, on every platform, the partly visible
+next card, which is why the value is 34rem and not a multiple of the card height (a bound that cuts between two cards hides the
+fact that there is more). No fade, shadow, shadow-on-scroll or "more" label, no new token. The count in the lane's header still
+says how many cards the lane holds.
+
+**Visible check (QE, AC-6.9 and AC-6.10).** In a real browser, 1280 x 800 or larger, on a project with at least 12 tasks in one
+lane (or 12 done tasks and "Show older"):
+
+1. Note the Tasks card's board height (`[data-testid="project-tasks-board"]`) with the lane at 6 cards and again at 30 (Load more,
+   or Show older): the two heights are equal to 1 px, and the lane's `ul.board-cards` has `clientHeight` of `544` (`34rem`; at a
+   viewport under 907 px high, `0.6 x innerHeight`) with `scrollHeight` greater.
+2. The page scrolls from the Tasks card's top to the Meetings card's top by a distance of about one board plus the card chrome, not
+   one that grows with the cards.
+3. Scroll the lane with the wheel: the cards move, the lane's title, count, header note and footer buttons do not.
+4. Tab into a card below the fold: it scrolls into view with its whole 2 px ring visible on every side. Press the down arrow on a
+   focused card: the lane scrolls about 40 px (checked).
+5. Drag a card from the scrolled lane onto another lane, with the pointer and then with Space, then the arrow keys, then Space:
+   it lands, with the board's existing announcement.
+6. My tasks and the CRM pipeline with many cards: unchanged, no inner scrollbar.
+
+The seeded demo projects hold 0 to 2 tasks, so QE seeds a project for this (the check needs 12 tasks of one status; a done lane
+with "Show older" needs 12 done tasks).
+
 ---
 
 ## Component inventory
@@ -374,9 +489,10 @@ Library in use: **`@operai/ui`** (`operai-ui/`, consumed as a Module Federation 
 | Filter | native `<input type="checkbox">` + `<label>` (design-system: "a single yes/no is a checkbox") |
 | Filter and desk announcements | `VisuallyHidden live` |
 | Board, card, drawer | `Board` (`@operai/ui/board`), `TaskCard`, `TaskDrawer`, unchanged except the rows above |
+| Bounded lane (D35) | **Extension of `Board`, not a new component:** one optional boolean property (name left to the plan, here `boundedHeight`) that adds a `board-bounded` modifier to the `.board` element, and the `.board-bounded .board-cards` rules of S11 in `operai-ui/src/styles/tokens.css`. Justification: no existing component can limit a lane's list (the lane markup is the library's), and a style written in projects-ui would restyle a library component, which the design system forbids. `TaskBoard` passes it for `mode === 'project'` only; `PipelineBoard` and My tasks do not. A story with 20 cards and a test (the modifier and the property) go in the same change, as the library's rule asks. |
 | Desk data | new `lib/deskApi.ts` (typed calls through `requestJson`, like `projectsApi`) and a `useDesk` hook over `useResource` |
 
-**Reuse vs NEW:** 0 NEW library components; 0 NEW icons (the "Ticket" badge carries its meaning in text, the other glyphs are
+**Reuse vs NEW:** 0 NEW library components (D35 adds one property and one CSS modifier to `Board`, above); 0 NEW icons (the "Ticket" badge carries its meaning in text, the other glyphs are
 existing). In-repo files that are new because the feature is new, not because a component was missing: `DeskCard.tsx` (and its
 dialogs, which may live in the same file as `TeamCard`'s `TeamDialog` does), `lib/deskApi.ts`, `hooks/useDesk.ts`. Reused
 or extended in place: about 20 library components and in-repo modules (table above).
@@ -479,6 +595,7 @@ while busy, backdrop ignored while a form holds input).
 | **Drawer** | Unchanged order. | The owner is a `dt`/`dd` pair like the other facts; "Former guest" and "Owner could not be read" are text, never an empty `dd`. |
 | **Tickets only** | One tab stop, Space toggles, focus stays on the checkbox while the board reloads. | Real `<input type="checkbox">` with a visible `<label>`; the result is announced once, after the read, in a `VisuallyHidden live` region ("Showing tickets only."); the board's loading line ("Loading tasks…") is already polite. The checkbox carries `aria-controls` naming the board. |
 | **Task form, Ticket for** | Plain select after Assignee in the existing tab order. A disabled select is out of the tab order, so its reason is the hint text in reading order, not a tooltip. | Label, hint (including "cannot be changed once saved"), error and `aria-invalid` through `Field`. "(no longer on the list)" is in the option's text. The read-only owner on edit is a `FactList` row. |
+| **Bounded task board** (D35) | Tab order is unchanged: each card is one tab stop, lane by lane. A card below the fold takes focus and the browser scrolls it into view inside its lane (`scroll-padding-block: 8px`, so the whole 4 px ring shows). With focus on a card, the up and down arrows, Page Up and Page Down scroll the lane (checked: down arrow moved it 40 px); Space is the board's pick-up key and is not used for scrolling; during a keyboard drag only the left and right arrows are taken. The scroll box is **not** a tab stop and has no `tabindex`: it only scrolls when it holds two or more cards, each focusable, which satisfies the scrollable-region rule (axe `scrollable-region-focusable`); an empty lane has no scroll box; a tab stop on each of three lists would add dead stops. | No new role, name or live text. The lane's `section` already carries `aria-label` (its context), the list stays a `ul`, the cards stay `role="button"` named by `taskCardLabel`. The "N more tasks loaded" line (existing `LoadMore` announcement) says that cards arrived below the fold. The partly visible card is a visual cue only; it is not relied on for the count (the lane's count is). Reduced motion: nothing animates here (the lane's `scroll-behavior` is `auto`; no smooth scroll is added; the drop highlight's existing 0.15 s transition is the library's). Contrast: no colour added. |
 
 Contrast: only token utilities and library components are used (`text-soft`, `text-text`, `Badge`, `Banner`, `StatusBadge`);
 no colour is written, so both themes are the library's (design-system § Colour). No `--muted` for readable text. Motion: none
@@ -518,6 +635,24 @@ added. Check both themes in the Storybook page stories the project already uses 
 - **G7. Deleting a ticket.** The drawer's delete confirmation is the task's and says nothing about the guest. What the guest
   sees (portal AC-6.7, AC-6.8) may need a sentence there; it belongs to the portal design.
 
+- **G8. AC-6.9 names the wrong cards (D35, not edited).** It says the sections below the Tasks card are "Hours, Meetings,
+  Desk". On the page (`ProjectDetailPage`) the order is Details, Hours, Team, Desk, Tasks, Meetings, then the Purchase order or
+  Terms card, so Hours and Desk are above the board and only Meetings and the Purchase order or Terms card are below it. The design
+  bounds the board either way; QE's visible check (S11) reaches the Meetings card. A one-word correction of the AC would stop QE
+  looking for Hours below the board.
+- **G9. Open question, not decided: where does a card go after a move (AC-6.11)?** After a move (drag or drawer button) the lists
+  are read again in the server's order, and the card appears wherever that order puts it. In a bounded, scrolled destination lane
+  that may be below the fold, and after a drop the dropped card has lost focus (existing: the card element is re-created in the new
+  lane). The board announces the move, but a sighted person may not see the card arrive. Today the lane just grew. Options: leave it
+  (AC-6.11 is met: "it lands in that lane"), or scroll the moved card into view in its new lane with `block: "nearest"` and, for a
+  keyboard drop, focus it. Recommendation: the second, small and no change to what a lane shows; it is more than the ACs ask, so it
+  waits for a decision.
+- **G10. Observation, existing, not designed.** Clicking "Show older" unmounts the button (`!lists.olderDone`) and focus falls to the
+  page. With a bounded board the button was always going to be where the person's eye is, so a keyboard user now notices it; moving
+  focus to the Done lane's title or loading line would fix it. Outside D35's scope.
+- **G11. Observation, existing.** A keyboard user Tabs through every card of the Open lane before reaching In progress. A bounded
+  lane makes that no worse (it is the same number of tab stops, now scrolling), but nothing in D35 shortens it.
+
 ---
 
 ## Self-critique (one pass, `design.md` checklist)
@@ -538,3 +673,14 @@ added. Check both themes in the Storybook page stories the project already uses 
   (S1 rows, D-9) and none is both; added the missing deactivated-and-closed state (no enabled action), the stale-page recovery
   and focus target, the Deactivate dialog's one-way sentence, and the focus fallback for the absent Remove trigger; fixed the stale
   "takes no new tickets" claim (no AC says it) and the `desk.errors.projectClosed` key now says it is for activation only.
+- **Pass for D35 (this revision):** loading, empty, error and drag states of the board are each stated once (S11 table), with the
+  empty and failed ones marked unchanged; the one library change is justified and the apps that must not change are named;
+  the bound is a measured value on the 4 px grid, argued against the offered 32rem, with the focus ring's 4 px reach covered by an
+  exact padding; the scroll box's tab-stop question (axe `scrollable-region-focusable`) is answered, not skipped; every AC-6.9 to
+  AC-6.11 has a flow step and a QE check. Not found, so not claimed: the checks of the bound on a real long board (no project holds
+  more than two tasks, so the scrolled states were checked on cloned cards in the DOM, and the QE check in S11 is the one that
+  needs seeded data); a Safari and Windows classic-scrollbar look (open question Q2 below).
+- **Open questions from D35 (for the caller, none decided here):** **Q1** is 34rem / 60vh acceptable given cards measure 90 to 133 px
+  (about 5 plain cards in view, not 6 to 7)? **Q2** `scrollbar-gutter: stable` reserves about 15 px on every lane with a classic
+  scrollbar (Windows, some Linux), narrowing cards from the 14rem minimum; drop it and cards rewrap when a scrollbar appears after
+  "Load more". **Q3** gap G9 (scroll the moved card into view). **Q4** G8 (correct the AC's list of cards).
