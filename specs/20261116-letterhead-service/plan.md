@@ -533,7 +533,7 @@ where they disagree, this section wins.
     `variants.v.logo`, `variants.v.background`.
   - The UI translates each name with a copy key.
 
-## Amendment (2026-11-17) — implementation findings, batch 2 (made during an unattended run; owner to confirm)
+## Amendment (2026-11-17) — implementation findings, batch 2 (made during an unattended run; owner confirmed 2026-12-22)
 
 Found while implementing T2, T3, T8 and T10 (code under `letterhead-api/`). This amends the sections
 above and G3. Where they disagree, this section wins.
@@ -661,13 +661,13 @@ Test strategy additions:
 | AC-3.3 | R-unit | a paragraph of empty runs reaches `text_chars` |
 | AC-6.6 | R-unit | `unbalanced_bracket` for `[` and for `]` |
 
-## Amendment (2026-11-17) — batch 3: contracts as built (owner to confirm)
+## Amendment (2026-11-17) — batch 3: contracts as built (owner confirmed 2026-12-22)
 
 Written after eval round 1 (`eval-report.md` § Spec fidelity, items (b) to (d)) during an unattended run. Items 1 and 2
 record what the code does. Each was checked against `feat/letterhead-service` with grep, and each cites the file
 that answers it. They describe the built contract and do not change it. Item 3 is a decision being implemented now
-(T53). Until the owner confirms this section, the sections above stay the approved text. Where they disagree, this
-section is the accurate description of the code, and the owner either confirms it or asks for the code to change.
+(T53). The owner confirmed this section as built on 2026-12-22: where it and the sections above disagree, this
+section is the approved text.
 The original text above is left as it was. Its stale statements are listed in item 2.
 
 1. **Error codes added during implementation.** RFC 7807, with a `code`, and never an echo of the request (AC-3.6).
@@ -722,7 +722,7 @@ The original text above is left as it was. Its stale statements are listed in it
      `spike.md:120`), above F4's 855 MiB (macOS) and above T41's 1.5 GiB cap.
    - **Container: 5 GB** (`.railway/railway.ts:119-131`, `memoryBytes: 5000000000`, `cpu: 2`). That is 2 workers ×
      2 GiB, plus the supervisor, the queued 20 MiB bodies and the poll's overshoot. It is a cost increase. T46
-     orchestrator decision, owner to confirm (`tasks.md:277`).
+     orchestrator decision, owner confirmed 2026-12-22 (`tasks.md:277`).
    - **Reserved PDF slot.** With `LH_WORKERS = n ≥ 2`, interactive jobs (render-route previews, configurator
      previews, a save's fit check) hold at most n − 1 workers at once. A PDF may use all n. With n = 1 nothing is
      reserved (`letterhead-api/api/src/pool/sched.rs:9-19, 25-30, 59`; `pool/mod.rs:20-22, 246-252`;

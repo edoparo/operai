@@ -84,7 +84,7 @@ F11) is decided by its own `canManage`. Focus stays on the selected tab. A polit
    its answer is ignored. The letterhead service kills the worker of an aborted preview request, and each
    new worker re-parses the fonts (about 130 ms), so aborting on every edit would cost more than it saves.
    The page aborts only when it goes away: unmount, or switching entity. While the person types, several
-   previews can be in flight; only the newest is shown. (2026-11-17, implementation finding; owner to confirm)
+   previews can be in flight; only the newest is shown. (2026-11-17, implementation finding; owner confirmed 2026-12-22)
    (Implemented in `letterheads-ui/src/components/PreviewPaneRequest.ts`.)
 4. A 422 `invalid_letterhead` is not a failure of the service: it means the form holds refused values.
    The previous pages stay, the pane shows the info notice "The preview shows the last valid form", and
@@ -135,7 +135,7 @@ Focus stays on the checkbox; a polite line says "First page settings shown / hid
 Sticky action bar: status text + **Save as version {n+1}** (primary). Disabled-looking (`aria-disabled`,
 reason "No changes to save") while the form equals the loaded version. **Below `xl` the bar also holds
 the secondary button Preview** (opens the Drawer, S1); from `xl` up the preview is beside the form and the
-button is absent. (2026-11-17, implementation finding; owner to confirm)
+button is absent. (2026-11-17, implementation finding; owner confirmed 2026-12-22)
 1. Click: `POST …/versions {baseVersion, config}` (`baseVersion` = the loaded version, 0 for an entity
    with none). The button is `busy`; the form is not locked.
 2. **201**: baseline = saved configuration; the `Saved` banner "Version {n} saved" (auto-dismiss, polite);
@@ -154,7 +154,7 @@ button is absent. (2026-11-17, implementation finding; owner to confirm)
    refetches the active version, replaces the form and baseline, clears errors, and moves focus to the
    page heading. **The button acts directly**: its label already says it discards, and the banner has just
    said that the changes were not saved, so there is no second `ConfirmDialog` (F9's dialog does not apply
-   to it). (2026-11-17, implementation finding; owner to confirm)
+   to it). (2026-11-17, implementation finding; owner confirmed 2026-12-22)
 5. **403 `out_of_scope`** or **403 `forbidden`** (the grant changed): a `warning` banner "You can no longer
    change this letterhead" and the form turns read-only (F10/F11); the person's edits stay visible.
 6. Network / 5xx: inline `danger` banner "The letterhead was not saved. Your changes are still here." with
@@ -184,7 +184,7 @@ Row actions: **Open** (everyone with access) and **Restore** (managers in scope,
 - **In-app navigation** (sidebar to another tool, browser Back to another tool): the page registers
   `registerNavigationBlocker(() => dirty, message)` through `shell/session`; the shell raises its own
   confirmation with the remote's message (the meetings-ui seam).
-- **Inside the page** (switch entity, open a version; not the conflict reload, see F7.4 (2026-11-17, implementation finding; owner to confirm)): the page's own
+- **Inside the page** (switch entity, open a version; not the conflict reload, see F7.4 (2026-11-17, implementation finding; owner confirmed 2026-12-22)): the page's own
   `ConfirmDialog` (danger tone): title "Leave without saving?", body "You have unsaved changes to the
   letterhead of {entity}. If you continue, they are lost.", **Keep editing** (default focus) and a
   confirm whose label names the act: **Switch and discard**, **Open and discard**, **Leave and discard**.
@@ -224,7 +224,7 @@ Only when `letterheadService` is true (§ Which path the UI takes).
 4. **Stale answers are discarded** by a sequence id. The pane still aborts a superseded request in the
    browser, and that is harmless here: crm-api does not pass the browser's abort on to the layout service
    (its client uses only its own timeout), so the service's worker is not killed and the render finishes.
-   Unlike the configurator (F3.3), nothing needs to be spared. (2026-11-17, implementation finding; owner to confirm)
+   Unlike the configurator (F3.3), nothing needs to be spared. (2026-11-17, implementation finding; owner confirmed 2026-12-22)
 5. A missing field is drawn on the page by the service (named style `missing`, with its label); the
    wizard adds nothing on top. The **list of missing fields** on the Preview step stays the way to reach a
    field (AC-10.5, AC-3.4 of the earlier spec); its counts come from the wizard's own resolution, as today,
@@ -242,8 +242,8 @@ Only when `letterheadService` is true (§ Which path the UI takes).
   for `busy`. No previous pages: the A4 placeholder is drawn empty (`aria-hidden`; it cannot hold text) and
   **the notice banner above it carries the sentence** "There is no preview yet. You can keep working; the
   draft is still saved." (key `…failedFirstBody`), with **Try again**, in place of the "pages shown are from
-  your last successful preview" body, which would be untrue. Still not blank. (2026-11-17, implementation finding; owner to confirm)
-- **Busy is waited out, not reported** (2026-11-17, implementation finding; owner to confirm). Two answers mean "come back later", and neither shows the
+  your last successful preview" body, which would be untrue. Still not blank. (2026-11-17, implementation finding; owner confirmed 2026-12-22)
+- **Busy is waited out, not reported** (2026-11-17, implementation finding; owner confirmed 2026-12-22). Two answers mean "come back later", and neither shows the
   failure notice at first (`useServicePreview.ts`, `busyOf`):
   - **503 busy** (a 503 with `Retry-After`, or `reason: busy`): asked **once more** after the `Retry-After`
     (2 s when the answer names none). A second 503 is a failure: the notice above.
@@ -256,12 +256,12 @@ Only when `letterheadService` is true (§ Which path the UI takes).
     its whole budget. An aborted request is never retried.
 - **409 `letterhead_not_configured`** → a `warning` `Banner` (not compact, `live="polite"`) in the pane:
   "No letterhead is set for {entity}. The preview and the PDF need one." The pane keeps its previous
-  pages if any, else the empty `aria-hidden` A4 placeholder; the words are the banner's, above it. (2026-11-17, implementation finding; owner to confirm) **Only a holder of access to Letterheads**
+  pages if any, else the empty `aria-hidden` A4 placeholder; the words are the banner's, above it. (2026-11-17, implementation finding; owner confirmed 2026-12-22) **Only a holder of access to Letterheads**
   (`usePermissions().apps` includes `letterheads`) gets the action **Open Letterheads** (a link to
   `/letterheads?entity={entity}` on the shell's path); everyone else reads "Ask an administrator to set it
   up in Letterheads." and sees no link (AC-10.8). The wizard stays usable; no PDF with a plain header is
   ever offered.
-- **Letterhead overflow** (409 `letterhead_overflow`) (2026-11-17, implementation finding; owner to confirm): a value of the entity's profile does not fit
+- **Letterhead overflow** (409 `letterhead_overflow`) (2026-11-17, implementation finding; owner confirmed 2026-12-22): a value of the entity's profile does not fit
   the letterhead's header or footer (AC-5.3). A `warning` `Banner` (not compact, `live="polite"`) in the
   pane (`LetterheadNotice`, `problem="overflow"`), titled with the entity and **the frame named**
   ("A value of the {entity} profile does not fit the letterhead's header" / "...footer"; `frame` comes from
@@ -269,18 +269,18 @@ Only when `letterheadService` is true (§ Which path the UI takes).
   **Link rule as not-configured**: only a holder of access to Letterheads gets **Open Letterheads**; everyone
   else reads "Shorten the value in CRM Settings, or ask an administrator to change the letterhead in
   Letterheads." and sees no link. The pane keeps its previous pages, the wizard stays usable, no retry.
-- **Section too long** (422 `section_too_long`) (2026-11-17, implementation finding; owner to confirm): a section prints more than 20 000 characters (Generate
+- **Section too long** (422 `section_too_long`) (2026-11-17, implementation finding; owner confirmed 2026-12-22): a section prints more than 20 000 characters (Generate
   refuses the same text). A compact `warning` `Banner` `live="polite"` that **names the section(s)** by the
   template's heading, in quotes ("The section "X" is" / "The sections "X", "Y" are"; "A section of the
   offer is" when it has no heading, as an opening or an annex), then "longer than 20 000 characters, so the
   preview cannot be updated. The pages shown are from your last preview. Shorten the text and the preview
   will follow." **No Try again and no automatic retry** (the same text would be refused again); the previous
   pages stay, and the next change of the draft asks again.
-- **Entity profile missing** (409 `entity_profile_missing`) (2026-11-17, implementation finding; owner to confirm): the entity's legal name is blank. A compact
+- **Entity profile missing** (409 `entity_profile_missing`) (2026-11-17, implementation finding; owner confirmed 2026-12-22): the entity's legal name is blank. A compact
   `warning` `Banner` `live="polite"`: "The preview cannot be made: the legal name of {entity} is not set. Set
   it in CRM Settings." No retry and no link (CRM Settings is where the person already is); previous pages
   stay.
-- **Template format mismatch** (409 `template_format_mismatch`, on **try-preview** only) (2026-11-17, implementation finding; owner to confirm): the template is
+- **Template format mismatch** (409 `template_format_mismatch`, on **try-preview** only) (2026-11-17, implementation finding; owner confirmed 2026-12-22): the template is
   a classic one, not a wizard template. It is **not given its own notice**: it falls into the generic
   failure above (compact `warning` Banner with **Try again**, body by whether pages exist), and the view
   does not fall back to the browser-drawn preview. The dedicated sentence exists
@@ -310,13 +310,13 @@ polite failure notice and `letterhead_not_configured` (with the /letterheads lin
 access) exactly as in F12/F13 and S9. No new component, no new copy beyond F13's keys (and the two below).
 On the old path (switch off) the view is unchanged.
 
-**Try the wizard always shows the service's pages on the service path** (2026-11-17, implementation finding; owner to confirm). A template that was never saved
+**Try the wizard always shows the service's pages on the service path** (2026-11-17, implementation finding; owner confirmed 2026-12-22). A template that was never saved
 and a person who cannot change the template both get the service's pages: there is no browser-drawn
 approximate preview, no `info` note and no request-less case. Task T53 adds a **try-preview route with no
 template id** (the unsaved template travels whole, with the answers, the entity and the language) and
 relaxes both try-preview routes to the template editor's **read** guard (`crm:access` + `deal:financials`; **no entity
 scope**, as template reads have none: a person who passes the guard may try either entity's template) (2026-11-17, implementation
-finding; owner to confirm), because a preview stores nothing; the per-person cap and the switch apply as before. This
+finding; owner confirmed 2026-12-22), because a preview stores nothing; the per-person cap and the switch apply as before. This
 **supersedes Amendment 2** (the approximate preview for those two cases) and removes its deviation from
 AC-10.14. The two keys `templates.wizardEditor.try.unsavedPreview` and `…readOnlyPreview` leave the
 service path (§ Copy keys). The template-format mismatch above is the one answer this view can still get
@@ -336,7 +336,7 @@ that the deal's wizard cannot.
 - The choice is made in **one place** (the component that renders the preview slot, and `SettingsPage`),
   never inside the old preview. Both paths stay in the tree until the follow-up that drops the profile
   columns (plan R8); the old ADRs and strings stay.
-- The template editor's "Try the wizard" view takes the same switch and shows the service's pages in every case (F15; Gap G1 was resolved by AC-10.14, and the two no-preview cases were removed by T53). (2026-11-17, implementation finding; owner to confirm)
+- The template editor's "Try the wizard" view takes the same switch and shows the service's pages in every case (F15; Gap G1 was resolved by AC-10.14, and the two no-preview cases were removed by T53). (2026-11-17, implementation finding; owner confirmed 2026-12-22)
 
 ## Screens & states
 
@@ -487,7 +487,7 @@ The preview shows version n (via its stored configuration; Gap G6 for layout ver
 - **Notices** are the consumers' (their copy and actions): configurator → refused-form info, failed warning;
   wizard → failed warning, not-configured warning.
 - **The A4 placeholder is a bare page-shaped box, `aria-hidden`; it cannot hold text.** Any sentence about
-  an empty pane (F13) lives in the notice slot's banner above it, which is readable and announced. (2026-11-17, implementation finding; owner to confirm)
+  an empty pane (F13) lives in the notice slot's banner above it, which is readable and announced. (2026-11-17, implementation finding; owner confirmed 2026-12-22)
 
 ### S8 History view (F8)
 > mockup: .forge/design/20261116-letterhead-service/content/screens-v1.html (screen s8; reviewed by the owner 2026-11-16)
@@ -877,18 +877,18 @@ Conventions as the wizard design: sentence case, functions for values, `it: type
 | crm `…failedTitle` / `…failedBody` | The preview could not be updated / The pages shown are from your last successful preview. You can keep typing and saving. | Non è stato possibile aggiornare l'anteprima / Le pagine mostrate sono dell'ultima anteprima riuscita. Puoi continuare a scrivere e salvare. |
 | crm `…failedFirstBody` | There is no preview yet. You can keep working; the draft is still saved. | Non c'è ancora un'anteprima. Puoi continuare a lavorare; la bozza viene comunque salvata. |
 | crm `…retry` | Try again | Riprova |
-| crm `…invalidAnswers` (422 `answers_invalid`, built; see Amendments) (2026-11-17, implementation finding; owner to confirm) | The preview cannot be made while an answer is not valid. Correct it and the preview will follow. | L'anteprima non si può creare finché una risposta non è valida. Correggila e l'anteprima seguirà. |
-| crm `…profileMissing(entity)` (2026-11-17, implementation finding; owner to confirm) | The preview cannot be made: the legal name of {entity} is not set. Set it in CRM Settings. | L'anteprima non si può creare: la ragione sociale di {entity} non è impostata. Impostala nelle Impostazioni CRM. |
-| crm `…sectionTooLong(sections)` (2026-11-17, implementation finding; owner to confirm) | {The section "X" is / The sections "X", "Y" are / A section of the offer is} longer than 20 000 characters, so the preview cannot be updated. The pages shown are from your last preview. Shorten the text and the preview will follow. | {La sezione «X» supera / Le sezioni «X», «Y» superano / Una sezione dell’offerta supera} i 20 000 caratteri, quindi l’anteprima non si può aggiornare. Le pagine mostrate sono dell’ultima anteprima. Accorcia il testo e l’anteprima seguirà. |
-| crm `letterhead.overflow.title(entity,frame)` / `.header` / `.footer` (2026-11-17, implementation finding; owner to confirm) | A value of the {entity} profile does not fit the letterhead's {header / footer} | Un valore del profilo di {entity} è troppo lungo per {l'intestazione / il piè di pagina} della carta intestata |
-| crm `letterhead.overflow.body` / `.bodyAskAdmin` (2026-11-17, implementation finding; owner to confirm) | Shorten the value in CRM Settings, or change the letterhead. / ...or ask an administrator to change the letterhead in Letterheads. | Accorcia il valore nelle Impostazioni CRM, oppure modifica la carta intestata. / ...oppure chiedi a un amministratore di modificare la carta intestata in Carte intestate. |
+| crm `…invalidAnswers` (422 `answers_invalid`, built; see Amendments) (2026-11-17, implementation finding; owner confirmed 2026-12-22) | The preview cannot be made while an answer is not valid. Correct it and the preview will follow. | L'anteprima non si può creare finché una risposta non è valida. Correggila e l'anteprima seguirà. |
+| crm `…profileMissing(entity)` (2026-11-17, implementation finding; owner confirmed 2026-12-22) | The preview cannot be made: the legal name of {entity} is not set. Set it in CRM Settings. | L'anteprima non si può creare: la ragione sociale di {entity} non è impostata. Impostala nelle Impostazioni CRM. |
+| crm `…sectionTooLong(sections)` (2026-11-17, implementation finding; owner confirmed 2026-12-22) | {The section "X" is / The sections "X", "Y" are / A section of the offer is} longer than 20 000 characters, so the preview cannot be updated. The pages shown are from your last preview. Shorten the text and the preview will follow. | {La sezione «X» supera / Le sezioni «X», «Y» superano / Una sezione dell’offerta supera} i 20 000 caratteri, quindi l’anteprima non si può aggiornare. Le pagine mostrate sono dell’ultima anteprima. Accorcia il testo e l’anteprima seguirà. |
+| crm `letterhead.overflow.title(entity,frame)` / `.header` / `.footer` (2026-11-17, implementation finding; owner confirmed 2026-12-22) | A value of the {entity} profile does not fit the letterhead's {header / footer} | Un valore del profilo di {entity} è troppo lungo per {l'intestazione / il piè di pagina} della carta intestata |
+| crm `letterhead.overflow.body` / `.bodyAskAdmin` (2026-11-17, implementation finding; owner confirmed 2026-12-22) | Shorten the value in CRM Settings, or change the letterhead. / ...or ask an administrator to change the letterhead in Letterheads. | Accorcia il valore nelle Impostazioni CRM, oppure modifica la carta intestata. / ...oppure chiedi a un amministratore di modificare la carta intestata in Carte intestate. |
 | crm `letterhead.notConfigured.title(entity)` | No letterhead is set for {entity} | Nessuna carta intestata impostata per {entity} |
 | crm `letterhead.notConfigured.preview` | The preview and the PDF need one. | Servono per l'anteprima e per il PDF. |
 | crm `letterhead.notConfigured.generate` | No offer was created. | Non è stata creata nessuna offerta. |
 | crm `letterhead.open` | Open Letterheads | Apri Carte intestate |
 | crm `letterhead.askAdmin` | Ask an administrator to set it up in Letterheads. | Chiedi a un amministratore di configurarla in Carte intestate. |
-| crm `templates.wizardEditor.try.unsavedPreview` (**removed from the service path by T53**; supersedes the earlier amendment; 2026-11-17, implementation finding; owner to confirm) | Save the template to see its pages as the PDF will draw them. Until then the preview is approximate. | Salva il template per vedere le sue pagine come le disegnerà il PDF. Fino ad allora l'anteprima è approssimativa. |
-| crm `templates.wizardEditor.try.readOnlyPreview` (**removed from the service path by T53**; supersedes the earlier amendment; 2026-11-17, implementation finding; owner to confirm) | The pages as the PDF will draw them are shown to people who can change this template. This preview is approximate. | Le pagine come le disegnerà il PDF sono mostrate a chi può modificare questo template. Questa anteprima è approssimativa. |
+| crm `templates.wizardEditor.try.unsavedPreview` (**removed from the service path by T53**; supersedes the earlier amendment; 2026-11-17, implementation finding; owner confirmed 2026-12-22) | Save the template to see its pages as the PDF will draw them. Until then the preview is approximate. | Salva il template per vedere le sue pagine come le disegnerà il PDF. Fino ad allora l'anteprima è approssimativa. |
+| crm `templates.wizardEditor.try.readOnlyPreview` (**removed from the service path by T53**; supersedes the earlier amendment; 2026-11-17, implementation finding; owner confirmed 2026-12-22) | The pages as the PDF will draw them are shown to people who can change this template. This preview is approximate. | Le pagine come le disegnerà il PDF sono mostrate a chi può modificare questo template. Questa anteprima è approssimativa. |
 | crm `generate.layoutUnavailable.title` / `.body` | The layout service is not available / Nothing was created: no offer number was used and the draft is unchanged. Try again in a moment. | Il servizio di impaginazione non è disponibile / Non è stato creato nulla: nessun numero di offerta è stato usato e la bozza è invariata. Riprova tra poco. |
 
 ## Decisions recorded here
@@ -928,7 +928,7 @@ Conventions as the wizard design: sentence case, functions for values, `it: type
 | 5.2 (A1–A3), 5.4–5.9, 6.1, 6.2, 6.6, 7.1–7.7 | the form (S1), F5, F6, How the frame model is exposed |
 | 4.1, 4.2, 4.8, 4.7 | F7, F8, S2, S3, S8 |
 
-Flows: **15** (F1–F15), with F12–F15 on the CRM side. (2026-11-17, implementation finding; owner to confirm)
+Flows: **15** (F1–F15), with F12–F15 on the CRM side. (2026-11-17, implementation finding; owner confirmed 2026-12-22)
 
 ## UI with no AC (not designed)
 
@@ -1004,7 +1004,7 @@ G8 confirmed as designed).
 
 ## Amendments
 
-Drift found while implementing. Each is also marked at its place in the text above. All (2026-11-17, implementation finding; owner to confirm).
+Drift found while implementing. Each is also marked at its place in the text above. All (2026-11-17, implementation finding; owner confirmed 2026-12-22).
 
 1. **Superseded previews are not aborted (F3.3, F12.4).** The configurator lets in-flight previews finish
    and discards stale answers by sequence id, because an aborted preview request makes the service kill its

@@ -106,7 +106,7 @@ This decision is revisited when any of these happens:
 - Data residency: compliant. The database is Railway's Postgres in `europe-west4` and the assets are in an EU bucket.
 - Audit trail: required (AC-4.7). Tier 1, database-level immutable.
 
-## Amendment (2026-11-17) — TRUNCATE is refused, and the database is migrated before serving (owner to confirm)
+## Amendment (2026-11-17) — TRUNCATE is refused, and the database is migrated before serving (owner confirmed 2026-12-22)
 
 - **Decision.** A statement-level `BEFORE TRUNCATE ... FOR EACH STATEMENT` trigger raising `letterhead_immutable` is added on all four tables (`letterhead-api/api/migrations/20261117000001_refuse_truncate.sql`; the init migration is not edited), so `TRUNCATE ... CASCADE` from any of them is refused too. Row triggers do not fire on TRUNCATE, which needs only ordinary table rights, so a script or test reset could have emptied the record. Still not covered: `DROP`, and an owner or superuser who disables triggers; the Risks above narrow to these two.
 - **Migrate path.** `letterhead-api migrate` applies the embedded migrations and runs in Railway `preDeploy`; `serve` never migrates and refuses to start on an unmigrated database, so the triggers exist before the first request.

@@ -97,7 +97,7 @@ This decision is revisited when any of these happens:
 - Data residency: compliant. Railway `europe-west4` and an EU bucket, with a startup residency guard (AC-3.8).
 - Audit trail: not required for this decision.
 
-## Amendment (2026-11-17) — auth details of the Rust service (owner to confirm)
+## Amendment (2026-11-17) — auth details of the Rust service (owner confirmed 2026-12-22)
 
 - **Service credentials** are authorised by scope only; there is no per-service `sub` allowlist (`letterhead-api/api/src/auth/service.rs`).
 - **JWKS policy** for person tokens: 30 s refresh cooldown, 10 min maximum key age, 1 h stale-if-error (`letterhead-api/api/src/auth/person.rs`).

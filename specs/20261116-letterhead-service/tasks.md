@@ -1,7 +1,7 @@
 ---
 spec: 20261116
 generated: 2026-11-16
-synced: 2026-12-21
+synced: 2026-12-22
 ---
 
 # Tasks: Letterhead service — one engine that lays out a whole document, for every tool
@@ -15,6 +15,7 @@ pool; it also holds the `worker` mode).
 Re-synced 2026-12-21 after the spec's A7–A10 and the plan's amendment of that date: they record behaviour
 already built and merged (Inter, the frame's distance from the body, the document title's look, a paragraph's
 tick box), so no task is added, changed or reopened.
+Re-synced 2026-12-22 after the owner confirmed every 2026-11-17 amendment as built: wording only, no task is added, changed or reopened.
 
 ## Foundation
 
@@ -283,7 +284,7 @@ tick box), so no task is added, changed or reopened.
 - [x] T46: Wire the worker RSS cap and run the worst-case tests in CI — refs: AC-3.3, AC-3.5 — deps: T41
   - touch: `letterhead-api/api/src/main.rs`, `letterhead-api/api/tests/render.rs`, `.github/workflows/letterhead-api.yml`, `infra/README.md`, `letterhead-api/api/src/pool/mod.rs`, `letterhead-api/api/src/env.rs`, `letterhead-api/api/tests/pool.rs`, `letterhead-api/README.md`, `.railway/railway.ts`, `specs/20261116-letterhead-service/spike.md`
   - Details: `main.rs` sets `pool_config.rss_cap_bytes = config.worker_rss_mb * 1024 * 1024` so `LH_WORKER_RSS_MB` takes effect; add the HTTP-level low-cap test (503 `render_unavailable` with `LH_WORKER_RSS_MB` low in `server_env`); the CI workflow sets `LETTERHEAD_WORST_CASE_TESTS=1` and runs the worst-case tests in a release build (`cargo test --release -p letterhead-api --test pool --test render` or equivalent) so T41's done-when tests run in CI; `infra/README.md` says 2 × 1.5 GiB.
-  - Orchestrator decision 2026-11-17 (owner to confirm): T41 (≈1.35 GiB, macOS) and T46 (1.62/1.78 GiB, macOS ps sampling) disagree. Measure the worst-case pool/render tables' worker peak (VmHWM) on Linux in a container limited to 4 GB. If the Linux peak < 1.4 GiB: keep the 1.5 GiB cap and run the worst-case tests in CI on Linux only (skip on macOS with the reason). Otherwise: default cap 2 GiB, keep 2 workers, raise `.railway/railway.ts` memoryBytes to 5 GB (flag the cost for the owner). Record the Linux numbers in spike.md.
+  - Orchestrator decision 2026-11-17 (owner confirmed 2026-12-22): T41 (≈1.35 GiB, macOS) and T46 (1.62/1.78 GiB, macOS ps sampling) disagree. Measure the worst-case pool/render tables' worker peak (VmHWM) on Linux in a container limited to 4 GB. If the Linux peak < 1.4 GiB: keep the 1.5 GiB cap and run the worst-case tests in CI on Linux only (skip on macOS with the reason). Otherwise: default cap 2 GiB, keep 2 workers, raise `.railway/railway.ts` memoryBytes to 5 GB (flag the cost for the owner). Record the Linux numbers in spike.md.
   - done when: the low-cap HTTP test passes; the default 1.5 GiB still yields 422 for the over-limit table (release); actionlint (if available) or a careful review passes the workflow.
 
 - [x] T47: CI runs the residue test with a real pg_dump — refs: AC-3.7 — deps: T17, T46
@@ -309,7 +310,7 @@ tick box), so no task is added, changed or reopened.
 
 - [x] T51: QE round 1 — the wizard retries `preview_busy` quietly; a configurator test race — refs: AC-10.4, AC-10.7, AC-8.6 — deps: T49
   - touch: `crm-ui/src/components/offerWizard/useServicePreview*`, `crm-ui/src/components/offerWizard/ServicePreview*`, `letterheads-ui/src/pages/ConfiguratorPage.test.tsx`
-  - Details (qe-report D1, D2): crm-api's 429 `preview_busy` (Retry-After: 1) is a busy state, not a failure: the wizard keeps the last pages in "updating", waits Retry-After and re-asks with the LATEST input; a notice appears only if busy persists for more than 3 consecutive attempts (design F13). Orchestrator decision 2026-11-17 (owner to confirm): the per-person cap stays 2. D2: `ConfiguratorPage.test.tsx:112-118` waits for the preview call (`waitFor`).
+  - Details (qe-report D1, D2): crm-api's 429 `preview_busy` (Retry-After: 1) is a busy state, not a failure: the wizard keeps the last pages in "updating", waits Retry-After and re-asks with the LATEST input; a notice appears only if busy persists for more than 3 consecutive attempts (design F13). Orchestrator decision 2026-11-17 (owner confirmed 2026-12-22): the per-person cap stays 2. D2: `ConfiguratorPage.test.tsx:112-118` waits for the preview call (`waitFor`).
   - done when: a hook test with repeated 429 `preview_busy` ends `ready` with fresh pages and no notice; a test with persistent busy shows the notice after the 4th attempt; the full crm-ui and letterheads-ui suites pass twice in a row.
 - [x] T52: QE round 1 — changesets per package and a Rust advisory scan in CI — refs: AC-3.8 — deps: T49
   - touch: `.changeset/*`, `.github/workflows/letterhead-api.yml`
@@ -511,7 +512,7 @@ tick box), so no task is added, changed or reopened.
 - [x] T34: End-to-end CRM tests on the service path, and a performance check of both previews on the deployed stack — refs: AC-10.3, AC-10.4, AC-10.7, AC-8.4 — deps: T33, T26, T30
   - touch: `shell/e2e/crm-offer-wizard-service*.spec.ts`, `shell/playwright.config.ts`, `shell/e2e/fixtures/**`, `letterhead-api/perf/**`, `specs/20261116-letterhead-service/spike.md`, `shell/e2e/crm-offer-wizard-service*.spec.ts`
   - Details: the wizard preview, a missing field drawn, the failure notice, generate. A perf script times 40 scripted edits in the configurator and the wizard on the deployed stack: 2 s p95.
-  - Orchestrator note 2026-11-17 (owner to confirm): no deployed stack exists until the owner's T40; measure the two previews' p95 on a local stack with the service container limited as on Railway (`--cpus=2 --memory=5000000000`), stated as a proxy; the deployed measurement joins T40. The CRM wizard reaches the service server-side, so the CORS defect routed to T48 does not affect it.
+  - Orchestrator note 2026-11-17 (owner confirmed 2026-12-22): no deployed stack exists until the owner's T40; measure the two previews' p95 on a local stack with the service container limited as on Railway (`--cpus=2 --memory=5000000000`), stated as a proxy; the deployed measurement joins T40. The CRM wizard reaches the service server-side, so the CORS defect routed to T48 does not affect it.
   - done when: the Playwright spec passes against compose, and the deployed perf run's p95 is under 2 s for both previews, with the result recorded in `spike.md`.
 
 - [x] T35: Owner sign-off of real offers on the service, before the switch (plan R2) — refs: AC-10.1 — deps: T29

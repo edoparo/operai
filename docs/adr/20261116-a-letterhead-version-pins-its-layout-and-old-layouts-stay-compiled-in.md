@@ -111,7 +111,7 @@ This decision is revisited when any of these happens:
 - Audit trail: not required for this decision. The layout number is recorded on each version, which are immutable (ADR 20261116-letterhead-versions-assets-and-change-record-are-immutable-in-the-database).
 
 
-## Amendment (2026-11-17) — layout 1 stays open until first production use, and its details (owner to confirm)
+## Amendment (2026-11-17) — layout 1 stays open until first production use, and its details (owner confirmed 2026-12-22)
 
 - **Layout 1 may change before its first production use.** Goldens may be re-recorded then, with the list of affected fixtures in the commit message; after that, rule above applies in full. `layout.lock` pins the template SHA-256 and the Typst version (`letterhead-api/engine/tests/golden/layout-1/layout.lock`).
 - **Combining marks.** Typst splits combining-mark clusters across lines; `letterhead-api/engine/src/layout/clusters.rs` repairs this after layout, with the PDF drawing unchanged.

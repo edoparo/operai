@@ -118,7 +118,7 @@ This decision is revisited when any of these happens:
 - Data residency: compliant. All hops are inside the EU deployment.
 - Audit trail: not required for this decision.
 
-## Amendment (2026-11-17) — implementation decisions of the preview and its retirement path (owner to confirm)
+## Amendment (2026-11-17) — implementation decisions of the preview and its retirement path (owner confirmed 2026-12-22)
 
 - **Palette.** The 64-colour quantiser is our own and deterministic (`letterhead-api/engine/src/output/quantize.rs`). exoquant was rejected for nondeterministic hashing, imagequant for its GPL licence.
 - **Virtual file names.** Typst file ids are interned for the life of the process, so names are fixed: `/asset/<slot>.<ext>` and `/img/<n>.<ext>`, with the extension taken from the sniffed bytes, never the caller's (`letterhead-api/engine/src/world.rs`).

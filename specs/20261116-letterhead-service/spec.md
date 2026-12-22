@@ -601,7 +601,7 @@ Recorded from the owner's answers of 2026-11-16 *(owner)*; the plan decides how.
 - **2026-11-16 — after the design stage (owner approved).** Design gap G1: the template editor's
   "Try the wizard" preview, which drew the uploaded letterhead in the browser, uses the service's
   pages after the switch (new AC-10.14). Gaps G2–G10 are plan precisions, recorded in plan.md.
-- **2026-11-17 — A6 (orchestrator-proposed during an unattended run; owner to confirm).**
+- **2026-11-17 — A6 (orchestrator-proposed during an unattended run; owner confirmed 2026-12-22).**
   Implementation found that pdfium cannot extract a character drawn as `.notdef`, so AC-1.3's
   equal text cannot hold on a page with a character the font does not hold (AC-7.6): on
   "漢字 😀 ⨌ ᚠ" the PDF yields "字 ⨌ ᚠ" and the preview, built from the source text, "漢字 😀 ⨌ ᚠ".
@@ -621,3 +621,9 @@ Recorded from the owner's answers of 2026-11-16 *(owner)*; the plan decides how.
   A10 a paragraph may carry a box a reader ticks by hand (AC-1.5, `Paragraph.checkbox`;
   `3fbc8719`), the box of a CRM option line. Its layout rule is the 2026-12-04 amendment of
   ADR 20261116-a-letterhead-version-pins-its-layout-and-old-layouts-stay-compiled-in.
+- **2026-12-22 — amendments confirmed as built (owner, Matteo Codogno).** Every amendment made
+  during the 2026-11-17 unattended runs is accepted as the code builds it: A6 above, plan.md's
+  batches 2 and 3 (including T53, the try-preview reached through the template-editor gate),
+  design.md's amendments 1 to 8 and the findings marked at their place, the T46, T51 and T53
+  decisions in tasks.md, and the 2026-11-17 amendments of the five letterhead ADRs. Each mark
+  now reads "owner confirmed 2026-12-22". No behaviour changes.
