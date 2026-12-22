@@ -129,7 +129,7 @@ export default function OffersCard({
   const draftFailed =
     draftState.status === 'error' && statusOf(draftState.error) !== 403 && statusOf(draftState.error) !== 404
 
-  // A ready estimate, or an admin's go-ahead without one (specs/20261101-crm-sales-flow AC-3.7), or a training or licence
+  // A ready estimate, or an admin's go-ahead without one (specs/20261101-crm-sales-flow AC-3.7), or a training, licence or SLA
   // deal, which is never estimated (2026-12-22).
   const ready = !needsEstimate(deal) || deal.estimate?.state === 'ready' || deal.estimateOverridden
   const close = () => {

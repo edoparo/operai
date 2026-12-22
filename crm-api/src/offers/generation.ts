@@ -73,7 +73,7 @@ export async function loadDealInScope(dealId: string, scope: ReturnType<typeof d
 
 /**
  * The ready estimate link, or null when an admin let the deal go without one or the deal is never estimated (training,
- * licence: 2026-12-22); 409 `estimate_not_ready` otherwise.
+ * licence, SLA: 2026-12-22); 409 `estimate_not_ready` otherwise.
  */
 export function estimateLinkOf<T extends { estimateId: string; state: string; overrideAt: Date | null }>(deal: {
   estimate: T | null;

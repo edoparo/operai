@@ -134,12 +134,14 @@ offer rests on a real estimate.
     with a reason, which is recorded on the deal's timeline. A deal of another entity is 403 `out_of_scope`.
     (Amended 2026-11-13, owner: "tutti i sales devono poter mandare avanti un deal anche senza stima tecnica,
     non solo gli admin"; it was admins only, i.e. `deal:manage` over every entity.)
-- AC-3.8 A deal has a category: `consulting` (the default, every deal that existed before), `training` or `licence`.
-  Only a consulting deal is estimated. A training or licence deal has no estimate gate (stage moves, offers), no
-  estimate card on its page, and its estimate request and override are 409 `estimate_not_needed`. A deal with a linked
-  estimate stays consulting until the estimate is unlinked (409 `estimate_linked`). `GET /deals?category=` filters by it.
+- AC-3.8 A deal has a category: `consulting` (the default, every deal that existed before), `fixed_price`, `sla`,
+  `training` or `licence`. Only a consulting or fixed-price deal is estimated. A training, licence or SLA deal has no
+  estimate gate (stage moves, offers), no estimate card on its page, and its estimate request and override are 409
+  `estimate_not_needed`. A deal with a linked estimate keeps an estimated category until the estimate is unlinked (409
+  `estimate_linked`). `GET /deals?category=` and `GET /pipeline?category=` filter by it; the pipeline cards show it.
   (Added 2026-12-22, owner: "I deal dovrebbero essere suddivisi in categorie: formazione, licenze, consulenza (default).
-  Per i deal di formazione e licenze, la parte di stima dovrebbe essere saltata di default.")
+  Per i deal di formazione e licenze, la parte di stima dovrebbe essere saltata di default."; same day: "Aggiungi
+  altre 2 categorie: Fixed price e SLA", fixed price estimated, SLA not.)
 
 ### US-4 Offers are generated and kept
 As a salesperson, I want to generate the offer from the deal and its estimate and keep

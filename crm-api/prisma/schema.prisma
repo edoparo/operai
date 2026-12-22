@@ -56,6 +56,8 @@ enum DealCategory {
   consulting
   training
   licence
+  fixed_price
+  sla
 }
 
 enum DealStage {

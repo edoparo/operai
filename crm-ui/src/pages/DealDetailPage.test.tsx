@@ -161,6 +161,20 @@ describe('DealDetailPage', () => {
     expect(screen.queryByTestId('crm-estimate-card')).toBeNull()
   })
 
+  it('an SLA deal has no estimate card; a fixed-price deal keeps it (2026-12-22)', async () => {
+    await renderDeal(['welld_ch'], {
+      'GET /deals/d1': () => ({ status: 200, body: { ...DEAL, category: 'sla' } }),
+    })
+    expect(screen.getByTestId('crm-deal-facts').textContent).toContain('SLA')
+    expect(screen.queryByTestId('crm-estimate-card')).toBeNull()
+    cleanup()
+    await renderDeal(['welld_ch'], {
+      'GET /deals/d1': () => ({ status: 200, body: { ...DEAL, category: 'fixed_price' } }),
+    })
+    expect(screen.getByTestId('crm-deal-facts').textContent).toContain('Fixed price')
+    expect(screen.getByTestId('crm-estimate-card')).toBeTruthy()
+  })
+
   it('a consulting deal, or one from a server without the category, keeps its estimate card', async () => {
     await renderDeal(['welld_ch'])
     expect(screen.getByTestId('crm-estimate-card')).toBeTruthy()

@@ -25,7 +25,7 @@ const DEFAULT_PLACE = "Lugano";
 /** The server's UTC day: 018's rule for `issuedOn`, and the one day the wizard's defaults and date window read (DD-41). */
 export const serverToday = (): string => isoDate(new Date());
 
-/** `not_needed`: a training or licence deal, which is never estimated (2026-12-22). */
+/** `not_needed`: a training, licence or SLA deal, which is never estimated (2026-12-22). */
 type EstimateState = "ready" | "override" | "missing" | "not_needed";
 
 /** The estimate's figures in one offer language (the labels of an unassigned release and of a missing epic). */

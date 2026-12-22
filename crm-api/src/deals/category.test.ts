@@ -20,16 +20,30 @@ describe("deal category", () => {
     expect((await call("GET", "/deals?category=other", { as: "salesCh" })).status).toBe(422);
   });
 
+  it("narrows the pipeline's figures to one category", async () => {
+    const company = await makeCompany();
+    await makeDeal(company.id, {}, "salesCh");
+    await makeDeal(company.id, { category: "training" }, "salesCh");
+    await makeDeal(company.id, { category: "training" }, "salesCh");
+    const count = (json: { stages: { count: number }[] }) => json.stages.reduce((sum, stage) => sum + stage.count, 0);
+    expect(count((await call("GET", "/pipeline", { as: "salesCh" })).json)).toBe(3);
+    expect(count((await call("GET", "/pipeline?category=training", { as: "salesCh" })).json)).toBe(2);
+    expect(count((await call("GET", "/pipeline?category=licence", { as: "salesCh" })).json)).toBe(0);
+    expect((await call("GET", "/pipeline?category=other", { as: "salesCh" })).status).toBe(422);
+  });
+
   it("lets a training or licence deal reach proposal and won without an estimate", async () => {
     const company = await makeCompany();
-    for (const category of ["training", "licence"]) {
+    for (const category of ["training", "licence", "sla"]) {
       const deal = await makeDeal(company.id, { category, stage: "qualified" }, "salesCh");
       expect((await move(deal.id, "proposal", 1)).json).toMatchObject({ stage: "proposal" });
       expect((await move(deal.id, "won", 2)).json).toMatchObject({ stage: "won" });
     }
-    // A consulting deal is still gated.
-    const consulting = await makeDeal(company.id, { stage: "qualified" }, "salesCh");
-    expect((await move(consulting.id, "proposal", 1)).json.code).toBe("estimate_not_ready");
+    // A consulting or fixed-price deal is still gated.
+    for (const category of ["consulting", "fixed_price"]) {
+      const estimated = await makeDeal(company.id, { category, stage: "qualified" }, "salesCh");
+      expect((await move(estimated.id, "proposal", 1)).json.code).toBe("estimate_not_ready");
+    }
   });
 
   it("refuses an estimate request or an override on a training or licence deal", async () => {

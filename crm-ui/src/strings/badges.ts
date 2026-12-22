@@ -21,7 +21,13 @@ const en = {
   estimateState: { requested: 'Requested', ready: 'Ready' } as Record<EstimateState, string>,
   archived: 'Archived',
   tender: 'Tender',
-  dealCategory: { consulting: 'Consulting', training: 'Training', licence: 'Licences' } as Record<DealCategory, string>,
+  dealCategory: {
+    consulting: 'Consulting',
+    fixed_price: 'Fixed price',
+    sla: 'SLA',
+    training: 'Training',
+    licence: 'Licences',
+  } as Record<DealCategory, string>,
   companyKind: { client: 'Client', funding_body: 'Funding body' } as Record<CompanyKind, string>,
 }
 
@@ -41,7 +47,7 @@ const it: typeof en = {
   estimateState: { requested: 'Richiesta', ready: 'Pronta' },
   archived: 'Archiviato',
   tender: 'Bando',
-  dealCategory: { consulting: 'Consulenza', training: 'Formazione', licence: 'Licenze' },
+  dealCategory: { consulting: 'Consulenza', fixed_price: 'Fixed price', sla: 'SLA', training: 'Formazione', licence: 'Licenze' },
   companyKind: { client: 'Cliente', funding_body: 'Ente finanziatore' },
 }
 

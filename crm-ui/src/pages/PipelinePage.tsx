@@ -11,8 +11,7 @@ import { isStaleWrite } from '../lib/api'
 import { getPipeline, listDealOwners, listDeals, moveDealStage } from '../lib/crmApi'
 import { codeOf, errorMessage } from '../lib/errors'
 import { personName } from '../lib/people'
-import { ENTITIES } from '../lib/types'
-import type { DealKind, DealStage, DealSummary, Entity } from '../lib/types'
+import { DEAL_CATEGORIES, ENTITIES, type DealCategory, type DealKind, type DealStage, type DealSummary, type Entity } from '../lib/types'
 import { useCrmCapabilities } from '../hooks/scopeContext'
 import { useCurrentUserId } from '../hooks/useCurrentUserId'
 import { useResource } from '../hooks/useResource'
@@ -34,7 +33,8 @@ const BOARD_PAGE_SIZE = 200
  * The owner filter offers "Mine" and everyone who owns a deal (`GET /deals/owners`); if that list
  * fails to load, it offers "Mine" only. It starts on "Mine" for a person who manages deals.
  * The type filter (2026-11-24) shows tenders only, or every deal but tenders, in the figures and the board alike.
- * Every filter lives in the address (`?entity=&company=&owner=&kind=&year=`, 2026-12-15), so the browser's back
+ * The category filter (2026-12-22) shows one category's deals (consulting, fixed price, SLA, training, licences), figures and board alike.
+ * Every filter lives in the address (`?entity=&company=&owner=&kind=&category=&year=`, 2026-12-15), so the browser's back
  * from a deal shows the board filtered as it was; a filter change replaces the address instead of adding one.
  */
 export default function PipelinePage() {
@@ -70,6 +70,8 @@ export default function PipelinePage() {
   const ownerId = ownerChoice ?? (canManageDeals && currentUserId ? currentUserId : '')
   /** Tenders only, or every other deal; '' = both. */
   const kind: DealKind | '' = search.kind ?? ''
+  /** One category's deals; '' = every category. */
+  const category: DealCategory | '' = search.category ?? ''
   /** The calendar year whose won and lost deals show (AC-3.6); null = this year, the server's. */
   const year: number | null = search.year ?? null
   const [creating, setCreating] = useState(false)
@@ -86,7 +88,7 @@ export default function PipelinePage() {
   const load = useCallback(
     (signal: AbortSignal) =>
       Promise.all([
-        getPipeline(entity, { signal }, year ?? undefined, companyId, ownerId || undefined, kind || undefined),
+        getPipeline(entity, { signal }, year ?? undefined, companyId, ownerId || undefined, kind || undefined, category || undefined),
         listDeals(
           {
             board: true,
@@ -95,15 +97,16 @@ export default function PipelinePage() {
             ...(companyId ? { companyId } : {}),
             ...(ownerId ? { ownerId } : {}),
             ...(kind ? { kind } : {}),
+            ...(category ? { category } : {}),
             pageSize: BOARD_PAGE_SIZE,
           },
           { signal },
         ),
       ]),
-    [entity, year, companyId, ownerId, kind],
+    [entity, year, companyId, ownerId, kind, category],
   )
   const board = useResource(load, {
-    cacheKey: `pipeline:${JSON.stringify([entity, year, companyId ?? null, ownerId, kind])}`,
+    cacheKey: `pipeline:${JSON.stringify([entity, year, companyId ?? null, ownerId, kind, category])}`,
   })
   const loadOwners = useCallback((signal: AbortSignal) => listDealOwners({ signal }), [])
   const owners = useResource(loadOwners, { cacheKey: 'deal-owners' })
@@ -253,6 +256,18 @@ export default function PipelinePage() {
                 <option value="">{t.allKinds}</option>
                 <option value="tender">{t.tenders}</option>
                 <option value="standard">{t.otherDeals}</option>
+              </select>
+            )}
+          </Field>
+          <Field label={t.categoryFilter} testId="crm-pipeline-category">
+            {(control) => (
+              <select {...control} value={category} onChange={(event) => filter({ category: event.target.value })}>
+                <option value="">{t.allCategories}</option>
+                {DEAL_CATEGORIES.map((value) => (
+                  <option key={value} value={value}>
+                    {strings.badges.dealCategory[value]}
+                  </option>
+                ))}
               </select>
             )}
           </Field>

@@ -94,7 +94,7 @@ const deadlineOnlyOnTenders = () =>
 /** specs/20261101-crm US-10: a deal is standard or a public tender. */
 const DealKindSchema = z.enum(["standard", "tender"]);
 
-/** 2026-12-22: what the deal sells; only consulting has an estimate (`needsEstimate`). */
+/** 2026-12-22: what the deal sells; only consulting and fixed price have an estimate (`needsEstimate`). */
 const DealCategorySchema = z.enum(DEAL_CATEGORIES);
 
 const CreateDealSchema = z
@@ -117,7 +117,7 @@ const CreateDealSchema = z
     // US-10: a tender and the date its bid is due (a standard deal has none: 422 deadline_only_on_tenders).
     kind: DealKindSchema.optional(),
     submissionDeadline: DateOnlySchema.nullable().optional(),
-    // 2026-12-22: consulting (default), training or licence; training and licence skip the estimate.
+    // 2026-12-22: consulting (default), training, licence, fixed price or SLA; training, licence and SLA skip the estimate.
     category: DealCategorySchema.optional(),
   })
   .strict();
@@ -138,7 +138,7 @@ const UpdateDealSchema = z
     // US-10: a tender and the date its bid is due (a standard deal has none: 422 deadline_only_on_tenders).
     kind: DealKindSchema.optional(),
     submissionDeadline: DateOnlySchema.nullable().optional(),
-    // 2026-12-22: consulting (default), training or licence; training and licence skip the estimate.
+    // 2026-12-22: consulting (default), training, licence, fixed price or SLA; training, licence and SLA skip the estimate.
     category: DealCategorySchema.optional(),
   })
   .strict();
@@ -382,8 +382,8 @@ const FROM_PROPOSAL_ON: readonly DealRow["stage"][] = ["proposal", "negotiation"
  * A deal leaves `lead`, `qualified` or `lost` for `proposal`, `negotiation` or
  * `won` only with its estimate `ready`, or with the gate overridden by an admin.
  * Moving to `lost` is never blocked, nor are moves among proposal, negotiation
- * and won (a deal already past qualified is never re-gated). A training or
- * licence deal has no estimate and is never gated (2026-12-22).
+ * and won (a deal already past qualified is never re-gated). A training,
+ * licence or SLA deal has no estimate and is never gated (2026-12-22).
  */
 export function assertEstimateGate(
   from: DealRow["stage"],
@@ -508,6 +508,8 @@ const pipelineRoute = createRoute({
       ownerId: idText(64, 0).optional(),
       year: BoardYearSchema.optional(),
       kind: DealKindSchema.optional(),
+      // One category's deals only, like the board's list (`GET /deals?category=`).
+      category: DealCategorySchema.optional(),
     }),
   },
   responses: { 200: { description: "The pipeline", ...json(PipelineSchema) }, ...commonErrors },
@@ -695,14 +697,14 @@ dealsRouter.openapi(updateRoute, async (c) => {
   if (body.ownerUserId !== undefined && body.ownerUserId !== c.get("userId")) {
     await requireCrmUsers(c, [{ id: body.ownerUserId, field: "ownerUserId" }]);
   }
-  // 2026-12-22: a training or licence deal has no estimate, so a deal with a linked one stays consulting until it is unlinked.
+  // 2026-12-22: a training, licence or SLA deal has no estimate, so a deal with a linked one stays estimated until it is unlinked.
   if (body.category !== undefined && !needsEstimate(body.category)) {
     const link = await db.dealEstimate.findUnique({ where: { dealId: id }, select: { estimateId: true } });
     if (link && link.estimateId !== "") {
       throw new ProblemError({
         status: 409,
         code: "estimate_linked",
-        detail: "This deal has an estimate; unlink it before making it a training or licence deal",
+        detail: "This deal has an estimate; unlink it before making it a training, licence or SLA deal",
       });
     }
   }
@@ -775,7 +777,7 @@ dealsRouter.openapi(stageRoute, async (c) => {
 });
 
 dealsRouter.openapi(pipelineRoute, async (c) => {
-  const { entity, companyId, ownerId, kind, year: asked } = c.req.valid("query");
+  const { entity, companyId, ownerId, kind, category, year: asked } = c.req.valid("query");
   const { year, where } = boardWhere(asked);
   const deals = await db.deal.findMany({
     where: {
@@ -784,6 +786,7 @@ dealsRouter.openapi(pipelineRoute, async (c) => {
       ...(companyId ? { companyId } : {}),
       ...(ownerId ? { ownerUserId: ownerId } : {}),
       ...(kind ? { kind } : {}),
+      ...(category ? { category } : {}),
     },
     select: { stage: true, currency: true, amountCents: true },
   });

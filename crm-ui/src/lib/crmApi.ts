@@ -149,6 +149,8 @@ export type DealListQuery = PageQuery & {
   entity?: Entity | ''
   /** Tenders only, or every deal but tenders; absent or '' = both (2026-11-24). */
   kind?: DealKind | ''
+  /** One category's deals only; absent or '' = every category (2026-12-22). */
+  category?: DealCategory | ''
 }
 
 export type DealInput = {
@@ -171,7 +173,7 @@ export type DealInput = {
   kind?: DealKind
   /** A tender's submission deadline (`YYYY-MM-DD`); a standard deal is refused one (422 `deadline_only_on_tenders`). */
   submissionDeadline?: string | null
-  /** 2026-12-22: consulting (default), training or licence; a deal with a linked estimate stays consulting (409 `estimate_linked`). */
+  /** 2026-12-22: consulting (default), fixed price, SLA, training or licence; a deal with a linked estimate keeps an estimated category (409 `estimate_linked`). */
   category?: DealCategory
 }
 
@@ -192,7 +194,8 @@ export const moveDealStage = (id: string, version: number, stage: DealStage, los
   )
 /**
  * `year`: whose won and lost deals count (specs/20261101-crm AC-3.6); this year when absent. `companyId`: one
- * company's deals. `ownerId`: one owner's deals. `kind`: tenders only, or every deal but tenders.
+ * company's deals. `ownerId`: one owner's deals. `kind`: tenders only, or every deal but tenders. `category`: one
+ * category's deals.
  */
 export const getPipeline = (
   entity?: Entity | '',
@@ -201,6 +204,7 @@ export const getPipeline = (
   companyId?: string,
   ownerId?: string,
   kind?: DealKind,
+  category?: DealCategory,
 ) =>
   getJson<Pipeline>(
     `/pipeline${query({
@@ -209,6 +213,7 @@ export const getPipeline = (
       ...(companyId ? { companyId } : {}),
       ...(ownerId ? { ownerId } : {}),
       ...(kind ? { kind } : {}),
+      ...(category ? { category } : {}),
     })}`,
     init,
   )

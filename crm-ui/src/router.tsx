@@ -2,7 +2,7 @@ import { createRootRoute, createRoute, createRouter, Outlet, redirect } from '@t
 import type { RouteComponent } from '@tanstack/react-router'
 import type { WizardStep } from './components/offerWizard/steps'
 import { ENTITIES } from './lib/types'
-import type { DealKind, Entity } from './lib/types'
+import { DEAL_CATEGORIES, type DealCategory, type DealKind, type Entity } from './lib/types'
 import CompaniesPage from './pages/CompaniesPage'
 import CompanyDetailPage from './pages/CompanyDetailPage'
 import ContactDetailPage from './pages/ContactDetailPage'
@@ -40,6 +40,7 @@ export type PipelineSearch = {
   companyName?: string
   owner?: string
   kind?: DealKind
+  category?: DealCategory
   year?: number
 }
 
@@ -56,6 +57,7 @@ export const pipelineSearch = (search: Record<string, unknown>): PipelineSearch 
     ...(company ? { company, companyName: text(search['companyName'], 200) ?? company } : {}),
     ...(owner ? { owner } : {}),
     ...(search['kind'] === 'tender' || search['kind'] === 'standard' ? { kind: search['kind'] } : {}),
+    ...(DEAL_CATEGORIES.includes(search['category'] as DealCategory) ? { category: search['category'] as DealCategory } : {}),
     ...(Number.isInteger(year) && year >= 2000 && year <= 2100 ? { year } : {}),
   }
 }
@@ -64,7 +66,7 @@ export const pipelineSearch = (search: Record<string, unknown>): PipelineSearch 
  * crm-ui's inner router (specs/20261101-crm plan.md § UI), basepath `/crm`:
  *
  *   /companies          Companies list         /contacts/$id   Contact detail
- *   /companies/$id      Company detail         /pipeline       Pipeline board (?entity=&company=&owner=&kind=&year=)
+ *   /companies/$id      Company detail         /pipeline       Pipeline board (?entity=&company=&owner=&kind=&category=&year=)
  *   /contacts           Contacts list          /deals/$id      Deal detail
  *   /deals/$id/offer    Offer wizard (?step=, ?kind=&offer=)
  *   /tasks              Tasks                  /settings       Settings (deal:manage)

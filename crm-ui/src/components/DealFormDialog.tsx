@@ -50,7 +50,7 @@ type Draft = {
   tender: boolean
   /** The tender's submission deadline, `YYYY-MM-DD`; '' = not known. Kept empty while `tender` is off. */
   deadline: string
-  /** What the deal sells (2026-12-22); training and licence need no estimate. */
+  /** What the deal sells (2026-12-22); training, licence and SLA need no estimate. */
   category: DealCategory
 }
 

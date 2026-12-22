@@ -244,7 +244,7 @@ export default function DealDetailPage() {
             </div>
           )}
         </Card>
-        {/* A training or licence deal is never estimated (2026-12-22). */}
+        {/* A training, licence or SLA deal is never estimated (2026-12-22). */}
         {needsEstimate(current) && (
           <EstimateCard
             deal={current}

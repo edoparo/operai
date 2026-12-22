@@ -102,13 +102,13 @@ async function dealOr404(id: string) {
   return deal;
 }
 
-/** 2026-12-22: a training or licence deal has no estimate and no gate, so there is nothing to request or override. */
+/** 2026-12-22: a training, licence or SLA deal has no estimate and no gate, so there is nothing to request or override. */
 function assertNeedsEstimate(deal: { category: Parameters<typeof needsEstimate>[0] }) {
   if (needsEstimate(deal.category)) return;
   throw new ProblemError({
     status: 409,
     code: "estimate_not_needed",
-    detail: "A training or licence deal has no technical estimate",
+    detail: "A training, licence or SLA deal has no technical estimate",
   });
 }
 

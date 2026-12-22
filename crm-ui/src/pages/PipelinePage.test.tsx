@@ -343,6 +343,34 @@ describe('PipelinePage board', () => {
     expect(pipelineQueries().at(-1)!.searchParams.get('kind')).toBeNull()
   })
 
+  it('the category filter narrows both the figures and the board to one category, and lives in the address (2026-12-22)', async () => {
+    const { boardQueries, pipelineQueries } = await renderBoard()
+    expect(boardQueries[0]).not.toContain('category')
+    expect(pipelineQueries()[0]!.searchParams.get('category')).toBeNull()
+    const select = screen.getByLabelText('Category') as HTMLSelectElement
+    expect(Array.from(select.options).map((o) => o.textContent)).toEqual(['All', 'Consulting', 'Fixed price', 'SLA', 'Training', 'Licences'])
+    fireEvent.change(select, { target: { value: 'training' } })
+    await waitFor(() => expect(boardQueries.at(-1)).toContain('category=training'))
+    expect(pipelineQueries().at(-1)!.searchParams.get('category')).toBe('training')
+    expect(boardQueries.at(-1)).toContain('ownerId=u-ada')
+    fireEvent.change(select, { target: { value: '' } })
+    await waitFor(() => expect(boardQueries.at(-1)).not.toContain('category'))
+    expect(pipelineQueries().at(-1)!.searchParams.get('category')).toBeNull()
+  })
+
+  it('opened at an address with a category, applies it from the first load (2026-12-22)', async () => {
+    const first = await renderBoard({ at: '/pipeline?category=licence' })
+    expect(first.boardQueries[0]).toContain('category=licence')
+    expect(first.pipelineQueries()[0]!.searchParams.get('category')).toBe('licence')
+    expect((screen.getByLabelText('Category') as HTMLSelectElement).value).toBe('licence')
+  })
+
+  it('ignores a category it does not know in the address (2026-12-22)', async () => {
+    const { boardQueries, pipelineQueries } = await renderBoard({ at: '/pipeline?category=other' })
+    expect(boardQueries[0]).not.toContain('category')
+    expect(pipelineQueries()[0]!.searchParams.get('category')).toBeNull()
+  })
+
   it('someone who cannot own a deal (crm-technical) starts on Everyone, not an empty board', async () => {
     const { boardQueries } = await renderBoard({ dealScope: [] })
     expect(boardQueries[0]).not.toContain('ownerId')
