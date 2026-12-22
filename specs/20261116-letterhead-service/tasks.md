@@ -1,7 +1,7 @@
 ---
 spec: 20261116
 generated: 2026-11-16
-synced: 2026-12-22
+synced: 2026-12-22T10:05Z
 ---
 
 # Tasks: Letterhead service — one engine that lays out a whole document, for every tool
