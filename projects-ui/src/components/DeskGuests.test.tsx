@@ -111,7 +111,12 @@ const type = (label: string | RegExp, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } })
 const openAdd = () => click('project-desk-guest-add')
 const addEmail = /Email address/
-const submitAdd = () => fireEvent.click(screen.getByTestId('project-desk-add-guest-dialog-submit'))
+// A real press puts the focus on the button; the form then disables its fields while it waits.
+const submitAdd = () => {
+  const button = screen.getByTestId('project-desk-add-guest-dialog-submit')
+  button.focus()
+  fireEvent.click(button)
+}
 const rowLabels = () =>
   within(screen.getByTestId('project-desk-guest-list'))
     .getAllByRole('listitem')
@@ -287,6 +292,8 @@ describe('F5, S5: add a guest (AC-2.1)', () => {
     expect((screen.getByLabelText(addEmail) as HTMLInputElement).value).toBe('someone@welld.ch')
     expect((screen.getByLabelText(/^Name/) as HTMLInputElement).value).toBe('Some One')
     expect(screen.getByRole('dialog')).not.toBeNull()
+    // A refusal that came from the server takes focus to the field it concerns (design S5, F5).
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText(addEmail)))
   })
 
   it('shows an address already on the list on the email field (AC-2.3)', async () => {
@@ -298,6 +305,7 @@ describe('F5, S5: add a guest (AC-2.1)', () => {
     const message = await screen.findByText('This address is already on the list.')
     expect(message.closest('.field')?.contains(screen.getByLabelText(addEmail))).toBe(true)
     expect(screen.getByRole('dialog')).not.toBeNull()
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText(addEmail)))
   })
 
   it('answers a deactivated desk with an alert and reads the desk again so the card catches up', async () => {
