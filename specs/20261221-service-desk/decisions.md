@@ -54,3 +54,11 @@ It is drift: amend the spec/plan and re-sync tasks — do not quietly edit the c
 - assumption: `409 project_not_open` is detected by `code` alone; `state` is not read (same alert text for closed and cancelled) — where: `projects-ui/src/lib/deskApi.ts`
 - assumption: a desk-read failure never blocks the page; the card shows its own warning with Retry, or a denial for 403 — where: `projects-ui/src/components/DeskCard.tsx`
 - default: routine — `project-desk-*` test ids, Italian copy for the new keys, the extra `desk.picker.incomplete` and `desk.errors.*` strings, a stale-write banner that reads the desk in place (4)
+
+## T12 · frontend-dev · 2026-12-22
+- reinterpretation: the "Tickets only" checkbox lives in `TasksCard`, not `TaskBoard`, and `TasksCard` gets a `showTicketFilter` prop — why: design puts the bar in the Tasks card, and `TaskBoard` is shared with My tasks, which has no filter — where: `projects-ui/src/components/TasksCard.tsx`
+- reinterpretation: the page decides whether to offer the filter, through a local `TasksSection` calling `useDeskResource()` and passing the pure `ticketFilterShown(project.type, desk)`; `useDesk.ts` unchanged — where: `projects-ui/src/pages/ProjectDetailPage.tsx`, `projects-ui/src/components/TaskModel.ts`
+- assumption: while the desk read loads or has failed, the filter is offered and works (tickets come from activities-api, not from the desk read; design S9) — where: `ticketFilterShown`
+- assumption: a ticket owner `listed` or `removed` with neither name nor email reads "Owner could not be read", and any unrecognised state reads the same (AC-2.9, design S8: never an empty value) — where: `ticketOwnerLabel`
+- assumption: the filter-result announcement is a polite `sr-only` `role=status` line fired only after a change of the checkbox (design S9 "after the read") — where: `projects-ui/src/components/TasksCard.tsx`
+- default: routine — Italian wording ("Titolare del ticket", "Ex ospite", "Solo ticket"), test ids, a mocked router `Link` in the drawer test (4)
