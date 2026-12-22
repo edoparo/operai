@@ -50,13 +50,25 @@ export const sha256 = (text: string): string => createHash("sha256").update(text
 
 const git = (args: string[]): string => execFileSync("git", args, { cwd: CRM_API, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 
-/** The value a seed file exports, evaluated (so `\\` and `\`` in the template literal come out as the row will hold them). */
-function exportedText(source: string): string {
+/** The template literal a seed file exports, as written in the source (escapes and any `${…}` not yet evaluated). */
+function exportedLiteral(source: string): string {
   const match = /^export const \w+ = (`[\s\S]*`);\s*$/m.exec(source);
   if (!match) throw new Error("the revision does not end in `export const NAME = `…`;`");
-  // the value of the template literal, escapes included; an interpolation would run code, so a revision with one is refused
-  if (match[1]!.includes("${")) throw new Error("the revision interpolates a value");
-  return new Function(`"use strict"; return ${match[1]};`)() as string;
+  return match[1]!;
+}
+
+/**
+ * Whether a revision is a v2 text, decided from the literal as written: v2 declares `@@field EMITTENTE` in the literal
+ * itself. Decided before evaluating, because a v2 revision may build its text from shared pieces (`${SLA_TERM}`, since
+ * the SLA templates of 2026-12-22) that this script cannot evaluate without running the seed's imports.
+ */
+const isV2Literal = (literal: string): boolean => literal.includes("@@field EMITTENTE");
+
+/** The value of a v1 literal, evaluated (so `\\` and `\`` come out as the row will hold them). */
+function v1Text(literal: string): string {
+  // a v1 text never interpolates; an interpolation would run code, so a v1 revision with one is refused
+  if (literal.includes("${")) throw new Error("the revision interpolates a value");
+  return new Function(`"use strict"; return ${literal};`)() as string;
 }
 
 /** Per code, the distinct v1 texts of the seed's history, oldest first, each with the commit that first exported it. */
@@ -74,9 +86,9 @@ export function v1Revisions(): Record<SeedCode, V1Digest[]> {
       } catch {
         continue; // a commit that deleted the file
       }
-      const text = exportedText(blob);
-      if (text.includes("@@field EMITTENTE")) continue; // a v2 text
-      const digest = sha256(text);
+      const literal = exportedLiteral(blob);
+      if (isV2Literal(literal)) continue; // a v2 text
+      const digest = sha256(v1Text(literal));
       if (seen.has(digest)) continue;
       seen.add(digest);
       out[code].push({ sha256: digest, commit: commit.slice(0, 8) });
