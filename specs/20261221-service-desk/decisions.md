@@ -62,3 +62,13 @@ It is drift: amend the spec/plan and re-sync tasks — do not quietly edit the c
 - assumption: a ticket owner `listed` or `removed` with neither name nor email reads "Owner could not be read", and any unrecognised state reads the same (AC-2.9, design S8: never an empty value) — where: `ticketOwnerLabel`
 - assumption: the filter-result announcement is a polite `sr-only` `role=status` line fired only after a change of the checkbox (design S9 "after the read") — where: `projects-ui/src/components/TasksCard.tsx`
 - default: routine — Italian wording ("Titolare del ticket", "Ex ospite", "Solo ticket"), test ids, a mocked router `Link` in the drawer test (4)
+
+## T11 · frontend-dev · 2026-12-22
+- reinterpretation: `commonRefusal` (403 and auth-unavailable wording) moved from `DeskCard.tsx` into `lib/deskApi.ts` so the card's dialogs and the guest dialogs share it (a component file cannot also export a helper under the lint rule) — where: `projects-ui/src/lib/deskApi.ts`, `projects-ui/src/components/DeskCard.tsx`
+- assumption: a reader, or a manager on a closed project, sees `desk.guests.emptyClosed` ("No guests on the list.") for an empty list instead of the manager's "Add the email addresses…" prompt; design gives no reader variant — where: `projects-ui/src/components/DeskGuests.tsx`
+- assumption: after a successful add the new entry is put in label order locally (case-insensitive `localeCompare`) to match the server's sort, with no read — where: `projects-ui/src/components/DeskGuests.tsx`
+- assumption: a 400 `validation_failed` on add maps to the email field unless the problem carries `extras.field === 'name'` (the plan does not pin the field member) — where: `projects-ui/src/components/DeskGuests.tsx`
+- assumption: a guest answer without a numeric `version` makes the card re-read the desk instead of trusting it as the next precondition — where: `projects-ui/src/components/DeskGuests.tsx`
+- scope: added `desk.guests.removeShort` ("Remove") for the visible button text; the accessible name stays `desk.guests.remove(label)` — where: `projects-ui/src/strings/desk.ts`
+- scope: after Activate, focus moves to the Guests heading (handed over by T10) via a `focusToken` prop and a `guestsFocus` counter — where: `DeskCard.tsx`, `DeskGuests.tsx`
+- default: routine — test ids use `guestId`, never the email (`project-desk-guest-*`), dialog test-id prefixes, the `data-guest-label` attribute (3)
