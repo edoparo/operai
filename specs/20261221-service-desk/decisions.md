@@ -35,3 +35,11 @@ It is drift: amend the spec/plan and re-sync tasks — do not quietly edit the c
 - default: the guest check runs after the create-right and writable checks, not before — why: a caller who may not create learns nothing about a guest — where: `activities-api/src/activities/activities.routes.ts`
 - default: a non-task on a project is first refused by the existing 422 `type_not_allowed` (a project takes tasks only) rather than `field_not_allowed`; the test accepts either, and nothing is written in both — where: `activities-api/src/activities/activities.ticketOwner.test.ts`
 - default: routine — `ticketOwnerGuestId` validated as 1 to 64 characters with `noNul`, a fixture helper per test file, the matrix personas (3)
+
+## T7 · backend-dev · 2026-12-22
+- default: `{active:true}` on an already active desk (open project) and `{active:false}` on an already inactive one are accepted and bump the version; `activatedAt` / `deactivatedAt` change only on a real transition — why: the plan names no special answer for an idempotent repeat — where: `projects-api/src/desk/desk.routes.ts`
+- default: a reactivation sets `activatedAt = now` (the schema comment says "the last activation") — where: `projects-api/src/desk/desk.routes.ts`
+- default: the answer's `defaultAssignee.onProject` is `true` when a new assignee was just checked; an exact deactivation reads no teams, so it is `true` only for the project manager or a listed member, else `null` (never `false`); a reactivation alone uses `standingOnProject` after the write — why: no teams read on a deactivation (AC-1.8, P10); the card re-reads on GET — where: `projects-api/src/desk/desk.routes.ts`
+- default: the `project_not_open` detail for desk changes reads "A closed project takes no changes to a desk" (`assertProjectOpen(state, "changes to a desk")`) — where: `projects-api/src/desk/desk.routes.ts`
+- default: the "no outbound call" assertions cover teams, CRM and service-token calls but not the identity-name lookup that labels the assignee in the answer — where: `projects-api/src/desk/desk.routes.test.ts`
+- default: routine — `ChangeDeskSchema` placement, a `seedWithList` fixture, a `raceWithClose` helper, an OpenAPI summary (4)
