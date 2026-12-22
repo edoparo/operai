@@ -8,8 +8,6 @@ import {
   Field,
   FormDialog,
   StatePanel,
-  SkeletonRows,
-  StatusBadge,
   VisuallyHidden,
   formatDate,
 } from '@operai/ui'
@@ -19,27 +17,12 @@ import { isStaleWrite } from '../lib/api'
 import { activateDesk, commonRefusal, deskRefusalOf, updateDesk } from '../lib/deskApi'
 import type { DeskView } from '../lib/deskApi'
 import { errorMessage, statusOf } from '../lib/errors'
-import { personName } from '../lib/people'
-import { peopleOnProject } from '../lib/recordHours'
-import type { Person, Project } from '../lib/types'
+import { assignable, personName } from '../lib/people'
+import type { Project } from '../lib/types'
 import { strings } from '../strings'
+import { DeskStatusBadge } from './Badges'
 import DeskGuests from './DeskGuests'
-
-/**
- * The people a desk's default assignee may be chosen among: the people on the project, minus deactivated accounts —
- * the same rule as the task form's assignee list (`TaskFormDialog`'s `assignable`).
- */
-const assignable = (project: Pick<Project, 'projectManager' | 'team' | 'onProject'>): Person[] =>
-  peopleOnProject(project).filter((person) => !person.deleted)
-
-/** A desk is active or deactivated: `active` / `voided` in the suite's status dictionary (design § Component inventory). */
-function DeskStatusBadge({ active }: { active: boolean }) {
-  return (
-    <StatusBadge status={active ? 'active' : 'voided'} data-testid="project-desk-status-badge">
-      {active ? strings.desk.status.active : strings.desk.status.inactive}
-    </StatusBadge>
-  )
-}
+import { Loading, Saved, StaleWriteBanner } from './LoadState'
 
 /** A project in one of the two final states takes no desk write but deactivation (D32, AC-1.10, AC-1.11). */
 const isClosedProject = (project: Pick<Project, 'state'>): boolean =>
@@ -90,6 +73,12 @@ function AssigneeDialog({
   const [error, setError] = useState<string | null>(null)
   const [fieldError, setFieldError] = useState<string | null>(null)
   const [refused, setRefused] = useState(false)
+  const selectRef = useRef<HTMLSelectElement>(null)
+  // A refusal under the select takes the focus (design S4), after the render that enables the select again.
+  const [refusedField, setRefusedField] = useState<object | null>(null)
+  useEffect(() => {
+    if (refusedField !== null) selectRef.current?.focus()
+  }, [refusedField])
 
   const incomplete = project.onProjectComplete === false
   const left = mode === 'change' && desk?.defaultAssignee.onProject === false ? desk.defaultAssignee : null
@@ -128,7 +117,10 @@ function AssigneeDialog({
           mode === 'activate' ? strings.desk.errors.projectClosed : strings.desk.errors.projectClosedChange,
         )
       }
-      if (refusal === 'assignee_not_on_project') return setFieldError(strings.desk.errors.notOnProject)
+      if (refusal === 'assignee_not_on_project') {
+        setFieldError(strings.desk.errors.notOnProject)
+        return setRefusedField({})
+      }
       if (refusal === 'teams_unavailable') return setError(strings.desk.errors.teamsUnavailable)
       setError(commonRefusal(failure) ?? errorMessage(failure))
     })
@@ -157,7 +149,7 @@ function AssigneeDialog({
         testId={`project-desk-${mode}-assignee`}
       >
         {(control) => (
-          <select {...control} value={selected} onChange={(event) => setSelected(event.target.value)}>
+          <select {...control} ref={selectRef} value={selected} onChange={(event) => setSelected(event.target.value)}>
             {selected === '' && <option value="">{strings.desk.picker.choose}</option>}
             {people.map((person) => (
               <option key={person.id} value={person.id}>
@@ -309,15 +301,8 @@ export default function DeskCard({
 
   let body: ReactNode
   if (desk.status === 'loading') {
-    // Not the page's `Loading` (its testid `projects-loading` means "the page is loading"): the other cards do not wait.
-    body = (
-      <div data-testid="project-desk-loading">
-        <VisuallyHidden live role="status">
-          {t.loading}
-        </VisuallyHidden>
-        <SkeletonRows rows={2} actions={1} />
-      </div>
-    )
+    // The card loads on its own, the other cards do not wait: the page's `Loading` under the card's own test id.
+    body = <Loading label={t.loading} rows={2} actions={1} testId="project-desk-loading" />
   } else if (desk.status === 'error') {
     body =
       statusOf(desk.error) === 403 ? (
@@ -490,18 +475,7 @@ export default function DeskCard({
     <>
       <Card title={t.title} data-testid="project-desk">
         <div className="flex flex-col gap-4">
-          {saved && (
-            <Banner
-              tone="success"
-              compact
-              autoDismiss
-              onDismiss={() => setSaved(null)}
-              dismissLabel={strings.common.dismiss}
-              data-testid="project-desk-saved"
-            >
-              {saved}
-            </Banner>
-          )}
+          {saved && <Saved message={saved} onDismiss={() => setSaved(null)} testId="project-desk-saved" />}
           {notice && (
             <Banner
               tone="info"
@@ -513,19 +487,13 @@ export default function DeskCard({
             </Banner>
           )}
           {stale && (
-            <Banner
-              tone="danger"
-              data-testid="project-desk-stale-write"
-              title={strings.common.staleWrite.title}
-              onRetry={() => {
+            <StaleWriteBanner
+              testId="project-desk-stale-write"
+              onReload={() => {
                 setStale(false)
                 desk.retry()
               }}
-              retryLabel={strings.common.reload}
-              retryTestId="project-desk-stale-write-reload"
-            >
-              {strings.common.staleWrite.body}
-            </Banner>
+            />
           )}
           {body}
           <VisuallyHidden live data-testid="project-desk-announce">

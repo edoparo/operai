@@ -257,9 +257,12 @@ describe('F1, S2: activate a desk (AC-1.1, AC-1.2)', () => {
     install({ 'POST /projects/p1/desk': () => problem(422, 'assignee_not_on_project') })
     await renderCard()
     click('project-desk-activate')
+    screen.getByTestId('project-desk-activate-dialog-submit').focus() // a real press focuses the button
     fireEvent.click(screen.getByTestId('project-desk-activate-dialog-submit'))
     expect(await screen.findByText('This person is not on the project.')).not.toBeNull()
     expect(screen.getByTestId('project-desk-activate-dialog-submit')).not.toBeNull()
+    // The refusal came from the server: focus goes to the select it concerns (design S4, S5).
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText(/Default assignee/)))
   })
 
   it('says nothing was activated when the people on the project cannot be checked (503 teams_unavailable)', async () => {
@@ -515,8 +518,10 @@ describe('F3, S4: change the default assignee (AC-1.5)', () => {
     await renderCard()
     click('project-desk-change')
     fireEvent.change(screen.getByLabelText(/Default assignee/), { target: { value: 'u-bob' } })
+    screen.getByTestId('project-desk-change-dialog-submit').focus()
     fireEvent.click(screen.getByTestId('project-desk-change-dialog-submit'))
     expect(await screen.findByText('This person is not on the project.')).not.toBeNull()
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText(/Default assignee/)))
     fireEvent.click(screen.getByTestId('project-desk-change-dialog-submit'))
     expect((await screen.findByTestId('project-desk-change-dialog-error')).textContent).toContain(
       'could not be checked',

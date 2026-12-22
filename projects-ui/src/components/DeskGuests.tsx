@@ -66,6 +66,16 @@ function AddGuestDialog({
   const [refused, setRefused] = useState(false)
   const emailRef = useRef<HTMLInputElement>(null)
   const nameRef = useRef<HTMLInputElement>(null)
+  // A refusal from the server takes the focus to the field it concerns, after the render that enables the fields again.
+  const [refusedField, setRefusedField] = useState<{ field: 'email' | 'name' } | null>(null)
+  useEffect(() => {
+    if (refusedField) (refusedField.field === 'email' ? emailRef : nameRef).current?.focus()
+  }, [refusedField])
+  const refuse = (field: 'email' | 'name', message: string) => {
+    if (field === 'email') setEmailError(message)
+    else setNameError(message)
+    setRefusedField({ field })
+  }
 
   const checkEmail = (value: string): string | null => (looksLikeEmail(value.trim()) ? null : t.errors.invalid)
   const checkName = (value: string): string | null => (value.trim().length > NAME_MAX ? t.errors.nameTooLong : null)
@@ -102,8 +112,8 @@ function AddGuestDialog({
       (failure: unknown) => {
         setBusy(false)
         const refusal = deskRefusalOf(failure)
-        if (refusal === 'domain_not_allowed') return setEmailError(t.errors.domain)
-        if (refusal === 'already_listed') return setEmailError(t.errors.listed)
+        if (refusal === 'domain_not_allowed') return refuse('email', t.errors.domain)
+        if (refusal === 'already_listed') return refuse('email', t.errors.listed)
         if (refusal === 'desk_inactive') {
           setRefused(true)
           latest.current.retry()
@@ -115,7 +125,9 @@ function AddGuestDialog({
           return setError(strings.desk.errors.projectClosedChange)
         }
         if (failure instanceof ApiError && failure.status === 400 && failure.code === 'validation_failed') {
-          return failure.extras.field === 'name' ? setNameError(t.errors.nameTooLong) : setEmailError(t.errors.invalid)
+          return failure.extras.field === 'name'
+            ? refuse('name', t.errors.nameTooLong)
+            : refuse('email', t.errors.invalid)
         }
         setError(commonRefusal(failure) ?? errorMessage(failure))
       },

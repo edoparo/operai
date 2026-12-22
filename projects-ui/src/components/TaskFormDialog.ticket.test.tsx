@@ -240,6 +240,8 @@ describe('a guest who left the list (F8 step 4)', () => {
       ),
     ).toBeTruthy()
     expect(onSaved).not.toHaveBeenCalled()
+    // A refusal from the server takes focus to the field it concerns (design S10).
+    await waitFor(() => expect(document.activeElement).toBe(picker()))
     expect(retry).toHaveBeenCalled() // the page's one desk read catches up with the removal
     expect((screen.getByLabelText('Title', { exact: false }) as HTMLInputElement).value).toBe('Reset my password')
     expect(picker().value).toBe('g-grace')

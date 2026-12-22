@@ -90,3 +90,12 @@ export function NoProjectsAccessBadge({ testId }: { testId?: string }) {
     </Badge>
   )
 }
+
+/** A service desk is active or deactivated: `active` / `voided` in the suite's status dictionary (design § Component inventory). */
+export function DeskStatusBadge({ active }: { active: boolean }) {
+  return (
+    <StatusBadge status={active ? 'active' : 'voided'} data-testid="project-desk-status-badge">
+      {active ? strings.desk.status.active : strings.desk.status.inactive}
+    </StatusBadge>
+  )
+}

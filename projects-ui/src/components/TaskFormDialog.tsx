@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Button,
   CheckboxGroupField,
@@ -22,9 +22,8 @@ import type { ProjectTask } from '../lib/activitiesApi'
 import { ApiError } from '../lib/api'
 import type { DeskView } from '../lib/deskApi'
 import { codeOf, fieldErrorOf, taskErrorMessage } from '../lib/errors'
-import { personName } from '../lib/people'
-import { peopleOnProject } from '../lib/recordHours'
-import type { Person, Project } from '../lib/types'
+import { assignable, personName } from '../lib/people'
+import type { Project } from '../lib/types'
 import { first, hasErrors, maxLength, required } from '../lib/validate'
 import type { Errors } from '../lib/validate'
 import {
@@ -44,8 +43,6 @@ import { strings } from '../strings'
 import PersonPicker from './PersonPicker'
 import type { PersonChoice } from './PersonPicker'
 import { isTicket, refName, ticketOwnerLabel } from './TaskModel'
-
-type ProjectPeople = Pick<Project, 'projectManager' | 'team' | 'onProject'>
 
 type FieldName = 'subject' | 'description' | 'dueDate' | 'assignee' | 'blockedByIds' | 'participants' | 'ticketFor'
 
@@ -67,13 +64,6 @@ const SERVER_FIELDS: Record<string, FieldName> = {
   blockedByIds: 'blockedByIds',
   participantIds: 'participants',
 }
-
-/**
- * Who a task can be assigned to (AC-3.1, teams AC-5.2): the people `onProject` names, minus the deactivated. A project
- * from a deal has no project manager until its ops-manager picks one (specs/20261103-projects-handoff D42): then
- * only the others.
- */
-const assignable = (project: ProjectPeople): Person[] => peopleOnProject(project).filter((person) => !person.deleted)
 
 /**
  * TaskFormDialog — add a task to a project, or edit one (F2, F3, F6). Title is
@@ -139,6 +129,12 @@ export default function TaskFormDialog({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const fieldsRef = useRef<HTMLDivElement>(null)
+  // A refusal that came from the server and names a field: once its message is drawn, the first invalid field takes the
+  // focus (design S5, S10). The fields are disabled while the request runs, so the focus waits for the render after it.
+  const [refusedField, setRefusedField] = useState<object | null>(null)
+  useEffect(() => {
+    if (refusedField !== null) focusFirstInvalid(fieldsRef.current)
+  }, [refusedField])
 
   const loadOpenTasks = useCallback(
     (signal: AbortSignal) => listProjectTasks(project.id, { status: 'open', pageSize: 100 }, { signal }),
@@ -280,7 +276,8 @@ export default function TaskFormDialog({
         setGoneId(ticketOwnerGuestId)
         desk?.retry()
       }
-      if (!hasFieldError(failure)) setError(taskErrorMessage(failure, 'dialog'))
+      if (hasFieldError(failure)) setRefusedField({})
+      else setError(taskErrorMessage(failure, 'dialog'))
     })
   }
 
