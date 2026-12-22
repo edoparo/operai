@@ -62,6 +62,10 @@ projects-api exits at start naming the variable.
   - touch: `projects-api/src/activity-host/activity-host.routes.ts`, `projects-api/src/activity-host/activity-host.test.ts`, `projects-api/src/desk/ownerLabel.ts`, `projects-api/src/desk/ownerLabel.test.ts`
   - done when: `bun test src/activity-host/activity-host.test.ts src/desk/ownerLabel.test.ts` passes: a current entry on the project's active desk → `listed`, label the entry's name else the email (AC-2.9); a removed entry or an inactive desk → `removed` with the entry's label (AC-2.7, AC-1.8's input); an erased-shape guest → `erased`, `label: ""`, name and email null; an id with no entry on THAT project's desk → omitted (no address for it); the same guest on two projects → two labels (AC-6.3); deactivate then reactivate through the routes → `listed` again (AC-1.9); the old "ignores `related`" case is replaced; typecheck and the full suite green
 
+- [ ] T17: [BE] projects-api Prisma's error log carries no row text: `lib/db.ts` logs a failed query by its code and target only, never the database's own message (plan § Security, ADR 20261221 point 2: no log line names a guest) — refs: AC-2.1 — deps: T8, T9
+  - touch: `projects-api/src/lib/db.ts`, `projects-api/src/lib/db.test.ts`, `projects-api/src/desk/desk.guests.test.ts`
+  - done when: the T8 sentinel test runs its injected-fault case with no `prisma:error` exclusion and passes (no log line holds the guest's address or name); `db.test.ts` shows a failed query is still logged with its Prisma code; `bun run typecheck` clean and the FULL projects-api `bun test` green
+
 ## projects-ui
 
 - [x] T10: [FE] projects-ui Desk card, status and default assignee: `lib/deskApi.ts`, `hooks/useDesk.ts` (the page reads the desk once, D-3), activate, deactivate, reactivate, change, the off-project banner, internal and closed projects — refs: AC-1.1, AC-1.2, AC-1.4, AC-1.5, AC-1.6, AC-1.10, AC-1.11 — deps: none
@@ -85,6 +89,6 @@ projects-api exits at start naming the variable.
 - [ ] T15: [DOCS] AGENTS.md, infra/README.md and one changeset per app for the service desk base — refs: plan § Delivery order, § Environment, R11–R13 — deps: T4, T9, T13
   - touch: `AGENTS.md`, `infra/README.md`, `.changeset/*`
   - done when: AGENTS.md names the desk (projects-api `src/desk/`, the four routes, the resolve's `related` guest), the ticket mark (`ticketGuestId`, `ticket=only`, `ActivityView.ticket`) and the Desk card; infra/README.md states the deploy order activities-api → projects-api → projects-ui and that `ALLOWED_SIGNUP_DOMAINS` is set on production projects-api, the same literal as auth's, before its deploy; changesets for `@operai/activities-api`, `@operai/projects-api` and `@operai/projects-ui` exist; `mise run changeset:check` and `mise run env:doctor` green
-- [ ] T16: Close the feature: all gates green, spec status → done — refs: all ACs — deps: T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15
+- [ ] T16: Close the feature: all gates green, spec status → done — refs: all ACs — deps: T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, T17
   - touch: `specs/20261221-service-desk/*`
   - done when: the relevant full checks pass; QE verdict PASS; security review PASS; eval PASS ≥ 80; `/wellforge:done` passes its gate and sets `status: done`
