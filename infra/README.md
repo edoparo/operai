@@ -4009,9 +4009,10 @@ variable**, no service, no bucket, no scope and no secret.
 |---|---|---|
 | `activities-api` | Railway | migration `20261221120000_desk_tickets`: `activity."ticketGuestId"` (nullable), the check `activity_ticket_shape` (`NOT VALID`, then validated), the partial index `activity_ticket_list` and the trigger `activity_ticket_mark_immutable`; `POST /activities` takes `ticketOwnerGuestId`, `GET /tasks` and `GET /activities` take `ticket=only`, `ActivityView` carries `ticket`; the host contract reads a `guest` kind of related item |
 | `projects-api` | Railway | migration `20261221120000_service_desk`: tables `service_desk`, `desk_guest`, `service_desk_entry` (additive; no existing table changes); the desk routes (`/projects/{id}/desk`, `…/desk/guests`); the resolve answers a desk's guests as `related`; **`ALLOWED_SIGNUP_DOMAINS` is now required** |
-| `projects-ui` | Vercel | the Desk card, the Ticket badge, the Tickets only filter and the Ticket for field (code only) |
+| `projects-ui` | Vercel | the Desk card, the Ticket badge, the Tickets only filter and the Ticket for field (code only); (R-D35, R-D37) the project page's task board is bounded (each lane's card list scrolls inside the lane), a card that was moved is brought into view in its new lane and, after a keyboard drop, focused (code only) |
+| `shell` | Vercel | (R-D35) no source change; built from the release commit, whose `operai-ui/src/styles/tokens.css` holds the bounded board's rules (`.board-bounded .board-cards`), because the suite's one stylesheet is the shell's |
 
-`auth`, `notify-api`, `crm-api`, `hours-api`, `meetings-api`, the `shell` and `@operai/ui` do not change. No service JWT scope is added.
+`auth`, `notify-api`, `crm-api`, `hours-api` and `meetings-api` do not change, and nor does `crm-ui` (it compiles the same `Board` with the new option off). `@operai/ui` gains `Board`'s `bounded` option and `onMove`'s third argument (`'pointer'` or `'keyboard'`): a library change with no release of its own, carried by the shell and by `projects-ui`. No service JWT scope is added.
 
 **Order: `activities-api`, then `projects-api`, then `projects-ui`.**
 
@@ -4020,6 +4021,16 @@ variable**, no service, no bucket, no scope and no secret.
 2. **`projects-api`**: migration, the routes and the resolve's `related`. It **exits 1 at start** without `ALLOWED_SIGNUP_DOMAINS` (or with a malformed one), so set it first
    (below). Nothing is backfilled.
 3. **`projects-ui`**: the card and the ticket surfaces. After step 2, so a card never meets a route that is not there (the guest removal answers `200 {version}`, never `204`).
+   (R-D35) The same push makes the project page's task board bounded. The shell and `projects-ui` may go live in either order: the bound is a class whose rules are all in
+   `tokens.css`, with no inline style, so either one alone shows today's board. The bounded board appears once both are live. The shell has no source change but must be
+   **built from this release's commit**, so **confirm** its sheet before AC-6.9 to AC-6.13 are called live:
+
+   ```bash
+   for css in $(curl -s https://operai.welld.io/ | grep -oE '/assets/[^"]+\.css'); do curl -s "https://operai.welld.io$css"; done | grep -c 'board-bounded'   # 1 or more: the live sheet holds the bounded board's rules
+   ```
+
+   `0` means the live shell predates the rules: redeploy the shell from the release commit. Run the check again if the shell is rolled back. The reveal and the focus after a
+   move need nothing more from the shell: with a shell that predates the rules the lists do not scroll, so there is nothing to reveal, and the focus after a keyboard drop works anyway.
 
 A push to `main` redeploys every connected Railway service and builds every Vercel project at once, in no fixed order, so this is the order to **confirm live**, and to promote
 in if a build has to be redone: `railway deployment list --service <svc>` shows the newest row `SUCCESS` with the release's commit, and a Vercel project's newest production
@@ -4044,6 +4055,7 @@ deployment is `Ready`.
 |---|---|
 | `projects-ui` (3) before `projects-api` (2) | the Desk card cannot read its desk and shows its own warning with Retry; the project page and its other cards load. It clears when `projects-api` is live |
 | `projects-api` (2) before `activities-api` (1) | the desk works (activate, list, add, remove), but a ticket cannot be made yet (the old `activities-api` refuses `ticketOwnerGuestId`, a 422) and the Tickets only filter has no effect. Never a wrong figure; clears with step 1 |
+| `projects-ui` (3) before the `shell` carries `board-bounded` (R-D35), or the `shell` before `projects-ui` | today's board: lanes that grow with their cards. The bounded board appears once both are live; nothing is wrong or lost meanwhile. Fix: redeploy the shell from the release commit (the check above) |
 | `projects-api` (2) without `ALLOWED_SIGNUP_DOMAINS` | the new deployment exits 1 at start and Railway keeps the previous one serving; set the variable and redeploy |
 | `activities-api` (1) before `projects-api` (2) | the intended order: every guest reads `unknown` until `projects-api` answers `related`, and no ticket can be made |
 
@@ -4065,7 +4077,8 @@ a default assignee shows a **Guests** list; adding an address on `welld.ch` is r
 
 Both migrations are additive and a rollback does not undo them.
 
-- **`projects-ui` (step 3):** redeploy the previous Vercel deployment; the card, the badge and the filter go, the data stays.
+- **`projects-ui` (step 3):** redeploy the previous Vercel deployment; the card, the badge and the filter go, the data stays. (R-D35, R-D37) The board is unbounded again and a moved card is no longer brought into view.
+- **`shell` (R-D35):** redeploy the previous Vercel deployment; the bounded board's rules go, so a `projects-ui` that still passes `bounded` shows today's board. Nothing else changes.
 - **`projects-api` (step 2):** redeploy the previous Railway deployment. The desk routes go and the resolve stops answering `related`, so every ticket owner reads `unknown`
   (the tickets stay tasks). The variable may stay set. The tables stay and nothing reads them.
 - **`activities-api` (step 1):** redeploy the previous Railway deployment. A ticket's mark stays in its row and the previous code ignores the column. Roll `projects-api` back
