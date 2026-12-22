@@ -31,7 +31,7 @@ projects-api exits at start naming the variable.
 
 ## activities-api
 
-- [ ] T1: [BE] activities-api ticket mark: `activity.ticketGuestId`, its CHECK, index and immutability trigger — refs: AC-6.1, AC-6.6 — deps: none
+- [x] T1: [BE] activities-api ticket mark: `activity.ticketGuestId`, its CHECK, index and immutability trigger — refs: AC-6.1, AC-6.6 — deps: none
   - touch: `activities-api/prisma/schema.prisma`, `activities-api/prisma/migrations/*`, `activities-api/src/migration.deskTickets.test.ts`
   - done when: migration `20261221120000_desk_tickets` (plan § Data model, verbatim SQL incl. `NOT VALID` then `VALIDATE`) applies to `activities_test`; `cd activities-api && bun run typecheck && bun test src/migration.deskTickets.test.ts` passes: a projects task row takes a `ticketGuestId`; a CRM activity or a non-task with one fails `activity_ticket_shape`; a direct SQL `UPDATE` that sets, changes or clears `ticketGuestId` fails with `activity_ticket_mark_immutable` (AC-6.6's second wall); the full `bun test` stays green
 - [ ] T2: [BE] activities-api reads a projects host's `related` guest: registry `relatedTypes: ["guest"]`, `wireRelated` guest type, `guest` object and `href` nullable, `HostSession` keyed `type/parentId/id` — refs: AC-6.3 — deps: T1
