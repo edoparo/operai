@@ -1,12 +1,12 @@
 ---
 spec: 20261116
 stage: security
-date: 2026-12-21
-revision: e50f1ec7eb7b63ae1937aff8cfeb051290fb1571
+date: 2026-12-22
+revision: a72438ebb6b868b5d0e6d3890f804e4d86e6c4f5
 scope: full
 verdict: PASS WITH NOTES
 trace_verdict: PASS
-rounds: round 2 at 0982424 (PASS WITH NOTES), round 3 at cefbb886 (PASS WITH NOTES), round 4 at 3b1d5ff6 (PASS WITH NOTES), round 5 at e50f1ec7 (PASS WITH NOTES, below; supersedes rounds 2 to 4)
+rounds: round 2 at 0982424 (PASS WITH NOTES), round 3 at cefbb886 (PASS WITH NOTES), round 4 at 3b1d5ff6 (PASS WITH NOTES), round 5 at e50f1ec7 (PASS WITH NOTES), round 6 at a72438eb (PASS WITH NOTES, below; supersedes rounds 2 to 5)
 supersedes: security-review.md (2026-11, REVIEW REQUIRED)
 ---
 
@@ -158,3 +158,57 @@ shell's browser bundle does not import, so not reachable in production.
 **CI on e50f1ec7:** `changeset-check` success; the `letterhead-api` workflow was still running at review time.
 
 **Not checked:** `tests/pool.rs` beyond the change summary; no fresh run of the Rust or crm-api tests (QE's round 6 does).
+
+## Round 6 — 2026-12-22, at a72438eb (diff e50f1ec7..a72438eb)
+
+**Verdict: PASS WITH NOTES.** 0 critical, 0 high, 0 medium, 8 low, 4 info: the open items of rounds 2 to 5, nothing new.
+Trace value `verdicts.security = "PASS"`, the 8 lows in `security.notes[]`. Read-only review.
+
+**What changed.** `git diff --stat e50f1ec7 a72438eb -- . ':!specs' ':!docs' ':!.forge'` is empty: no code, workflow, IaC or
+lockfile changed. The diff is the owner's confirmation of every 2026-11-17 amendment as built (wording) plus reports and a trace.
+
+**The confirmed amendments, checked against the code.** None needs a new finding; approval does not close the recommendations below.
+- **T53 try-preview** (`POST /offer-templates/{id}/try-preview`, `POST /offer-templates/try-preview`): the `reading` guard
+  (`requireCapability(DEAL_FINANCIALS)`, `offerTemplates.routes.ts:86`), not `writing`; nothing saved; same `previewThroughService`;
+  `previewCap` 2 in flight per person shared with the deal preview (`contentSchema.ts:76,111`). No new data is reachable (letterhead reads are
+  not entity-scoped, F12; the registry is readable by any signed-in person). Approval widens the shared render pool's audience to every
+  `deal:financials` holder: the N6 widening already under F1, still low. The unsaved route has no `{id}`, so N8 is not made worse.
+- **Worker/memory ADR** (RSS cap 2 GiB, container 5 GB, one worker reserved for PDFs): `LH_WORKER_RSS_MB` default 2048 (`api/src/env.rs:31`,
+  range 64–16384); `.railway/railway.ts:134` `memoryBytes: 5000000000`, 2 vCPU, one replica. A worker over the cap is killed (503
+  `render_memory_exceeded`), the service stays up. The reserved slot protects the service-side PDF path, not CRM previews sharing the one
+  `system:crm-api` caller: the F1 residual, unchanged. The env upper bound above the container is operator-set: hygiene, not a finding.
+- **Rust-service ADR auth details:** verification unchanged (F4, F11); caches `MAX_AGE` 10 min, `STALE_MAX` 60 min (`auth/service.rs:57-59`,
+  `auth/person.rs:44-46`).
+- **Immutability ADR TRUNCATE:** `migrations/20261117000001_refuse_truncate.sql`, statement-level BEFORE TRUNCATE on all four permanent
+  tables (a CASCADE from any is refused); dropping a table and a trigger-disabling superuser remain the accepted Tier 1 residual.
+- **A6 and the preview/retirement decisions:** wording only; N3 unchanged.
+
+**Carried findings at a72438eb.**
+
+| ID | Sev | Status |
+|---|---|---|
+| F1 residual (N1, N6) | low | Open. One `system:crm-api` caller for previews and PDFs; crm-api has a per-person cap only; T53 widened the preview audience. Before the switch is on for the whole sales team: count waiting places per (caller, class) with a queue place reserved for PDFs, and a global in-flight preview cap in crm-api below `LH_WORKERS` |
+| F2 | was medium | Fixed |
+| F3, F4 | was low | Fixed |
+| F5 | low | Open: no Landlock / seccomp / separate uid for the worker |
+| F6 | low | Open: one public listener for render and status routes, no header-read timeout |
+| F7 | low | Open: `storage.put` before `insert_asset`, no cleanup on insert failure |
+| F8 | was low | Fixed (advisories job; reproduced clean locally) |
+| F9 residual | low | Partly fixed: `actions/checkout@v4`, `actions/cache@v4` and the Dockerfile `FROM` lines pinned by tag |
+| F10 residual (= N3) | low | Partly fixed: the retire script's `--apply` trusts its own switch, no archive copy or confirmation flag |
+| F11 | low | Open, acceptable: recommend the owner record it as accepted |
+| F12 | info | Owner decision: reads not entity-scoped; T53 relies on it by design |
+| F13 | info | Owner decision: `actor_name` falls back to the email |
+| F14 | info | `ams` recorded in `spike.md`; confirm in the console before go-live |
+| F15 | info | Holds |
+| N2, N4, N5, N7, N8 | info | Unchanged |
+
+Lows: F1 residual, F5, F6, F7, F9 residual, F10 residual, F11, N3.
+
+**Dependencies.** `cargo audit` 0.23.0 with the workflow's command: exit 0 (7 allowed "unmaintained" notices: bincode, chrono, paste,
+rustybuzz, ttf-parser, unsafe-libyaml, yaml-rust). `bun audit`: auth 12 high / 4 moderate / 2 low, crm-api 4 high / 2 moderate, no
+critical, all the Prisma CLI dev chain. `pnpm audit --prod`: letterheads-ui none; crm-ui 1 high (parse5) and shell 2 high / 1 moderate,
+both via `better-auth > vitest`, test tooling not in the bundle; operai-ui not re-run (round 5: none). No critical anywhere.
+
+**Not checked.** CI on a72438eb (no letterhead path changed, so its jobs are path-skipped); Rust and crm-api tests (QE's); operai-ui
+`pnpm audit`; auth's individual advisories; live Railway limits (read from `.railway/railway.ts`).
