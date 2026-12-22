@@ -34,6 +34,7 @@ import { codeOf, errorMessage, statusOf } from '../lib/errors'
 import { legalEntityIncompleteOf, offerFailure } from '../lib/offerErrors'
 import { personName } from '../lib/people'
 import type { Deal, DealStage, DraftTarget, Entity, Offer, OfferDraftSummary } from '../lib/types'
+import { needsEstimate } from '../lib/types'
 import { useCrmCapabilities } from '../hooks/scopeContext'
 import { useCurrentUserId } from '../hooks/useCurrentUserId'
 import { useResource } from '../hooks/useResource'
@@ -128,8 +129,9 @@ export default function OffersCard({
   const draftFailed =
     draftState.status === 'error' && statusOf(draftState.error) !== 403 && statusOf(draftState.error) !== 404
 
-  // A ready estimate, or an admin's go-ahead without one (specs/20261101-crm-sales-flow AC-3.7).
-  const ready = deal.estimate?.state === 'ready' || deal.estimateOverridden
+  // A ready estimate, or an admin's go-ahead without one (specs/20261101-crm-sales-flow AC-3.7), or a training or licence
+  // deal, which is never estimated (2026-12-22).
+  const ready = !needsEstimate(deal) || deal.estimate?.state === 'ready' || deal.estimateOverridden
   const close = () => {
     setDialog(null)
     setError(null)

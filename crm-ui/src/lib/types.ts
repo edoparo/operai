@@ -15,6 +15,9 @@ export type CompanyStatus = 'prospect' | 'customer' | 'former'
 export type DealStage = 'lead' | 'qualified' | 'proposal' | 'negotiation' | 'won' | 'lost'
 /** A public tender ("bando di gara", 2026-11-24) or any other deal. */
 export type DealKind = 'standard' | 'tender'
+/** What a deal sells (2026-12-22): only a consulting deal has a technical estimate. */
+export type DealCategory = 'consulting' | 'training' | 'licence'
+export const DEAL_CATEGORIES: readonly DealCategory[] = ['consulting', 'training', 'licence']
 /** A client (default) or a funding body: the body that issues public tenders, never invoiced (2026-11-24). */
 export type CompanyKind = 'client' | 'funding_body'
 export type ActivityType = 'note' | 'call' | 'meeting' | 'email' | 'task'
@@ -128,6 +131,8 @@ export type DealSummary = {
   kind?: DealKind
   /** The date (`YYYY-MM-DD`) a tender's submission is due; only a tender has one. Absent from an older server. */
   submissionDeadline?: string | null
+  /** 2026-12-22. Absent from an older server: read it as `consulting` (`categoryOf`). */
+  category?: DealCategory
   expectedCloseDate: string | null
   owner: PersonRef
   closedAt: string | null
@@ -421,7 +426,8 @@ export type WizardContextResponse = {
   contacts: { id: string; name: string }[]
   attachments: { id: string; fileName: string; sizeBytes: number }[]
   estimate: {
-    state: 'ready' | 'override' | 'missing'
+    /** `not_needed`: a training or licence deal, never estimated (2026-12-22). */
+    state: 'ready' | 'override' | 'missing' | 'not_needed'
     manDays: number
     manDaysAi: number
     epics: string[]
@@ -477,5 +483,9 @@ export type TemplateProblem = Problem
 
 /** A deal's kind; a server that predates it sends none, and every deal it knows is standard. */
 export const kindOf = (deal: { kind?: DealKind }): DealKind => deal.kind ?? 'standard'
+/** A deal's category; a server that predates it sends none, and every deal it knows is consulting. */
+export const categoryOf = (deal: { category?: DealCategory }): DealCategory => deal.category ?? 'consulting'
+/** Only a consulting deal has a technical estimate and its gate (2026-12-22). */
+export const needsEstimate = (deal: { category?: DealCategory }): boolean => categoryOf(deal) === 'consulting'
 /** A company's kind; absent from an older server = `client`. */
 export const companyKindOf = (company: { kind?: CompanyKind }): CompanyKind => company.kind ?? 'client'

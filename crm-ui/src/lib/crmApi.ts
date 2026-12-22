@@ -18,6 +18,7 @@ import type {
   Currency,
   Attachment,
   Deal,
+  DealCategory,
   DealKind,
   DealStage,
   DealSummary,
@@ -170,6 +171,8 @@ export type DealInput = {
   kind?: DealKind
   /** A tender's submission deadline (`YYYY-MM-DD`); a standard deal is refused one (422 `deadline_only_on_tenders`). */
   submissionDeadline?: string | null
+  /** 2026-12-22: consulting (default), training or licence; a deal with a linked estimate stays consulting (409 `estimate_linked`). */
+  category?: DealCategory
 }
 
 export type DealUpdate = Partial<Omit<DealInput, 'companyId' | 'stage'>>

@@ -14,6 +14,7 @@
  */
 
 import { FILE_CODE_PATTERN, dealCode } from "../offers/fileName";
+import { DEAL_CATEGORIES, needsEstimate, type DealCategory } from "./category";
 import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
 import {
   DEAL_MANAGE,
@@ -93,6 +94,9 @@ const deadlineOnlyOnTenders = () =>
 /** specs/20261101-crm US-10: a deal is standard or a public tender. */
 const DealKindSchema = z.enum(["standard", "tender"]);
 
+/** 2026-12-22: what the deal sells; only consulting has an estimate (`needsEstimate`). */
+const DealCategorySchema = z.enum(DEAL_CATEGORIES);
+
 const CreateDealSchema = z
   .object({
     companyId: idText(),
@@ -113,6 +117,8 @@ const CreateDealSchema = z
     // US-10: a tender and the date its bid is due (a standard deal has none: 422 deadline_only_on_tenders).
     kind: DealKindSchema.optional(),
     submissionDeadline: DateOnlySchema.nullable().optional(),
+    // 2026-12-22: consulting (default), training or licence; training and licence skip the estimate.
+    category: DealCategorySchema.optional(),
   })
   .strict();
 
@@ -132,6 +138,8 @@ const UpdateDealSchema = z
     // US-10: a tender and the date its bid is due (a standard deal has none: 422 deadline_only_on_tenders).
     kind: DealKindSchema.optional(),
     submissionDeadline: DateOnlySchema.nullable().optional(),
+    // 2026-12-22: consulting (default), training or licence; training and licence skip the estimate.
+    category: DealCategorySchema.optional(),
   })
   .strict();
 
@@ -153,6 +161,7 @@ const ListDealsQuery = z.object({
   entity: EntitySchema.optional(),
   // US-10: only tenders, or only standard deals.
   kind: DealKindSchema.optional(),
+  category: DealCategorySchema.optional(),
   // The pipeline board loads every open deal at once (D-16).
   ...pageQuery(200),
 });
@@ -173,6 +182,7 @@ const DealSummarySchema = z.object({
   fileCodeDefault: z.string(),
   kind: DealKindSchema,
   submissionDeadline: z.string().nullable(),
+  category: DealCategorySchema,
   expectedCloseDate: z.string().nullable(),
   owner: PersonRefSchema,
   closedAt: z.string().nullable(),
@@ -308,6 +318,7 @@ async function toViews(c: ViewSource, rows: readonly DealRow[]) {
       fileCodeDefault: dealCode(row.title),
       kind: row.kind,
       submissionDeadline: toDateOnly(row.submissionDeadline),
+      category: row.category,
       expectedCloseDate: toDateOnly(row.expectedCloseDate),
       owner: person(row.ownerUserId),
       closedAt: row.closedAt?.toISOString() ?? null,
@@ -371,13 +382,16 @@ const FROM_PROPOSAL_ON: readonly DealRow["stage"][] = ["proposal", "negotiation"
  * A deal leaves `lead`, `qualified` or `lost` for `proposal`, `negotiation` or
  * `won` only with its estimate `ready`, or with the gate overridden by an admin.
  * Moving to `lost` is never blocked, nor are moves among proposal, negotiation
- * and won (a deal already past qualified is never re-gated).
+ * and won (a deal already past qualified is never re-gated). A training or
+ * licence deal has no estimate and is never gated (2026-12-22).
  */
 export function assertEstimateGate(
   from: DealRow["stage"],
   to: DealRow["stage"],
   estimate: { state: "requested" | "ready"; overrideAt: Date | null } | null,
+  category: DealCategory = "consulting",
 ): void {
+  if (!needsEstimate(category)) return;
   if (!GATED_FROM.includes(from) || !FROM_PROPOSAL_ON.includes(to)) return;
   if (estimate?.state === "ready" || estimate?.overrideAt) return;
   throw new ProblemError({
@@ -516,7 +530,7 @@ export const dealsRouter = new OpenAPIHono<{ Variables: AuthzVariables }>({
 });
 
 dealsRouter.openapi(listRoute, async (c) => {
-  const { q, stage, open, board, year, companyId, ownerId, entity, kind, page, pageSize } = c.req.valid("query");
+  const { q, stage, open, board, year, companyId, ownerId, entity, kind, category, page, pageSize } = c.req.valid("query");
   const stageFilter: Prisma.DealWhereInput =
     board === "true"
       ? { AND: [boardWhere(year).where, ...(stage !== undefined ? [{ stage }] : [])] }
@@ -533,6 +547,7 @@ dealsRouter.openapi(listRoute, async (c) => {
     ...(ownerId ? { ownerUserId: ownerId } : {}),
     ...(entity ? { entity } : {}),
     ...(kind ? { kind } : {}),
+    ...(category ? { category } : {}),
     ...(q?.trim() ? { title: { contains: q.trim(), mode: "insensitive" } } : {}),
   };
   const orderBy: Prisma.DealOrderByWithRelationInput[] =
@@ -607,6 +622,7 @@ dealsRouter.openapi(createDealRoute, async (c) => {
       fileCode: body.fileCode ?? null,
       kind: body.kind ?? "standard",
       submissionDeadline: fromDateOnly(body.submissionDeadline) ?? null,
+      category: body.category ?? "consulting",
       ownerUserId,
       notes: body.notes ?? null,
       createdBy: userId,
@@ -643,12 +659,13 @@ async function casUpdate(
     closedAt: Date | null;
     ownerUserId: string;
     kind: DealRow["kind"];
+    category: DealRow["category"];
   }) => Prisma.DealUncheckedUpdateInput,
 ) {
   const expected = requireIfMatch(c);
   const current = await db.deal.findUnique({
     where: { id },
-    select: { version: true, entity: true, stage: true, closedAt: true, ownerUserId: true, kind: true },
+    select: { version: true, entity: true, stage: true, closedAt: true, ownerUserId: true, kind: true, category: true },
   });
   if (!current) throw notFound("Deal not found");
   assertInScope(dealScope(c), current.entity);
@@ -677,6 +694,17 @@ dealsRouter.openapi(updateRoute, async (c) => {
   if (body.entity !== undefined) assertInScope(dealScope(c), body.entity);
   if (body.ownerUserId !== undefined && body.ownerUserId !== c.get("userId")) {
     await requireCrmUsers(c, [{ id: body.ownerUserId, field: "ownerUserId" }]);
+  }
+  // 2026-12-22: a training or licence deal has no estimate, so a deal with a linked one stays consulting until it is unlinked.
+  if (body.category !== undefined && !needsEstimate(body.category)) {
+    const link = await db.dealEstimate.findUnique({ where: { dealId: id }, select: { estimateId: true } });
+    if (link && link.estimateId !== "") {
+      throw new ProblemError({
+        status: 409,
+        code: "estimate_linked",
+        detail: "This deal has an estimate; unlink it before making it a training or licence deal",
+      });
+    }
   }
   const { amountCents, expectedCloseDate, submissionDeadline, ...rest } = withSource(body);
   let previousOwner: string | null = null;
@@ -713,7 +741,7 @@ dealsRouter.openapi(stageRoute, async (c) => {
   });
   let previousStage: DealRow["stage"] | null = null;
   const row = await casUpdate(c, id, (current) => {
-    assertEstimateGate(current.stage, stage, estimate);
+    assertEstimateGate(current.stage, stage, estimate, current.category);
     previousStage = current.stage;
     return stageTransition(stage, lostReason, new Date(), current);
   });

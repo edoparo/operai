@@ -1,5 +1,5 @@
 /** Labels of every badge: statuses, stages, entities, activity types. */
-import type { ActivityType, CompanyKind, CompanyStatus, DealStage, Entity, EstimateState } from '../lib/types'
+import type { ActivityType, CompanyKind, CompanyStatus, DealCategory, DealStage, Entity, EstimateState } from '../lib/types'
 import type { TaskState } from '../lib/statusMeanings'
 
 const en = {
@@ -21,6 +21,7 @@ const en = {
   estimateState: { requested: 'Requested', ready: 'Ready' } as Record<EstimateState, string>,
   archived: 'Archived',
   tender: 'Tender',
+  dealCategory: { consulting: 'Consulting', training: 'Training', licence: 'Licences' } as Record<DealCategory, string>,
   companyKind: { client: 'Client', funding_body: 'Funding body' } as Record<CompanyKind, string>,
 }
 
@@ -40,6 +41,7 @@ const it: typeof en = {
   estimateState: { requested: 'Richiesta', ready: 'Pronta' },
   archived: 'Archiviato',
   tender: 'Bando',
+  dealCategory: { consulting: 'Consulenza', training: 'Formazione', licence: 'Licenze' },
   companyKind: { client: 'Cliente', funding_body: 'Ente finanziatore' },
 }
 

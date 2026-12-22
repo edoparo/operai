@@ -28,7 +28,7 @@ import { statusOf } from '../lib/errors'
 import { dealAmount, weightedCents } from '../lib/money'
 import { personName } from '../lib/people'
 import { mayRecordOnDeal, recordHoursPropsOfDeal } from '../lib/recordHours'
-import { kindOf } from '../lib/types'
+import { categoryOf, kindOf, needsEstimate } from '../lib/types'
 import type { Deal, DealStage, Pipeline } from '../lib/types'
 import { useCrmCapabilities } from '../hooks/scopeContext'
 import { useCurrentUserId } from '../hooks/useCurrentUserId'
@@ -206,6 +206,9 @@ export default function DealDetailPage() {
                   ]
                 : []),
               { id: 'entity', term: t.entity, value: <EntityBadge entity={current.entity} /> },
+              ...(current.category !== undefined
+                ? [{ id: 'category', term: t.category, value: strings.badges.dealCategory[categoryOf(current)] }]
+                : []),
               ...(kindOf(current) === 'tender'
                 ? [
                     {
@@ -241,14 +244,17 @@ export default function DealDetailPage() {
             </div>
           )}
         </Card>
-        <EstimateCard
-          deal={current}
-          canManage={canManage}
-          onChanged={(next, message) => {
-            updated(next, message)
-            setTimelineRevision((revision) => revision + 1)
-          }}
-        />
+        {/* A training or licence deal is never estimated (2026-12-22). */}
+        {needsEstimate(current) && (
+          <EstimateCard
+            deal={current}
+            canManage={canManage}
+            onChanged={(next, message) => {
+              updated(next, message)
+              setTimelineRevision((revision) => revision + 1)
+            }}
+          />
+        )}
         {financials && (
           <OffersCard
             deal={current}

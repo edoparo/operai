@@ -43,6 +43,7 @@ import { MAX_NAME, MAX_REASON, announce, clip, formatDueDate } from "../lib/noti
 import { ProblemError, notFound, validationHook } from "../lib/problem";
 import { assertInScope, toDealView, withCompany } from "../deals/deals.routes";
 import { addWorkingDays } from "./workingDays";
+import { needsEstimate } from "../deals/category";
 
 const json = (schema: z.ZodTypeAny) => ({ content: { "application/json": { schema } } });
 const DealResponse = { description: "The deal, with its estimate", ...json(z.object({}).passthrough()) };
@@ -65,7 +66,7 @@ const requestRoute = createRoute({
     params: IdParams,
     body: { content: { "application/json": { schema: z.object({ technicalUserId: idText() }).strict() } }, required: true },
   },
-  responses: { 201: DealResponse, 404: { description: "Not found" }, 409: { description: "estimate_exists / deal_not_open_for_estimate" }, ...commonErrors },
+  responses: { 201: DealResponse, 404: { description: "Not found" }, 409: { description: "estimate_exists / deal_not_open_for_estimate / estimate_not_needed" }, ...commonErrors },
 });
 
 const overrideRoute = createRoute({
@@ -78,7 +79,7 @@ const overrideRoute = createRoute({
     params: IdParams,
     body: { content: { "application/json": { schema: z.object({ reason: requiredText(500) }).strict() } }, required: true },
   },
-  responses: { 200: DealResponse, 404: { description: "Not found" }, ...commonErrors },
+  responses: { 200: DealResponse, 404: { description: "Not found" }, 409: { description: "estimate_not_needed" }, ...commonErrors },
 });
 
 const unlinkRoute = createRoute({
@@ -101,6 +102,16 @@ async function dealOr404(id: string) {
   return deal;
 }
 
+/** 2026-12-22: a training or licence deal has no estimate and no gate, so there is nothing to request or override. */
+function assertNeedsEstimate(deal: { category: Parameters<typeof needsEstimate>[0] }) {
+  if (needsEstimate(deal.category)) return;
+  throw new ProblemError({
+    status: 409,
+    code: "estimate_not_needed",
+    detail: "A training or licence deal has no technical estimate",
+  });
+}
+
 async function respond(c: Parameters<typeof toDealView>[0] & { json: (body: unknown, status: 200 | 201) => Response }, id: string, status: 200 | 201) {
   const row = await db.deal.findUniqueOrThrow({ where: { id }, include: withCompany });
   return c.json(await toDealView(c, row), status);
@@ -112,6 +123,7 @@ estimateRouter.openapi(requestRoute, async (c) => {
   const userId = c.get("userId");
   const deal = await dealOr404(id);
   assertInScope(dealScope(c), deal.entity);
+  assertNeedsEstimate(deal);
   if (deal.stage !== "lead" && deal.stage !== "qualified") {
     throw new ProblemError({
       status: 409,
@@ -212,6 +224,7 @@ estimateRouter.openapi(overrideRoute, async (c) => {
   const deal = await dealOr404(id);
   // Anyone who manages this deal (its entity) may let it through, with a reason (amended 2026-11-13).
   assertInScope(dealScope(c), deal.entity);
+  assertNeedsEstimate(deal);
   const now = new Date();
   // The timeline keeps who let the deal through, and why (AC-3.7): written first, under an id
   // chosen here, and taken back if the override itself cannot be recorded (ADR 20261110-caller-chosen-ids-replace-cross-service-transactions).

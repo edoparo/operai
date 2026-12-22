@@ -12,6 +12,7 @@
  * No route lives here and nothing answers HTTP; it throws the problems the routes map.
  */
 
+import { needsEstimate, type DealCategory } from "../deals/category";
 import type { dealScope } from "../auth/guards";
 import { assertInScope } from "../deals/deals.routes";
 import { PDFDocument } from "pdf-lib";
@@ -70,8 +71,15 @@ export async function loadDealInScope(dealId: string, scope: ReturnType<typeof d
   return { deal, company: deal.company };
 }
 
-/** The ready estimate link, or null when an admin let the deal go without one; 409 `estimate_not_ready` otherwise. */
-export function estimateLinkOf<T extends { estimateId: string; state: string; overrideAt: Date | null }>(deal: { estimate: T | null }): T | null {
+/**
+ * The ready estimate link, or null when an admin let the deal go without one or the deal is never estimated (training,
+ * licence: 2026-12-22); 409 `estimate_not_ready` otherwise.
+ */
+export function estimateLinkOf<T extends { estimateId: string; state: string; overrideAt: Date | null }>(deal: {
+  estimate: T | null;
+  category: DealCategory;
+}): T | null {
+  if (!needsEstimate(deal.category)) return null;
   const link = deal.estimate?.estimateId && deal.estimate.state === "ready" ? deal.estimate : null;
   if (!link && !deal.estimate?.overrideAt) {
     throw new ProblemError({

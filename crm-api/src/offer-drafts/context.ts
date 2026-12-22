@@ -8,6 +8,7 @@
  * day come in as arguments.
  */
 
+import { needsEstimate } from "../deals/category";
 import { db } from "../lib/db";
 import { getEstimate, type EstimateDocument } from "../lib/estimai";
 import type { OfferLanguage } from "../offers/contract";
@@ -24,7 +25,8 @@ const DEFAULT_PLACE = "Lugano";
 /** The server's UTC day: 018's rule for `issuedOn`, and the one day the wizard's defaults and date window read (DD-41). */
 export const serverToday = (): string => isoDate(new Date());
 
-type EstimateState = "ready" | "override" | "missing";
+/** `not_needed`: a training or licence deal, which is never estimated (2026-12-22). */
+type EstimateState = "ready" | "override" | "missing" | "not_needed";
 
 /** The estimate's figures in one offer language (the labels of an unassigned release and of a missing epic). */
 export function estimateFacts(estimate: EstimateDocument | null, language: OfferLanguage) {
@@ -78,7 +80,9 @@ export async function loadWizardInputs(
 ): Promise<WizardInputs> {
   let link: ReturnType<typeof estimateLinkOf> = null;
   let estimateState: EstimateState;
-  if (options.requireEstimate) {
+  if (!needsEstimate(deal.category)) {
+    estimateState = "not_needed";
+  } else if (options.requireEstimate) {
     link = estimateLinkOf(deal);
     estimateState = link ? "ready" : "override";
   } else if (deal.estimate?.estimateId && deal.estimate.state === "ready") {

@@ -7,8 +7,8 @@ import { errorMessage, fieldErrorOf } from '../lib/errors'
 import { focusRefusal } from '../lib/focusRefusal'
 import { centsToInput } from '../lib/money'
 import { personName } from '../lib/people'
-import { CURRENCIES, NEW_DEAL_STAGES, kindOf } from '../lib/types'
-import type { CompanyRef, Currency, Deal, DealKind, DealStage, Entity, LeadSource } from '../lib/types'
+import { CURRENCIES, DEAL_CATEGORIES, NEW_DEAL_STAGES, categoryOf, kindOf } from '../lib/types'
+import type { CompanyRef, Currency, Deal, DealCategory, DealKind, DealStage, Entity, LeadSource } from '../lib/types'
 import { first, hasErrors, maxLength, optional, required } from '../lib/validate'
 import type { Errors } from '../lib/validate'
 import { useCrmCapabilities } from '../hooks/scopeContext'
@@ -33,6 +33,7 @@ type FieldName =
   | 'sourceDetail'
   | 'fileCode'
   | 'deadline'
+  | 'category'
 
 type Draft = {
   title: string
@@ -49,6 +50,8 @@ type Draft = {
   tender: boolean
   /** The tender's submission deadline, `YYYY-MM-DD`; '' = not known. Kept empty while `tender` is off. */
   deadline: string
+  /** What the deal sells (2026-12-22); training and licence need no estimate. */
+  category: DealCategory
 }
 
 /** The server's rule (crm-api `FILE_CODE_PATTERN`): 1–10 letters or digits; the server stores it upper case. */
@@ -67,6 +70,7 @@ const SERVER_FIELDS: Record<string, FieldName> = {
   sourceDetail: 'sourceDetail',
   fileCode: 'fileCode',
   submissionDeadline: 'deadline',
+  category: 'category',
 }
 
 const CODE_FIELDS: Record<string, FieldName> = {
@@ -78,6 +82,7 @@ const CODE_FIELDS: Record<string, FieldName> = {
   stage_requires_estimate: 'stage',
   out_of_scope: 'entity',
   deadline_only_on_tenders: 'deadline',
+  estimate_linked: 'category',
 }
 
 /**
@@ -136,12 +141,15 @@ export default function DealFormDialog({
     fileCode: deal?.fileCode ?? '',
     tender: deal !== undefined && kindOf(deal) === 'tender',
     deadline: deal?.submissionDeadline ?? '',
+    category: deal ? categoryOf(deal) : 'consulting',
   }))
   // The file-name code (2026-11-24) is edited on an existing deal whose server knows it (it sends `fileCodeDefault`).
   const showFileCode = deal !== undefined && typeof deal.fileCodeDefault === 'string'
   // The kind (2026-11-24): always offered on a create; on an edit only when the server sent the deal's kind, so an edit
   // against a server that predates it never shows or sends it.
   const showKind = deal === undefined || deal.kind !== undefined
+  // The category (2026-12-22): the same rule, so an edit against a server that predates it never sends it.
+  const showCategory = deal === undefined || deal.category !== undefined
   const [owner, setOwner] = useState<PersonChoice | null>(
     deal ? { id: deal.owner.id, label: personName(deal.owner) } : null,
   )
@@ -197,6 +205,8 @@ export default function DealFormDialog({
         ? { fileCode: draft.fileCode.trim() === '' ? null : draft.fileCode.trim().toUpperCase() }
         : {}),
       ...(showKind ? kindChanges(deal, draft) : {}),
+      // A create sends it only when it is not the default; an edit only when it changed.
+      ...(showCategory && draft.category !== (deal ? categoryOf(deal) : 'consulting') ? { category: draft.category } : {}),
     }
     setBusy(true)
     setError(null)
@@ -335,6 +345,23 @@ export default function DealFormDialog({
             <DateInput {...control} value={draft.expected} onChange={(event) => set('expected', event.target.value)} />
           )}
         </Field>
+        {showCategory && (
+          <Field label={t.category} hint={t.categoryHint} error={errors.category} testId="crm-deal-form-category">
+            {(control) => (
+              <select
+                {...control}
+                value={draft.category}
+                onChange={(event) => set('category', event.target.value as DealCategory)}
+              >
+                {DEAL_CATEGORIES.map((category) => (
+                  <option key={category} value={category}>
+                    {strings.badges.dealCategory[category]}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+        )}
         {showKind && (
           <div data-testid="crm-deal-form-tender">
             <label className="flex items-start gap-2 text-sm text-text">

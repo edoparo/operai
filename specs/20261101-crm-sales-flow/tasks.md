@@ -1,7 +1,7 @@
 ---
 spec: 20261101
 status: in-progress
-synced: 2026-11-13
+synced: 2026-12-22
 ---
 
 # Tasks — CRM sales flow (specs/20261101-crm-sales-flow)
@@ -23,3 +23,4 @@ synced: 2026-11-13
 | T13 | Unlinking deletes the open estimate task; the deal timeline reloads after an estimate change (AC-3.5, 2026-11-05) | [x] | `estimate.test.ts` (not run: local DB auth), `DealSalesFlow.test.tsx`, typecheck |
 | T14 | Ready follows EstimAI (AC-3.3 amended, ADR 20261105-estimai-closes-the-estimate-crm-follows): auth scope `estimate-notices.send`; estimai-api close/reopen (read-only when closed) + notice to crm-api; crm-api `POST /system/estimate-notices` (service JWT, versioned, row lock), CRM ready/reopen routes and buttons removed; env-doctor (`CRM_INTERNAL_URL`, crm-api `SERVICE_AUDIENCE`, scope) | [x] | auth 23 tests, env-doctor 126, crm-ui 197 + lint/build, crm-api typecheck (DB tests not run: local DB auth), estimai see report |
 | T15 | Production: add `estimate-notices.send` to the `estimai-api` entry of auth's `SERVICE_CLIENTS`, set `CRM_INTERNAL_URL` on estimai-api and `SERVICE_AUDIENCE` on crm-api, then close one estimate and see the deal turn ready | [ ] | owner, `mise run env:doctor -- --live` |
+| T16 | Deal category (AC-3.8, 2026-12-22): `DealCategory` enum + migration (existing deals `consulting`), `needsEstimate` in `crm-api/src/deals/category.ts`; no gate, no estimate request/override (409 `estimate_not_needed`) for training/licence, 409 `estimate_linked` on a category change while an estimate is linked, `?category=` list filter, wizard state `not_needed`; crm-ui Category field, fact, no estimate card | [x] | `category.test.ts` + crm-api 2432 tests on `crm_test`, crm-ui 1883 tests + lint/build, `shared:check` |

@@ -44,7 +44,7 @@ export interface WizardContext {
   readonly contacts: readonly { readonly id: string; readonly name: string }[];
   readonly attachments: readonly { readonly id: string; readonly fileName: string; readonly sizeBytes: number }[];
   readonly estimate: {
-    readonly state?: "ready" | "override" | "missing";
+    readonly state?: "ready" | "override" | "missing" | "not_needed";
     readonly manDays: number;
     readonly manDaysAi: number;
     readonly epics: readonly string[];

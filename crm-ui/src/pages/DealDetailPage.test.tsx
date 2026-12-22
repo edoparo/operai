@@ -153,6 +153,20 @@ describe('DealDetailPage', () => {
     expect(screen.getByTestId('crm-deal-facts').textContent).not.toContain('Submission deadline')
   })
 
+  it('a training deal shows its category and has no estimate card (2026-12-22)', async () => {
+    await renderDeal(['welld_ch'], {
+      'GET /deals/d1': () => ({ status: 200, body: { ...DEAL, category: 'training' } }),
+    })
+    expect(screen.getByTestId('crm-deal-facts').textContent).toContain('Training')
+    expect(screen.queryByTestId('crm-estimate-card')).toBeNull()
+  })
+
+  it('a consulting deal, or one from a server without the category, keeps its estimate card', async () => {
+    await renderDeal(['welld_ch'])
+    expect(screen.getByTestId('crm-estimate-card')).toBeTruthy()
+    expect(screen.getByTestId('crm-deal-facts').textContent).not.toContain('Category')
+  })
+
   it('outside the entity scope the deal is read-only (AC-3.5)', async () => {
     await renderDeal(['welld_it'])
     expect(screen.queryByTestId('crm-deal-move')).toBeNull()

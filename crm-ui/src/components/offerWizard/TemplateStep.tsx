@@ -38,7 +38,7 @@ export interface TemplateTarget {
 export interface TemplateStepProps {
   deal: Deal
   /** The context route's estimate state: `missing` blocks every card (AC-2.4), `override` only says figures are unavailable. */
-  estimateState: 'ready' | 'override' | 'missing'
+  estimateState: 'ready' | 'override' | 'missing' | 'not_needed'
   /** The deal's newest offer: unsent, a new offer cannot start before it is sent or deleted (018 AC-7.1). */
   latestOffer: WizardContextResponse['latestOffer']
   /** Set when the step was entered with a target (`?target=`): the unsent-offer notice does not apply then. */
