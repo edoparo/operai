@@ -137,3 +137,10 @@ It is drift: amend the spec/plan and re-sync tasks — do not quietly edit the c
 - reinterpretation: path-scoped `path:rule:line` entries instead of commit-scoped fingerprints — why: the file's own convention survives a rebase or squash — where: `.betterleaksignore`
 - assumption: the 102 full-history hits in commits older than `c3186cb1` are out of scope and left alone — why: none touch the service desk and the base range is clean — where: `.betterleaksignore`
 - default: no changeset added — why: an ignore list, an example env file and a mise task; `changeset:check` OK — where: `.changeset/`
+
+## QE round 1 · frontend-dev · 2026-12-22
+- reinterpretation: focus after a server refusal is an effect keyed on a fresh state object (runs after the render that re-enables the fieldset), not a `requestAnimationFrame` as in `ProjectFormDialog` — where: `projects-ui/src/components/DeskGuests.tsx`, `DeskCard.tsx`, `TaskFormDialog.tsx`
+- assumption: only refusals that name a field take focus; dialog-level alerts (`project_not_open`, `teams_unavailable`, `desk_inactive`) are unchanged — why: design S4, S5 and S10 speak of the select and the first invalid field — where: same files
+- scope: `Board.wiring.test.tsx` mocks `@dnd-kit/core`'s `DndContext` to read the props `Board` passes it (jsdom cannot show the auto-scroll wiring or a drop with no `onMove`) — where: `operai-ui/src/board/Board.wiring.test.tsx`
+- default: no code change for QE defect 9 — why: measured in a real browser with the real `tokens.css`, the Ticket badge and owner row are at least 5.00:1 in both themes (the earlier finding was the drawer's animation); `label-content-name-mismatch` fires on every task card, plain ones included, because axe joins the card's span texts without spaces, so it predates the feature; the name's order ("subject, ticket") against the visible order (badge first) is left to the designer — where: `projects-ui/src/components/TaskModel.ts`
+- default: routine — `testId` and `actions` props on `Loading`, `Saved` and `StaleWriteBanner` defaulting to today's values; `lib/people.ts` imports `recordHours.ts` (2)
