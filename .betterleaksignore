@@ -149,3 +149,11 @@ tools/env-doctor/check.test.ts:generic-api-key:1449
 # (36 in the commit that added it, 37 in the file today)
 auth/src/system/serviceClients.meetingsHostsRead.test.ts:generic-api-key:36
 auth/src/system/serviceClients.meetingsHostsRead.test.ts:generic-api-key:37
+# specs/20261117-legal-entities (QE 2026-12-22, D2), reviewed by the owner: synthetic database URLs that tests use to prove a
+# real URL never reaches output, logs or error text; none is a real credential or host
+auth/src/legalEntities/import.test.ts:generic-credential-uri:765
+auth/src/legalEntities/write.routes.test.ts:generic-credential-uri:1170
+letterhead-api/api/src/env.rs:generic-credential-uri:573
+letterhead-api/api/src/env.rs:generic-credential-uri:1004
+notify-api/src/system/serviceJwt.isolation.test.ts:generic-credential-uri:24
+notify-api/src/auth/jwt.middleware.test.ts:generic-credential-uri:78
