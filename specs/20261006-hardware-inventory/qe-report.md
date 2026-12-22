@@ -2,9 +2,9 @@
 spec: 20261006
 stage: qe
 date: 2026-12-22
-revision: e3f9269fd29b3fe1ad98175365211d5c717f794f
+revision: 2abe37ebb8410db7109d158f35428dc899a5675e
 scope: full
-verdict: PASS
+verdict: FAIL
 ---
 
 # QE report: hardware inventory (`specs/20261006-hardware-inventory`), rigor production
@@ -184,3 +184,86 @@ this report and the one new untracked test file named above.
 ## Blocked
 
 Nothing. Not run, by scope: the whole-suite `pnpm e2e` of T46; mutation (ADVISORY above).
+
+---
+
+# Round 2: full scope, measured at 2abe37eb
+
+## QE verdict: FAIL (scope: full, measured at 2abe37ebb8410db7109d158f35428dc899a5675e)
+
+One row is red and it is documentation-only: betterleaks, with the plugin 2.83.0 config and the repo `.betterleaksignore`, reports **1 finding**
+in the range e3f9269f..2abe37eb, and it is in this file (round 1's F5 paragraph, line 135 of this report, which quotes a placeholder
+database URL of the form scheme-user-colon-password-at-host as an example). Rule `generic-credential-uri`, confidence low, fingerprint
+`e7b4cdd7109791586b2e4a0ee78faf2ab0a212ff:specs/20261006-hardware-inventory/qe-report.md:generic-credential-uri:135`. It is not a credential and
+it is not code. A failing scanner result is not mine to downgrade, so the row stays red. Fix, one of: reword line 135 of this report, or add the
+reviewed-placeholder line `specs/20261006-hardware-inventory/qe-report.md:generic-credential-uri:135` to `.betterleaksignore` (same shape as its
+existing entries). Everything else is green, identical to round 1. This round's own text deliberately contains no such URL.
+
+Round 1 went stale only through commit 2abe37eb (the round-1 test `inventory-api/src/offices/offices.qe.test.ts`, an empty changeset, T45 ticked,
+T46 rewritten). `git diff e3f9269f 2abe37eb --stat` outside specs, `.forge` and `.changeset` shows that one test file and nothing else.
+
+## Gate table (round 2)
+
+| Check | Threshold | Actual | Result |
+|---|---|---|---|
+| inventory-api typecheck | 0 errors | 0 | ✓ |
+| inventory-api `bun test` (own DB, own MinIO bucket `inventory-test`) | all green | 916 pass / 0 fail (40 files), the new `offices.qe.test.ts` included (2 pass) | ✓ |
+| auth typecheck + tests (own DB) | green | typecheck 0; 1779 pass / 36 skip / 0 fail (100 files) | ✓ |
+| notify-api typecheck + tests (own DB, env supplied) | green | typecheck 0; 731 pass / 0 fail (41 files) | ✓ |
+| inventory-ui lint + build + test | green | 0, 0, 1099 pass (62 files) | ✓ |
+| notify-ui lint + build + test | green | 0, 0, 53 pass (9 files) | ✓ |
+| shell lint + build + test | green | 0, 0, 777 pass (48 files) | ✓ |
+| env-doctor + its tests | pass | all services pass; 310 tests pass | ✓ |
+| Changeset check, this range | pass | `check-changeset --base=e3f9269f --head=2abe37eb`: OK, matched `.changeset/inventory-offices-qe-test.md`. Round 1's red range (`--base=5f8cab92`) is now OK too: it names crm-ui and inventory-api and the empty changeset matches | ✓ |
+| Dependency audit, 0 critical reachable at runtime | 0 | inventory-api and notify-api: 1 critical, cross-spawn 7.0.6 (Windows-only), reached only through `prisma` (a devDependency: `bun why` chain prisma > @prisma/dev > foreground-child), not on the runtime path; auth: 0 critical; `pnpm audit --prod` inventory-ui, notify-ui, shell: 0 critical (highs/moderates only) | ✓ (F1, F2 unchanged) |
+| Secret scan, range e3f9269f..2abe37eb | 0 | **1** (this report, line 135, placeholder; see verdict note) | ✗ |
+| Secret scan, history of inventory-api, inventory-ui, shell, notify-ui, infra, the spec dir | 0 | 1, the same finding | ✗ (same row) |
+| SAST (semgrep, plugin `wellforge.yml`) over inventory-api, inventory-ui, notify-api, auth, shell sources | 0 | 0 findings, 0 errors, 726 files scanned | ✓ |
+| Tier 1 immutability on real Postgres | UPDATE and DELETE refused | `depreciation_rule`, `fiscal_year`, `asset_year_figure`, `asset_event`: UPDATE and DELETE refused by the trigger on populated tables (2, 1, 2, 17 rows), 8 of 8, plus `immutability.test.ts` in the green suite | ✓ (F4 unchanged: TRUNCATE not trapped) |
+| EU-region bucket check at startup | non-EU refuses | AWS region `us-east-1`: exit 1; unlisted non-AWS host: exit 1; `s3.eu-central-1` with `eu-central-1`: starts | ✓ |
+| T45 e2e through the shell | pass | `inventory-assignment` (3), `inventory-ledger` (1), `mf-singleton` (2): 6 of 6 pass, notification push through auth's service token and notify-api included | ✓ |
+| AC coverage | 102/102 with an executed check | 98 pass, 4 pending-owner (AC-12.1 to 12.4, real register; 12.4 also waits for spec O3), 0 fail. Code is byte-identical to round 1 apart from the test file; the 916-test run is the same plus the two AC-14.3/14.4 tests, now committed | ✓ |
+| tasks.md re-sync | reads correctly | see below | ✓ |
+| Mutation (changed lines) | production gate threshold | ADVISORY, not run: the only code change since round 1 is a test file (nothing to mutate); inventory-api runs `bun test` (not a supported runner), and round 1's Stryker attempt on inventory-ui failed in its sandbox on the `link:../operai-ui` dependency | ADVISORY |
+| CI on the sha (`gh run list --commit 2abe37eb`) | recorded | `changeset-check` run 51102221649: success; `letterhead-api` run 51102221859: success. No workflow of this repo runs service tests, the secret scan or SAST (run locally above) | ✓ |
+| Exploratory UI, design.md states, accessibility | per round 1 | not re-walked: no UI source changed since round 1 (the diff is one test file); the T45 journeys re-ran green on the assembled shell | ✓ (carried, same code) |
+
+## tasks.md re-sync check
+
+- 51 tasks are `[x]` (T1 to T45, T47 to T52); the only open box is T46.
+- T46 is now the closing task: refs `all ACs`, deps T1 to T45 and T47 to T52 (every other task, none missing, none duplicated), touch confined to the
+  spec directory, "done when" lists the same gates I ran plus the whole-suite `pnpm e2e`, then QE, security and eval verdicts, then `/wellforge:done`.
+  The shape reads correctly. The former only ref, AC-9.7, is covered by `all ACs` and by `matrix.test.ts` (green).
+- AC coverage is still complete: 102 ACs in `spec.md`; 94 name their id in a test (AC-12.x in the import test) and the other 8 (AC-14.1, 14.2, 14.5, 14.6,
+  15.1 to 15.4) are covered by named tests as in round 1. No AC is orphaned by the rewrite.
+- T46's "done when" asks for the whole-suite `cd shell && pnpm e2e`. I did not run it (it needs refund, accounting, letterhead, crm, meetings,
+  projects, activities and hours stacks this feature does not touch); the three T45 specs are the feature's own e2e.
+
+## Defects
+
+1. **D1 (low, documentation, new since round 1 report)**: betterleaks flags this report's line 135 (see verdict note). Not a credential. Owner: whoever
+   keeps the report or `.betterleaksignore`; fix by reword or allowlist, then a targeted re-check of the secret-scan row is enough, but note any
+   commit changes the revision a full-scope verdict is bound to.
+
+No product defect: no AC fails, no designed state or accessibility requirement is missing.
+
+## Carried findings (unchanged from round 1)
+
+F1 to F5 and the spec questions O1, O2, O4 to O6 stand as written above; probed again this round only where free: the EU startup check and the
+immutability triggers. Pending-owner: AC-12.1 to 12.4. A fresh `owasp-reviewer` pass remains recommended (the caller said it is being re-run).
+
+## Environment faults (not defects)
+
+- `bun install` / `pnpm install` in the scratch copy failed until `MISE_TRUSTED_CONFIG_PATHS` pointed at it (mise refuses an untrusted config).
+- notify-api tests need `APP_BASE_URL` with the other four email-notice variables set, or `jwt.middleware.test.ts` fails at env validation; supplied.
+- The first inventory-api typecheck ran before `prisma generate` and showed errors in `routeMatrix.ts`; after generate it is clean (0).
+
+## Isolation and cleanup (round 2)
+
+Run from a `git archive` of 2abe37eb in the scratchpad (`hw2/wt`), never the live tree. Own containers `hw-qe2-pg` (Postgres 17, :15440) and
+`hw-qe2-minio` (:19100, buckets `inventory-test`, `inventory-e2e`), own databases `inventory_test`, `inventory`, `auth_qe`, `notify_qe`; own ports
+13001 (auth), 18181 (notify-api), 18183 (inventory-api), 18193 (startup probes), 15273 (shell), 15278, 15280, 15281, 15282 (remotes). `direnv` stub first
+on `PATH`, a throwaway RS256 key and service secrets generated for the run, email and push off. Not touched: the developer's databases, the compose
+Postgres :5435 and MinIO :9000, ports 3001, 8080 to 8090, 5173 to 5185, production. No dotenv file read. Only my own pids were stopped and both
+containers removed; the scratch copy is under the session scratchpad. The only tracked file changed is this report (frontmatter `revision`,
+`verdict`, and this section). Nothing committed or pushed, no test file added.

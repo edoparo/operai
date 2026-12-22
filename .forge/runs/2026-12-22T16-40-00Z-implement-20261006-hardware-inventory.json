@@ -1,0 +1,76 @@
+{
+ "schema": "wellforge-run/v3",
+ "plugin_version": "2.83.0",
+ "run_id": "2026-12-22T16-40-00Z-implement-20261006-hardware-inventory",
+ "command": "implement",
+ "feature": "20261006-hardware-inventory",
+ "rigor": "production",
+ "rigor_recorded": null,
+ "started": "2026-12-22T15:56:00Z",
+ "finished": "2026-12-22T16:40:00Z",
+ "agents": [
+  {
+   "agent": "quality-engineer",
+   "task": "full QE round 2",
+   "outcome": "FAIL"
+  },
+  {
+   "agent": "owasp-reviewer",
+   "task": "security review (first since 2026-10-08)",
+   "outcome": "PASS WITH NOTES"
+  }
+ ],
+ "drift_events": [],
+ "collision_events": [],
+ "env_faults": [
+  "mise needed MISE_TRUSTED_CONFIG_PATHS for the scratch copy",
+  "notify-api tests need APP_BASE_URL",
+  "typecheck before prisma generate shows routeMatrix errors"
+ ],
+ "verdicts": {
+  "qe": "FAIL",
+  "security": "PASS"
+ },
+ "fix_rounds": {
+  "used": 0,
+  "cap": 2
+ },
+ "revisions": {
+  "qe": "2abe37ebb8410db7109d158f35428dc899a5675e",
+  "security": "2abe37ebb8410db7109d158f35428dc899a5675e"
+ },
+ "evidence": {
+  "qe": {
+   "revision": "2abe37ebb8410db7109d158f35428dc899a5675e",
+   "environment": "2.83.0",
+   "policy": "evidence-v1",
+   "scope": "full"
+  },
+  "security": {
+   "revision": "2abe37ebb8410db7109d158f35428dc899a5675e",
+   "environment": "2.83.0",
+   "policy": "evidence-v1",
+   "scope": "full"
+  }
+ },
+ "security": {
+  "notes": [
+   "L1 current fiscal year closable on any day (owner rule)",
+   "L2 future and far-future purchase/disposal dates accepted",
+   "L3 manager can assign an asset to themselves (owner rule)",
+   "L4 office changes leave no audit trail",
+   "L5 reminder pushes carry no idempotencyKey and failures retry every tick",
+   "L6 TRUNCATE not blocked on the four Tier 1 tables",
+   "L7 cross-spawn via prisma dev CLI; exceljs runtime dependency unused by src (unzipper)"
+  ]
+ },
+ "isolation": "own containers hw-qe2-pg (:15440) and hw-qe2-minio (:19100), own databases, buckets and ports, direnv stub, throwaway secrets, email and push off, git archive of the revision; developer tree untouched except qe-report.md; all removed. Security review read-only from a git archive",
+ "result": "QE FAIL at 2abe37eb on D1 only (betterleaks hit on a placeholder URL quoted in qe-report.md:135); every product gate green, 98/102 ACs pass, 4 pending-owner, 0 fail. Security PASS WITH NOTES (0 critical/high/medium, 7 low, 6 info); October M1 mostly fixed, M2 and L6 fixed, L4/L5 stand as low",
+ "notes": [
+  "CI on 2abe37eb: changeset-check and letterhead-api green"
+ ],
+ "tokens": null,
+ "cost_usd": null,
+ "terse": false,
+ "control_run_id": null
+}
