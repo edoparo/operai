@@ -72,3 +72,15 @@ It is drift: amend the spec/plan and re-sync tasks — do not quietly edit the c
 - scope: added `desk.guests.removeShort` ("Remove") for the visible button text; the accessible name stays `desk.guests.remove(label)` — where: `projects-ui/src/strings/desk.ts`
 - scope: after Activate, focus moves to the Guests heading (handed over by T10) via a `focusToken` prop and a `guestsFocus` counter — where: `DeskCard.tsx`, `DeskGuests.tsx`
 - default: routine — test ids use `guestId`, never the email (`project-desk-guest-*`), dialog test-id prefixes, the `data-guest-label` attribute (3)
+
+## T8 · backend-dev · 2026-12-22
+- default: email accepted only as printable ASCII, trimmed and lower-cased, one `@`, a dotted `[a-z0-9-]` domain, 3 to 254 characters (else 400 `validation_failed`) — why: the stored form must equal Postgres `lower()` for `desk_guest_email_shape`, and non-ASCII look-alike domains stay out (plan § Security 1) — where: `projects-api/src/desk/desk.guests.ts`
+- default: a name is trimmed, empty becomes none, at most 120 characters, no control characters; `name: null` is a 400 — where: `projects-api/src/desk/desk.guests.ts`
+- default: a re-add re-opens the entry in place and also refreshes `name` (null when none is given), `addedById` and `addedAt` — why: the plan fixes only "same guest id, `removedAt` cleared" — where: `projects-api/src/desk/desk.guests.ts`
+- default: a missing guest row is created with `createMany({skipDuplicates})` (`ON CONFLICT DO NOTHING`) then read back, instead of the raw `INSERT … RETURNING` the plan names — why: the client generates the cuid and a unique violation does not abort the transaction — where: `projects-api/src/desk/desk.guests.ts`
+- default: an unexpected failure inside a guest write is rethrown as "A desk guest write failed (<code>)" with no `cause` — why: the database's own text can quote the row (ADR 20261221 point 2) — where: `projects-api/src/desk/desk.guests.ts`
+- default: the remove locks project row, then entry, then desk row (both writes take the project row first, so no deadlock) — where: `projects-api/src/desk/desk.guests.ts`
+- default: `projectNotFound` and `deskNotFound` duplicated locally (`desk.routes.ts` outside `touch:`, not exported) — where: `projects-api/src/desk/desk.guests.ts`
+- default: `scripts/check-shared-copies.ts` group `allowedDomain` uses whole-file mode (auth's file carries no shared-copy markers) — where: `scripts/check-shared-copies.ts`
+- assumption: the `prisma:error` lines are excluded in the sentinel test's injected-fault case — why: they come from `lib/db.ts` (`log: ["error"]`), outside `touch:`; a CHECK violation's "Failing row contains (…)" can quote a guest's name or address under an injected fault (validation keeps normal use from reaching it) — routed as a defect against plan § Security / ADR 20261221 point 2, task T17 — where: `projects-api/src/desk/desk.guests.test.ts`
+- default: routine — fixtures and helpers, the `holding()` lock helper, OpenAPI summaries, a trigger created and dropped inside one test to inject a real database fault; the value also added to the activities and legal-entities fixtures of `check.test.ts` (5)
