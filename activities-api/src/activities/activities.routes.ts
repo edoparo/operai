@@ -123,6 +123,8 @@ const ListActivitiesQuery = z.object({
   // `type=task&open=true`: the open tasks a task may be blocked by (US-6 picker).
   type: TypeSchema.optional(),
   open: z.enum(["true"]).optional(),
+  /** `ticket=only`: the project's tickets only (specs/20261221-service-desk AC-6.2). */
+  ticket: z.enum(["only"]).optional(),
   ...pageQuery(),
 });
 
@@ -322,7 +324,7 @@ async function listByIds(c: Caller, session: HostSession, ids: readonly string[]
     const entity = session.entity(hostOf(session, row), row.hostId);
     return entity?.state === "open";
   });
-  return { items: await toViews(c, readable, session), total: readable.length, page: 1, pageSize: MAX_IDS };
+  return { items: await toViews(c, readable, session, { ticketOwner: "id_and_state" }), total: readable.length, page: 1, pageSize: MAX_IDS };
 }
 
 // ─── Routes ──────────────────────────────────────────────────────────────────
@@ -401,14 +403,18 @@ export const activitiesRouter = new OpenAPIHono<{ Variables: JwtVariables }>({
 });
 
 activitiesRouter.openapi(listRoute, async (c) => {
-  const { companyId, contactId, dealId, projectId, ids, type, open, page, pageSize } = c.req.valid("query");
+  const { companyId, contactId, dealId, projectId, ids, type, open, ticket, page, pageSize } = c.req.valid("query");
   const given = { companyId, contactId, dealId, projectId, ids };
   const filters = Object.entries(given).filter(([, v]) => v !== undefined && v !== "");
   if (filters.length !== 1) {
     throw unprocessable("Give exactly one of companyId, contactId, dealId, projectId or ids", { field: "companyId" });
   }
   const session = new HostSession(authorizationOf(c));
-  const extra: Prisma.ActivityWhereInput = { ...(type ? { type } : {}), ...(open ? { completedAt: null } : {}) };
+  const extra: Prisma.ActivityWhereInput = {
+    ...(type ? { type } : {}),
+    ...(open ? { completedAt: null } : {}),
+    ...(ticket === "only" ? { ticketGuestId: { not: null } } : {}),
+  };
   if (ids) return c.json(await listByIds(c, session, parseIds(ids), extra), 200);
 
   let target: Prisma.ActivityWhereInput;
