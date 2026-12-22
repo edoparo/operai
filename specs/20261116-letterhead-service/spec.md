@@ -96,8 +96,8 @@ PDF, so that what the person previewed is what the PDF contains.
   than N. Given an answer that reports none (N is zero), the text of every page is equal, with
   no exception. The page count and the pixel comparison have no exception in either case.
   *(owner: preview and PDF cannot diverge; 0.5 % confirmed by the spike, O10; comparison
-  defined by amendment A5; unprintable characters by amendment A6, orchestrator-proposed — owner
-  to confirm)*
+  defined by amendment A5; unprintable characters by amendment A6, orchestrator-proposed,
+  owner confirmed 2026-12-22)*
 - **AC-1.4** Given the same request sent twice, then both PDFs have the same page count, the
   same text on each page and the same position of every line, apart from the PDF's creation
   metadata.
@@ -608,7 +608,7 @@ Recorded from the owner's answers of 2026-11-16 *(owner)*; the plan decides how.
   AC-1.3 now allows, only when the answer reports unprintable characters, a PDF text that is the
   preview's text with characters left out, each one a character the font lacks, at most as many
   as reported, never changed, added or reordered; equality stays required everywhere else, and
-  the page count and pixel comparison are unchanged. Not owner-approved; the scope is unchanged.
+  the page count and pixel comparison are unchanged. Owner-approved 2026-12-22; the scope is unchanged.
 - **2026-12-21 — A7 to A10 (owner, Matteo Codogno): behaviour added after the merge, recorded.**
   Four changes went to `main` outside this spec's workflow; the official eval of 2026-12-21
   found them unrecorded. Each is additive and keeps every version stored earlier rendering as
