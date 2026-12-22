@@ -41,6 +41,14 @@ Decision ledger: `ledger.md`
 > AC-6.9 to AC-6.11, D35), so that "Show older" and "Load more" no longer push the cards below
 > the Tasks card far down the page. Re-approved by the user on 2026-12-22. Acceptance
 > criteria: 21 to 24.
+>
+> **Further addition 2026-12-22 (D37, gate 1 re-opened again).** Requested by the user after the
+> re-approval: on that same board, a card that has been moved is scrolled into view in its new lane,
+> and after a keyboard drop the focus is on it (US-6, AC-6.12 and AC-6.13, D37). Acceptance
+> criteria: 24 to 26. **Correction to AC-6.9** (not a scope change): its list of the sections below
+> the Tasks card named "Hours, Meetings, Desk", but on the project page Hours, Team and Desk sit
+> above the Tasks card; the sections below it are the Meetings card and the purchase order or terms
+> card, and AC-6.9 now says so. Re-approved by the user on 2026-12-22.
 
 ## Problem
 
@@ -149,7 +157,7 @@ tickets, so that they are handled like the rest of the project's work.
 - AC-6.9 Given a project page whose task board has loaded more cards than the board's bound
   allows (after "Show older" or "Load more"), then the board's height stays at the bound the design
   states and does not grow with the number of loaded cards, and the sections of the page below the
-  Tasks card (Hours, Meetings, Desk) are reached by scrolling the page past the board, not past every
+  Tasks card (Meetings, and the purchase order or terms card) are reached by scrolling the page past the board, not past every
   loaded card (D35).
 - AC-6.10 Given a lane of that board holding more cards than fit in it, then the cards beyond those
   in view are reached by scrolling inside the lane (wheel or keyboard focus moving through the
@@ -158,6 +166,17 @@ tickets, so that they are handled like the rest of the project's work.
 - AC-6.11 Given that board, when a card is dragged onto a lane, then it lands in that lane as it
   does today, and every move that is possible without dragging today stays possible without
   dragging (D35).
+- AC-6.12 Given that board with a lane holding more cards than fit in it, when a card is moved to
+  that lane and the server accepts the move, whether by dragging it with the pointer, by the board's
+  keyboard drag (Space, ← or →, Space) or by the move action in the task's drawer, then the moved
+  card is fully visible inside its new lane's scrolling area, scrolled there if it was not (D37).
+  When the server refuses the move, the card stays in its lane and nothing more is required than
+  today's refusal message.
+- AC-6.13 Given that board, when a card is dropped in a lane with the board's keyboard drag (Space,
+  ← or →, Space) and the server accepts the move, then the keyboard focus is on the moved card in
+  its new lane (D37). *(Separate from AC-6.12 because a card can be scrolled into view without being
+  focused and the reverse; they are two outcomes, each tested alone. A drop with the pointer and the
+  drawer's move action set no focus requirement.)*
 
 What a guest sees when wellD changes or deletes a ticket (AC-6.7, AC-6.8) is a portal criterion.
 
@@ -184,6 +203,10 @@ What a guest sees when wellD changes or deletes a ticket (AC-6.7, AC-6.8) is a p
   board only (D35).
 - **Changing what a lane shows or how a lane loads** (the Done lane's 30 days, "Show older", "Load
   more", the page sizes): only the height the loaded cards may take changes (D35).
+- **Other focus behaviour of the board** is out of this feature: where focus goes when "Show older"
+  is clicked and its button disappears, and the number of Tab stops a keyboard user passes through
+  the cards of one lane before reaching the next. Only the moved card's visibility and the focus after
+  a keyboard drop are in (AC-6.12, AC-6.13, D37).
 - **Removing a guest from every list** is not an erasure: the guest is kept, and so is their
   ownership of tickets (A6, D30).
 
