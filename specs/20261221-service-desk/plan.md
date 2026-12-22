@@ -7,7 +7,12 @@ approved: 2026-12-21
 
 # Plan: Service desk (base): desks and wellD-side tickets
 
-Spec: `specs/20261221-service-desk/spec.md` (approved 2026-12-21, 19 ACs). Ledger: `ledger.md` (D1–D31, F1–F11, A1–A25).
+Spec: `specs/20261221-service-desk/spec.md` (approved 2026-12-21; re-approved 2026-12-22 with AC-1.10 and AC-1.11, 21 ACs).
+Ledger: `ledger.md` (D1–D33, F1–F11, A1–A25).
+
+**Amended in place on 2026-12-22** for two decisions the user took after the design review: ledger D32 (from the design's gap
+G1) and D33 (from gap G2). Each change carries its tag, **R-D32** or **R-D33**. The status stays `approved`, because the user
+decided both and this amendment only folds them in.
 Branch `feat/service-desk`, based on `feat/project-hours`. The plan follows the working tree as it is on that branch.
 
 This is one of four plans split on 2026-12-21 from the single S1 plan reviewed at gate 2 (D31). The design is unchanged. Each
@@ -15,7 +20,7 @@ decision, contract, table and test now sits in the plan of the spec whose criter
 
 | Plan | Spec | ACs | Build order |
 |---|---|---|---|
-| **this one** | `specs/20261221-service-desk` | 19 | 1 |
+| **this one** | `specs/20261221-service-desk` | 21 (19 before R-D32) | 1 |
 | portal | `specs/20261221-service-desk-portal/plan.md` | 34 | 2, alongside the webhook |
 | webhook | `specs/20261221-service-desk-webhook/plan.md` | 13 | 2, alongside the portal |
 | guest erasure | `specs/20261221-service-desk-guest-erasure/plan.md` | 8 | 3, after the portal |
@@ -140,6 +145,70 @@ ADR candidate C3, first landing here: `docs/adr/20261221-a-guests-identity-lives
 - Assigning a ticket opened by a guest or an application to the stored default assignee is the desk-ticket path. It is in the
   portal plan (§ P9 there), and the webhook uses the same path.
 
+**P10. On a closed or cancelled project, deactivation is the only desk write allowed (R-D32; D32, AC-1.10, AC-1.11).**
+- On a project whose `state` is `closed` or `cancelled`, every manager write on its desk is refused and nothing changes:
+  - reactivating it (`PATCH {active: true}`);
+  - changing its default assignee (`PATCH` with `defaultAssigneeId`);
+  - adding a list entry (`POST …/guests`);
+  - removing a list entry (`DELETE …/guests/{guestId}`).
+
+  Activation was already refused there (AC-1.1). The one write still accepted is a `PATCH` whose body is exactly
+  `{active: false}` (AC-1.11). Deactivation has to stay possible because `cancelled` is final (`cancelled: []` in
+  `projects-api/src/projects/transitions.ts`): without it, an active desk on a cancelled project could never be switched off.
+- **The rule reads the request body, not the desk.** On such a project, any `PATCH` body other than exactly `{active: false}` is
+  refused as a whole. That includes a mixed `{active: false, defaultAssigneeId}` and an `{active: true}` sent to a desk that is
+  already active. An `{active: false}` sent to a desk that is already deactivated gets the same answer it gets on an open
+  project.
+- **Which states count as closed.** The rule uses the two states projects-api already treats as taking no new work: `closed` and
+  `cancelled` (`assertProjectOpen` in `src/terms/create.ts`, `READ_ONLY_STATES` in `src/activity-host/activity-host.routes.ts`).
+  `planned` and `on_hold` count as open.
+  - A `closed` project can be reopened (`closed → active`). From the moment it is reopened, every refused write works again on
+    the desk as it was left: still active or deactivated, with the same list and the same default assignee.
+  - A `cancelled` project is final. A desk deactivated on it stays deactivated.
+- **The refusal on the wire** is `409` with code `project_not_open` and the member `state` (`"closed" | "cancelled"`). This is
+  the body that `assertProjectOpen` already answers for terms: `conflict("project_not_open", detail, { state })`.
+  - The function moves from `src/terms/create.ts` to `src/projects/projectState.ts` and takes a `detail` argument, so terms and
+    the desk share one set of states and one code. Terms keep their wording.
+  - Activation was refused with `project_closed` in the approved contract. It now uses `project_not_open` too: one fact, one
+    code, in one service.
+- **The race with a concurrent close.** The state is checked twice:
+  1. once before the work, without a lock;
+  2. again inside the write's own transaction, before the desk row is touched, by reading the project row with
+     `SELECT "state" … FOR UPDATE`. This is what the terms create already does (`src/terms/terms.routes.ts`).
+
+  A close or cancel that commits first makes the write refuse. A close that comes later waits on the project row until the desk
+  write has committed, because transitions update that row (`updateProjectIfVersion`). The teams read for `defaultAssigneeId` is
+  an HTTP call to auth, so it runs before the transaction and never while the row is held. Locks are always taken project row
+  first, then desk row. Deactivation needs no project lock and takes none.
+- *Rejected:*
+  - **Keeping every desk action available on a closed project** (the approved base), **making the desk fully read-only, with
+    deactivation refused as well**, and **deactivating the desk automatically when the project closes**, which would put desk
+    logic into project transitions. The user rejected all three (D32).
+  - **A new code `project_closed`**, as the designer suggested. projects-api already answers this fact with `project_not_open`;
+    two codes for one state rule would need two mappings in projects-ui.
+  - **A compare-and-set on the project's `version`** instead of the row lock. Every unrelated project edit would then make a desk
+    write fail with a conflict that the person cannot resolve from the Desk card.
+  - **The check without the lock.** A close that commits between the check and the write would let a refused action through.
+    The terms route already closes this gap.
+
+**P11. Adding or removing a guest answers the desk's new version (R-D33; D33).**
+- `POST …/guests` and `DELETE …/guests/{guestId}` already bump `service_desk.version` (§ API contracts). Each now answers the
+  version **its own write produced**: `UPDATE … SET "version" = "version" + 1 … RETURNING "version"`, inside the write's
+  transaction. Reading the desk again afterwards could return a colleague's later write instead.
+- Each answer also carries `ETag: "<version>"`, as every versioned answer of projects-api does (`etag()`; the CORS setup in
+  `src/index.ts` already exposes `ETag`).
+- The Desk card keeps that version, so its next `PATCH` carries a current `If-Match` without reading the desk again. `DELETE`
+  therefore answers `200 {version}` instead of `204`.
+- Two managers who add at the same moment get two successive versions. The card that holds the older one gets
+  `409 version_conflict` on its next `PATCH`, and that conflict is correct.
+- *Rejected:*
+  - **Guest writes leaving the desk's version alone.** A second open page would never learn that the list changed. The user
+    rejected this (D33).
+  - **The card reading the desk again after each guest write.** It costs an extra `GET` and leaves a window where the card's
+    `If-Match` is stale. The user rejected this too (D33).
+  - **`204` with the `ETag` header only.** Everywhere else the card reads the version from the body (`DeskView.version`), and
+    one source is simpler.
+
 ### ADRs cited
 
 - 20260703-jwt-resource-server-remote-jwks and 20260713-jwt-audience-claim-enforcement: the user-JWT routes are unchanged.
@@ -247,10 +316,10 @@ Dates are ISO 8601.
 
 ```
 GET    /projects/{id}/desk                       → 200 DeskView (ETag "<version>") | 404 desk_not_found | 404 project_not_found
-POST   /projects/{id}/desk                       {defaultAssigneeId}                → 201 DeskView
-PATCH  /projects/{id}/desk         If-Match      {active?: boolean, defaultAssigneeId?: string} (≥ 1 member) → 200 DeskView
-POST   /projects/{id}/desk/guests                {email, name?}                     → 201 {entry: DeskEntry}
-DELETE /projects/{id}/desk/guests/{guestId}                                         → 204
+POST   /projects/{id}/desk                       {defaultAssigneeId}                → 201 DeskView (ETag "<version>")
+PATCH  /projects/{id}/desk         If-Match      {active?: boolean, defaultAssigneeId?: string} (≥ 1 member) → 200 DeskView (ETag "<version>")
+POST   /projects/{id}/desk/guests                {email, name?}                     → 201 GuestAdded (ETag "<version>")      R-D33
+DELETE /projects/{id}/desk/guests/{guestId}                                         → 200 GuestRemoved (ETag "<version>")    R-D33, was 204
 ```
 
 ```ts
@@ -263,21 +332,49 @@ type DeskView = {
   may: { manage: boolean };
 };
 type DeskEntry = { guestId: string; email: string; name: string | null; addedAt: string };
+type GuestAdded = { entry: DeskEntry; version: number };     // R-D33: the desk's version after this add
+type GuestRemoved = { version: number };                     // R-D33: the desk's version after this removal
+
+// R-D32: any desk write except deactivation, on a closed or cancelled project (P10)
+type ProjectNotOpen = {
+  type: string; title: string; status: 409; detail: string; instance: string;
+  code: "project_not_open"; state: "closed" | "cancelled";
+};
 ```
 
-The portal plan adds `accessEmail` to the `POST …/guests` answer. The webhook plan adds the key member to `DeskView` and three key
+R-D33: every desk answer that carries the desk's version also sets `ETag: "<version>"` (projects-api's `etag()`). The value is
+the `version` in the body.
+
+The portal plan adds `accessEmail` to the `POST …/guests` answer, beside `entry` and `version` (R-D33). The webhook plan adds the key member to `DeskView` and three key
 routes. Both additions are additive response members, read only by the projects-ui of the same plan.
 
-| Route | Refusals, in order |
-|---|---|
-| any write | 403 `forbidden` (no `project:manage`) / 403 `out_of_scope` (another entity), nothing changed (AC-1.3); 404 `desk_not_found` |
-| `POST desk` | 409 `desk_exists`; 422 `internal_project` (AC-1.4); 409 `project_closed` (closed or cancelled); 422 `assignee_not_on_project`; 503 `teams_unavailable` |
-| `PATCH desk` | 428 `precondition_required` / 409 `version_conflict`; with `defaultAssigneeId`: 422 `assignee_not_on_project`, 503 `teams_unavailable`. Deactivate and reactivate are allowed whatever the project's state |
-| `POST guests` | 409 `desk_inactive`; 400 `validation_failed` (bad email, name > 120); 422 `domain_not_allowed` (AC-2.2); 409 `already_listed` (current entry, case-insensitive, AC-2.3). A removed entry is re-opened in place (same guest id, `removedAt` cleared) |
-| `DELETE guests/{guestId}` | 404 `guest_not_listed` (no current entry) |
+R-D32 rewrites this table so that each row gives the full order. Two things are new:
+- `409 project_not_open` (P10).
+- The strict body is now listed first. projects-api's route schema refuses it (`validationHook`) before the handler reads
+  anything, so `400 validation_failed` can never come after a `409`, as the earlier table suggested.
 
-Each write that changes `service_desk` bumps `version`, adding and removing entries included. The ETag then tells a second open
-page the list changed. Re-adding an address uses `INSERT … ON CONFLICT (email) WHERE email IS NOT NULL DO NOTHING RETURNING`, so an
+Every write starts with: 400 `validation_failed` (the body); 404 `project_not_found`; 403 `forbidden` (no `project:manage`) or
+403 `out_of_scope` (another entity), with nothing changed (AC-1.3). Each route then continues as follows.
+
+| Route | Then, in order |
+|---|---|
+| `POST desk` | 409 `desk_exists`; 422 `internal_project` (AC-1.4); 409 `project_not_open` (closed or cancelled, AC-1.1; R-D32: was `project_closed`); 422 `assignee_not_on_project`; 503 `teams_unavailable`. In the transaction: the project-row re-check (409 `project_not_open`), then the unique `projectId` (409 `desk_exists`) |
+| `PATCH desk` | 428 `precondition_required` comes right after the body check and before any read, as in `loadForWrite`. After authorization: 404 `desk_not_found`; **409 `project_not_open` when the project is closed or cancelled and the body is anything other than exactly `{active: false}`** (R-D32, AC-1.10); 409 `version_conflict`; and only with `defaultAssigneeId`, 422 `assignee_not_on_project` and 503 `teams_unavailable`. In the transaction, except for a deactivation: the project-row re-check (409 `project_not_open`), then the compare-and-set on the desk's `version` (409 `version_conflict`). Deactivating is allowed whatever the project's state (AC-1.11). Reactivating is not (R-D32: the earlier "deactivate and reactivate are allowed whatever the project's state" is withdrawn) |
+| `POST guests` | 404 `desk_not_found`; **409 `project_not_open`** (R-D32, AC-1.10); 409 `desk_inactive`; 422 `domain_not_allowed` (AC-2.2); 409 `already_listed` (current entry, compared ignoring case, AC-2.3). In the transaction: the project-row re-check (409 `project_not_open`). A removed entry is re-opened in place (same guest id, `removedAt` cleared) |
+| `DELETE guests/{guestId}` | 404 `desk_not_found`; **409 `project_not_open`** (R-D32, AC-1.10); 404 `guest_not_listed` (no current entry). In the transaction: the project-row re-check (409 `project_not_open`) |
+
+Why `project_not_open` comes where it does (R-D32):
+- **After authorization**, so the order of AC-1.3 holds.
+- **Before `version_conflict`.** No retry can succeed while the project stays closed, so a stale page is not sent through a
+  reload only to be refused afterwards. The transaction runs its checks in the same order: project-row re-check, then
+  compare-and-set. Closing a project does not change the desk's `version`, so a card loaded before the close still holds a
+  current one, and this 409 is what such a card receives.
+- **Before `desk_inactive`.** The remedy that `desk_inactive` implies, reactivating, is itself refused on such a project.
+- **Before `guest_not_listed`.** It is the more general fact, and on a closed project the answer then says nothing about whether
+  a given guest id is on the list.
+
+Each write that changes `service_desk` bumps `version`, including adding and removing entries. The ETag then tells a second open
+page that the list changed. A guest write answers the version it produced (R-D33, P11). A refused write bumps nothing (R-D32). Re-adding an address uses `INSERT … ON CONFLICT (email) WHERE email IS NOT NULL DO NOTHING RETURNING`, so an
 address whose guest was erased becomes a new guest (the erasure plan's AC-9.4 relies on it).
 
 ### projects-api: `POST /activity-host/v1/resolve` (existing; for activities-api)
@@ -335,6 +432,11 @@ Consumers: `projects-ui/src/lib/activitiesApi.ts` types (`ticket`). crm-ui is un
   - Guest list with Add (email, optional name) and Remove; each entry shows its name, else its email (AC-2.9).
   - An internal project shows no Activate (AC-1.4).
   - Write controls follow `/scope` `manage`.
+  - **R-D32:** on a closed or cancelled project, the only control the card offers is **Deactivate**, on an active desk.
+    Reactivate, Change (the default assignee), Add guest and Remove are not offered, and the status shows the closed note.
+    If the project closed while the card was open, a `409 project_not_open` shows an alert and the card reads the project and
+    the desk again. The design maps this refusal by its wire code, which is `project_not_open` (P10), not `project_closed`.
+  - **R-D33:** after Add or Remove, the card takes the desk's `version` from the answer instead of reading the desk again.
   - The key panel is added by the webhook plan, the access-email failure message by the portal plan.
 - **Ticket mark:**
   - `StatusBadge`-style "Ticket" badge on TaskCard (board), TaskDrawer, TasksCard rows and My tasks rows (AC-6.1).
@@ -369,14 +471,16 @@ Consumers: `projects-ui/src/lib/activitiesApi.ts` types (`ticket`). crm-ui is un
 
 | AC | Level | Test file : what proves it |
 |---|---|---|
-| AC-1.1 | integration + e2e | `projects-api/src/desk/desk.routes.test.ts`: POST desk on client project → 201 active, assignee stored; `service-desk.spec.ts`: activate from the card |
+| AC-1.1 | integration + e2e | `projects-api/src/desk/desk.routes.test.ts`: POST desk on client project → 201 active, assignee stored; (R-D32) closed and cancelled → 409 `project_not_open` with `state` and no desk row, also when the project is closed between the check and the insert (the held-lock pattern of `terms.test.ts`); `service-desk.spec.ts`: activate from the card |
 | AC-1.2 | component | `projects-ui/src/components/DeskCard.test.tsx`: activate dialog preselects `projectManagerId` |
 | AC-1.3 | integration | `desk.routes.test.ts`: each desk write (activate, deactivate, reactivate, change default assignee, add entry, remove entry) without `project:manage` → 403 `forbidden`, other entity → 403 `out_of_scope`; desk row, `version` and entries unchanged. (The key writes are the webhook plan's AC-7.13) |
 | AC-1.4 | integration + component | `desk.routes.test.ts`: internal project → 422 `internal_project`; `DeskCard.test.tsx`: no Activate |
 | AC-1.5 | integration | `desk.routes.test.ts`: PATCH `defaultAssigneeId` to someone on the project → 200, stored, GET shows the new one; the PATCH makes no outbound write (tickets already open keep their assignee). "Tickets opened afterwards go to the new one" is proven where a desk opens tickets: the portal plan's AC-5.4 row and the webhook plan's AC-7.2 row (see § Proposed spec amendment) |
-| AC-1.6 | integration + component | `desk.routes.test.ts`: assignee removed from team → GET shows `onProject:false`, stored id kept, `teams` down → `null`; `DeskCard.test.tsx`: banner |
+| AC-1.6 | integration + component | `desk.routes.test.ts`: assignee removed from team → GET shows `onProject:false`, stored id kept, `teams` down → `null`; `DeskCard.test.tsx`: banner. (The annotation, that nobody can pick another on a closed or cancelled project, is the AC-1.10 row's `defaultAssigneeId` test) |
 | AC-1.8 | integration | `desk.routes.test.ts`: deactivate changes only the desk row and makes no outbound call; `activities-api/src/activities/view.ticket.test.ts`: host answers `removed` (inactive desk) → ticket still listed on the board with its mark, owner label and fields unchanged |
 | AC-1.9 | integration | `desk.routes.test.ts`: deactivate then reactivate → the same current entries; the resolve answers them `listed` again. (The guest side is the portal plan's AC-3.1 and AC-3.8 rows, on a reactivated desk) |
+| AC-1.10 | integration + component | (R-D32) `desk.routes.test.ts` and `desk.guests.test.ts`, `it.each` over `closed` and `cancelled`. **One test per refused action**, each answering 409 `project_not_open` with `state`, with the desk row, `version` and entries unchanged: (1) reactivate, `PATCH {active:true}` on a deactivated desk; (2) change the default assignee, `PATCH {defaultAssigneeId}` to someone on the project, which also makes no teams read; (3) add an entry, `POST …/guests`; (4) remove an entry, `DELETE …/guests/{guestId}`. **Order:** a stale `If-Match` on a closed project → `project_not_open`, not `version_conflict`; an add on a closed project's deactivated desk → `project_not_open`, not `desk_inactive`; a person without `project:manage` → 403 first (AC-1.3); a mixed `{active:false, defaultAssigneeId}` → 409 with nothing changed. **Race:** a close holding the project row between the check and the write → 409 with nothing changed (the `terms.test.ts` pattern), for the add and for the reactivation. **Reopen:** after `closed → active`, the same four writes succeed. `DeskCard.test.tsx`: on a closed project only Deactivate is offered; a 409 `project_not_open` shows the alert and the card reads the desk again |
+| AC-1.11 | integration + component | (R-D32) `desk.routes.test.ts`, `it.each` over `closed` and `cancelled`: on an active desk, `PATCH {active:false}` with a current `If-Match` → 200 `active:false` and `version` + 1, with no teams read; the `PATCH {active:true}` that follows → 409 `project_not_open`. `DeskCard.test.tsx`: Deactivate is offered on a closed project's active desk |
 | AC-2.1 | integration + e2e | `desk.guests.test.ts`: add with and without name → 201; add on a deactivated desk → 409 `desk_inactive`; `service-desk.spec.ts` adds an entry |
 | AC-2.2 | unit + integration | `projects-api/src/desk/domain.test.ts` (exact match, case, subdomain allowed); `desk.guests.test.ts`: welld.ch → 422 `domain_not_allowed` |
 | AC-2.3 | integration | `desk.guests.test.ts`: `A@X.com` then `a@x.com` → 409 `already_listed` |
@@ -389,10 +493,19 @@ Consumers: `projects-ui/src/lib/activitiesApi.ts` types (`ticket`). crm-ui is un
 | AC-6.5 | integration + e2e | `activities-api/src/activities/activities.ticketOwner.test.ts`: listed → 201 with mark; removed/erased/unknown → 422 `guest_not_on_desk`; CRM → 422; `service-desk.spec.ts`: a colleague opens a ticket for a listed guest, who shows as its owner. (That the guest sees it is the portal plan's AC-4.1) |
 | AC-6.6 | integration | `activities.ticketOwner.test.ts`: PATCH with `ticketOwnerGuestId` → 422; direct SQL UPDATE either way → trigger error |
 
-**Mapped: 19 / 19.** Every AC has at least one test that can fail.
+**Mapped: 21 / 21** (R-D32 adds AC-1.10 and AC-1.11). Every AC has at least one test that can fail.
 
 Further checks:
 - `scripts/check-shared-copies.ts` adds the group `allowedDomain` (auth ↔ projects-api).
+- **R-D33** in `desk.guests.test.ts`:
+  - `POST …/guests` answers `{entry, version}`, and `DELETE` answers `200 {version}`;
+  - each answer's `ETag` is `"<version>"` and equals the next `GET`'s;
+  - a `PATCH` with that version as `If-Match` → 200, not 409;
+  - a refused add or remove bumps nothing.
+
+  `DeskCard.test.tsx`: an Add followed by a Deactivate sends the add's version, with no `GET` in between.
+- **R-D32**, the existing terms tests stay green after `assertProjectOpen` moves to `src/projects/projectState.ts`
+  (`terms.test.ts` "refuses a %s project: 409 `project_not_open`").
 - `mise run env:doctor` stays green on the production templates.
 - projects-ui `catalogGaps` and the hardcoded-copy scan stay green (repo convention; the criterion over every service desk screen,
   AC-8.1, is the portal plan's).
@@ -407,6 +520,9 @@ Further checks:
 | R11 | *(split)* Entries added while only the base is live get no access email: the email (the portal's AC-2.4) is sent from the portal plan on, and only at add time | A decision for the user at the portal's plan gate; see the portal plan's R11. Until then, a manager who adds a guest knows no email is sent (the base's card says nothing about access) |
 | R12 | *(split)* The default assignee has no ticket to receive until the portal or the webhook ships: a colleague's ticket defaults to the caller (D18) | Expected; the AC-1.5 annotation proposed below. The card still records and checks the assignee |
 | R13 | The `erased` state and the erased `desk_guest` shape ship before anything sets them | Inert by construction (CHECK and partial index hold for non-erased rows); the reason is the strict `wireRelated` enum (P8) |
+| R18 | *(split; R-D32; for the portal and webhook gates, not decided here)* Does a desk on a closed or cancelled project still take tickets from guests and applications? D32 covers only the managers' writes. What the repo shows: the portal's AC-5.10 and the webhook's AC-7.6 already refuse a guest's and an application's ticket there, and their plans answer `409 project_closed`. The base's manager routes now answer `409 project_not_open` (P10) | At the portal and webhook gates, confirm that AC-5.10 and AC-7.6 still hold under D32, and choose whether their guest and application routes keep `project_closed` or take `project_not_open`. The base keeps `project_not_open` for its manager routes, whichever they choose. The design's closed note ("the desk takes no new tickets") relies on those two ACs |
+| R19 | *(split; R-D32; security; for the webhook gate, not decided here)* D32 names four manager writes. The webhook key's generate, rotate and revoke (webhook AC-7.12, AC-7.13) are not among them, and the webhook plan was written before D32. **Revoking a key must stay possible whatever the project's state.** A closed project can be reopened (`closed → active`), so a key that could not be revoked while the project was closed would open tickets again after the reopen. On a cancelled project, a manager who believes a key leaked must still be able to retire it | At the webhook gate: allow revocation in every project state, as deactivation is allowed (AC-1.11), and test it on a closed and on a cancelled project. Whether generating or rotating a key there is refused is left to that gate |
+| R20 | *(split; R-D32; personal data; for the portal gate, not decided here)* D32 refuses removing a list entry on a closed or cancelled project, while the portal's AC-5.9 lets the desk's guests keep reading the desk and its tickets there. A guest who should lose access, for example because they left the client, can then be cut off only by deactivating the whole desk (AC-1.11 and the portal's AC-1.7, which cuts every guest) or by an erasure. On a cancelled project the deactivation is final | Recorded, not decided. At the portal gate, either accept this or ask the user to exempt removal from D32, which is a spec change |
 
 ---
 
@@ -425,6 +541,14 @@ the external principals, which are in the portal and webhook plans. Surfaces:
    entry there).
 3. `activities-api` `POST /activities` `ticketOwnerGuestId` (host check as the caller, fail closed), the immutability trigger, and
    the view's `ticket.owner` (no guest data on CRM activities).
+4. (R-D32, R-D33) `desk.routes.ts`, `desk.guests.ts` again:
+   - every manager write except deactivation refused on a closed or cancelled project;
+   - the re-check under the project-row lock, so a concurrent close cannot let a refused write through;
+   - the body rule that admits only an exact `{active: false}`;
+   - the version answered by guest writes (`RETURNING`, never a re-read).
+
+   No new principal or data. R19 (revoking a webhook key in every project state) and R20 (a guest who cannot be removed on a
+   closed project) go to the webhook and portal reviews.
 
 ---
 
@@ -436,8 +560,11 @@ Each step is green on its own.
    `ticketOwnerGuestId` on `POST /activities`. A projects-api that does not answer `related` yet makes every guest `unknown`, so
    `POST` with an owner answers 422 and nothing breaks.
 2. **projects-api:** migration, desk routes, resolve `related`, `ALLOWED_SIGNUP_DOMAINS` (env-doctor `SHARED_VARS`, shared copy
-   `allowedDomain`). A person sets `ALLOWED_SIGNUP_DOMAINS` on production projects-api before this deploy.
-3. **projects-ui:** Desk card, mark, filter, owner picker.
+   `allowedDomain`). A person sets `ALLOWED_SIGNUP_DOMAINS` on production projects-api before this deploy. The routes include the
+   closed-project rule with `assertProjectOpen` moved to `src/projects/projectState.ts` (R-D32), and the versioned guest answers
+   (R-D33).
+3. **projects-ui:** Desk card, mark, filter, owner picker. The card includes the closed-project controls (R-D32) and takes the
+   version from the guest answers (R-D33). It ships after step 2, so it never meets a `204` from `DELETE …/guests`.
 
 Each app's changeset goes with its step.
 
@@ -449,6 +576,10 @@ Each app's changeset goes with its step.
   entry.
 - **reinterpretation:** a ticket a colleague opens for a guest (AC-6.5) needs the guest listed on an **active** desk.
 - **assumption:** a guest's list name is per desk (A8). The owner label uses the entry on the ticket's own desk.
+- **delegated (caller, 2026-12-22; R-D32):** the closed-project refusal uses projects-api's existing code `project_not_open`,
+  not the designer's `project_closed`, and activation's refusal changes with it (P10).
+- **reading (R-D32):** on a closed or cancelled project, a `PATCH` is accepted only when its body is exactly `{active: false}`. A
+  mixed body is refused as a whole, so that "nothing changes" (AC-1.10) holds for each of its parts (P10).
 
 ---
 
@@ -460,6 +591,7 @@ Each app's changeset goes with its step.
   "*(That tickets opened afterwards go to the new default assignee is observed when a guest or an application opens a ticket: see
   AC-5.4 in `service-desk-portal` and AC-7.2 in `service-desk-webhook`.)*" The plan tests that reading: the base proves the change
   is stored and touches no open ticket; the portal and webhook plans prove the assignment after a change.
+  *Applied:* the spec carries this annotation since its re-approval on 2026-12-22.
 
 ---
 
@@ -497,3 +629,12 @@ One pass with the plan.md checklist. Fixed:
 - The `POST …/guests` answer is a schema, not prose (`{entry}` here, `accessEmail` added by the portal).
 
 Kept deliberately: security flag YES (personal data of non-employees), at standard tier; the erased shape in the base migration.
+
+Amendment pass (R-D32, R-D33, 2026-12-22), one pass over the changed sections:
+- Fixed: the refusal table listed `400 validation_failed` after a `409`, which projects-api's route schema makes impossible. The
+  order is now stated route by route.
+- Fixed: the activation refusal and the new rule used different codes; both are now `project_not_open`.
+- Fixed: a mixed `PATCH` body had no answer on a closed project; it is now refused as a whole.
+- Kept deliberately: deactivation takes no project lock, because it is allowed in every state.
+- Kept deliberately: the guest and application side of a closed project (R18), the webhook key (R19) and the guest who cannot be
+  removed (R20) are recorded for their own gates, not decided here.
