@@ -23,3 +23,10 @@ It is drift: amend the spec/plan and re-sync tasks — do not quietly edit the c
 - default: `desk_exists`, `internal_project`, `desk_not_found`, `project_not_found` and `teams_unavailable` are defined locally in `desk.routes.ts` (same wire shape as the shared `teamsUnavailable()`, no contract change) — where: `projects-api/src/desk/desk.routes.ts`
 - default: routine — the `Service desk` OpenAPI tag, the `deskInclude` and `onProjectSelect` selects, the guest sort key (name else address, then address) (3)
 - scope: the matrix snapshot is extended with the three desk tables — why: a refused desk write must be proven to change nothing (AC-1.3) — where: `projects-api/src/matrix.test.ts`
+
+## T3 · backend-dev · 2026-12-22
+- default: `relatedIdsOf` takes `ticketGuestId` as an optional field — why: T2's `access.test.ts` calls it with rows that lack the column — where: `activities-api/src/activities/view.ts`
+- default: the mode option is `{ ticketOwner?: "full" | "id_and_state" }`, default `"full"`, so a new caller shows the name and email unless it opts out; plan R21: a route called by another service must pass `id_and_state` — where: `activities-api/src/activities/view.ts`
+- default: `tasks.routes.test.ts` is a new file, as the done-when names it; `tasks.test.ts` untouched — where: `activities-api/src/tasks/tasks.routes.test.ts`
+- default: routine — `ticket` query is `z.enum(["only"])` (any other value 422); test fixture shapes (2)
+- reinterpretation: plan R-D34 and the AC-6.3 row name `GET /activities/{id}`, which activities-api does not have; the "other reads still carry both" check uses the `PATCH /activities/{id}` answer (default `full` mode) instead — plan wording to be corrected (drift, batched) — where: `activities-api/src/activities/view.ticket.test.ts`
