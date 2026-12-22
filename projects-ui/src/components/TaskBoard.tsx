@@ -102,6 +102,7 @@ export default function TaskBoard({
   testIdBase,
   cardTestIdPrefix,
   emptyOpen,
+  ticketsOnly = false,
   saved,
   onSaved,
   renderEdit,
@@ -115,6 +116,8 @@ export default function TaskBoard({
   cardTestIdPrefix: string
   /** The Open lane's empty text. */
   emptyOpen: string
+  /** "Tickets only" is on (the project's board, AC-6.2): the other lanes' empties say tickets, not tasks. */
+  ticketsOnly?: boolean
   /** The confirmation shown above the board (a move, a delete, the page's own "Task added."). */
   saved: string | null
   onSaved: (message: string | null) => void
@@ -138,7 +141,9 @@ export default function TaskBoard({
   const doneIds = new Set(doneItems.map((task) => task.id))
   const items: MyTask[] = [...(active.data?.items ?? []).filter((task) => !doneIds.has(task.id)), ...doneItems]
   // ONE lookup for the whole board (AC-6.6, A1): the titles of the meetings the reader can open, for the drawer's lines.
-  const meetingTitles = useMeetingTitles(items.flatMap((task) => scheduledMeetingsOf(task).map((meeting) => meeting.meetingId)))
+  const meetingTitles = useMeetingTitles(
+    items.flatMap((task) => scheduledMeetingsOf(task).map((meeting) => meeting.meetingId)),
+  )
   const openTask = openId === null ? null : (items.find((task) => task.id === openId) ?? snapshot)
 
   const cardTestId = (task: MyTask) => `${cardTestIdPrefix}-${task.id}`
@@ -182,6 +187,7 @@ export default function TaskBoard({
 
   const countOf = (lane: TaskLane) => items.filter((task) => taskStatus(task) === lane).length
   const doneLoading = done.status === 'loading'
+  const tk = t.ticket
   const lanes: BoardLane<TaskLane>[] = [
     {
       id: 'open',
@@ -196,7 +202,7 @@ export default function TaskBoard({
       title: t.inProgress,
       count: countOf('in_progress'),
       label: b.lanes.in_progress,
-      empty: b.emptyInProgress,
+      empty: ticketsOnly ? tk.emptyInProgress : b.emptyInProgress,
     },
     {
       id: 'done',
@@ -204,7 +210,15 @@ export default function TaskBoard({
       count: countOf('done'),
       label: b.lanes.done,
       header: lists.olderDone ? undefined : <p className="text-xs text-soft">{b.doneRecent}</p>,
-      empty: doneLoading ? b.loadingLane : lists.olderDone ? b.emptyDoneAll : b.emptyDoneRecent,
+      empty: doneLoading
+        ? b.loadingLane
+        : lists.olderDone
+          ? ticketsOnly
+            ? tk.emptyDoneAll
+            : b.emptyDoneAll
+          : ticketsOnly
+            ? tk.emptyDoneRecent
+            : b.emptyDoneRecent,
       footer: (
         <>
           <MoreOf list={done} testId={`${testIdBase}-done-more`} />

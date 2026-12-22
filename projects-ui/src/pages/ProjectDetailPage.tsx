@@ -12,10 +12,11 @@ import PurchaseOrderCard from '../components/PurchaseOrderCard'
 import RecordHoursAction from '../components/RecordHoursAction'
 import StateActions from '../components/StateActions'
 import TasksCard from '../components/TasksCard'
+import { ticketFilterShown } from '../components/TaskModel'
 import TeamCard from '../components/TeamCard'
 import TermsCard from '../components/TermsCard'
 import { useCurrentUserId } from '../hooks/useCurrentUserId'
-import { DeskProvider } from '../hooks/useDesk'
+import { DeskProvider, useDeskResource } from '../hooks/useDesk'
 import { useResource } from '../hooks/useResource'
 import { useScope } from '../hooks/useScope'
 import { statusOf } from '../lib/errors'
@@ -88,6 +89,27 @@ function AwaitingNotice({ project, canPick, onPick }: { project: Project; canPic
  * awaiting its project manager carries the notice of `AwaitingNotice`, and no control on this page clears a
  * project manager (AC-4.9).
  */
+/** The Tasks card, told by the page's one desk read whether to offer "Tickets only" (design D-3, S9). Under the `DeskProvider`. */
+function TasksSection({
+  project,
+  canManage,
+  currentUserId,
+}: {
+  project: Project
+  canManage: boolean
+  currentUserId: string | null
+}) {
+  const desk = useDeskResource()
+  return (
+    <TasksCard
+      project={project}
+      canManage={canManage}
+      currentUserId={currentUserId}
+      showTicketFilter={ticketFilterShown(project.type, desk)}
+    />
+  )
+}
+
 export default function ProjectDetailPage() {
   const t = strings.project
   const { id } = useParams({ from: '/$id' })
@@ -288,7 +310,7 @@ export default function ProjectDetailPage() {
           onReloadTeams={reloadInPlace}
         />
         {/* The desk is read ONCE here (design D-3), by a provider so that its answer re-renders only the cards that use it; an
-            internal project has none (AC-1.4, D-2): no request, no card. The Tasks card joins this provider in T12. */}
+            internal project has none (AC-1.4, D-2): no request, no card. The Tasks card joins this provider for its "Tickets only" filter (T12). */}
         <DeskProvider projectId={project.id} enabled={project.type !== 'internal'}>
           {project.type !== 'internal' && (
             <DeskCard
@@ -299,8 +321,8 @@ export default function ProjectDetailPage() {
               }}
             />
           )}
+          <TasksSection project={project} canManage={canManage} currentUserId={currentUserId} />
         </DeskProvider>
-        <TasksCard project={project} canManage={canManage} currentUserId={currentUserId} />
         <MeetingsSection projectId={project.id} />
         {project.purchaseOrder !== null ? (
           <PurchaseOrderCard

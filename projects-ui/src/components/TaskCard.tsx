@@ -1,7 +1,8 @@
 import { Badge, StatusBadge } from '@operai/ui'
+import { TicketBadge } from './Badges'
 import type { MyTask } from '../lib/activitiesApi'
 import { strings } from '../strings'
-import { TASK_STATE_MEANING, assigneeOf, attentionOf, dueOf, meetingHintOf, taskContext } from './TaskModel'
+import { TASK_STATE_MEANING, assigneeOf, attentionOf, dueOf, isTicket, meetingHintOf, taskContext } from './TaskModel'
 import type { TaskBoardMode } from './TaskModel'
 
 /**
@@ -22,12 +23,14 @@ export default function TaskCard({
   const context = mode === 'my' ? taskContext(task) : null
   const assignee = assigneeOf(task, currentUserId)
   const meeting = meetingHintOf(task)
+  const ticket = isTicket(task)
   return (
     <div className="flex flex-col gap-1">
-      {mode === 'my' && (task.kind === 'pre_sales' || context !== null) && (
+      {(ticket || (mode === 'my' && (task.kind === 'pre_sales' || context !== null))) && (
         <div className="flex flex-wrap items-center gap-2 text-xs text-soft">
-          {task.kind === 'pre_sales' && <Badge tone="neutral">{strings.tasks.my.preSales}</Badge>}
-          {context !== null && <span>{context}</span>}
+          {ticket && <TicketBadge testId={`task-card-ticket-${task.id}`} />}
+          {mode === 'my' && task.kind === 'pre_sales' && <Badge tone="neutral">{strings.tasks.my.preSales}</Badge>}
+          {mode === 'my' && context !== null && <span>{context}</span>}
         </div>
       )}
       <span className="font-medium text-text">{task.subject}</span>
