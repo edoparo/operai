@@ -4,6 +4,7 @@ import { Banner, Button, Card, FactList, Icon, PageHeader, StatePanel, formatDat
 import { EntityBadge, ProjectStateBadge, ProjectTypeBadge } from '../components/Badges'
 import PickProjectManagerDialog from '../components/PickProjectManagerDialog'
 import ProjectEditDialog from '../components/ProjectEditDialog'
+import DeskCard from '../components/DeskCard'
 import HoursSection from '../components/HoursSection'
 import { LoadFailure, Loading, Saved, StaleWriteBanner } from '../components/LoadState'
 import MeetingsSection from '../components/MeetingsSection'
@@ -14,6 +15,7 @@ import TasksCard from '../components/TasksCard'
 import TeamCard from '../components/TeamCard'
 import TermsCard from '../components/TermsCard'
 import { useCurrentUserId } from '../hooks/useCurrentUserId'
+import { DeskProvider } from '../hooks/useDesk'
 import { useResource } from '../hooks/useResource'
 import { useScope } from '../hooks/useScope'
 import { statusOf } from '../lib/errors'
@@ -285,6 +287,19 @@ export default function ProjectDetailPage() {
           onStale={() => setStale(true)}
           onReloadTeams={reloadInPlace}
         />
+        {/* The desk is read ONCE here (design D-3), by a provider so that its answer re-renders only the cards that use it; an
+            internal project has none (AC-1.4, D-2): no request, no card. The Tasks card joins this provider in T12. */}
+        <DeskProvider projectId={project.id} enabled={project.type !== 'internal'}>
+          {project.type !== 'internal' && (
+            <DeskCard
+              project={project}
+              canManage={canManage}
+              onProjectChanged={() => {
+                void reloadInPlace()
+              }}
+            />
+          )}
+        </DeskProvider>
         <TasksCard project={project} canManage={canManage} currentUserId={currentUserId} />
         <MeetingsSection projectId={project.id} />
         {project.purchaseOrder !== null ? (
