@@ -173,6 +173,17 @@ describe('moveSource', () => {
     expect(moveSource(new MouseEvent('pointerdown'))).toBe('pointer')
     expect(moveSource(null)).toBe('pointer')
   })
+
+  it('answers "pointer" without a KeyboardEvent in the environment (a server render, a bare worker) instead of throwing', () => {
+    vi.stubGlobal('KeyboardEvent', undefined)
+    try {
+      expect(typeof KeyboardEvent).toBe('undefined')
+      expect(moveSource(new Event('keydown'))).toBe('pointer')
+      expect(moveSource(null)).toBe('pointer')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
 })
 
 describe('a bounded board (AC-6.9 to AC-6.11)', () => {
