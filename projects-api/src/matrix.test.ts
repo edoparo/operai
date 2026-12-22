@@ -300,6 +300,27 @@ const SPECS: Record<string, RouteSpec> = {
       return { method: "PATCH", path: `/projects/${id}/desk`, body: { active: false }, ifMatch: 1 };
     },
   },
+  // T8: the desk's list. `project:manage` for the PROJECT's entity; an add needs an active desk and an address outside wellD's domains.
+  "POST /projects/:id/desk/guests": {
+    need: "manage",
+    ok: 201,
+    prepare: async (entity) => {
+      const id = await withProject(entity);
+      await db.serviceDesk.create({ data: { projectId: id, defaultAssigneeId: "user-pm-ch", createdById: "user-pm-ch" } });
+      return { method: "POST", path: `/projects/${id}/desk/guests`, body: { email: "guest@client.test", name: "A guest" } };
+    },
+  },
+  "DELETE /projects/:id/desk/guests/:guestId": {
+    need: "manage",
+    ok: 200,
+    prepare: async (entity) => {
+      const id = await withProject(entity);
+      const desk = await db.serviceDesk.create({ data: { projectId: id, defaultAssigneeId: "user-pm-ch", createdById: "user-pm-ch" } });
+      const guest = await db.deskGuest.create({ data: { email: "listed@client.test" } });
+      await db.serviceDeskEntry.create({ data: { deskId: desk.id, guestId: guest.id, addedById: "user-pm-ch" } });
+      return { method: "DELETE", path: `/projects/${id}/desk/guests/${guest.id}` };
+    },
+  },
   "PUT /projects/:id/purchase-order/bexio-order": {
     need: "bexio",
     ok: 200,
