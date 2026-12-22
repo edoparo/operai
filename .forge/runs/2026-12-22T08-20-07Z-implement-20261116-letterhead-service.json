@@ -1,0 +1,110 @@
+{
+  "schema": "wellforge-run/v3",
+  "plugin_version": "2.83.0",
+  "run_id": "2026-12-22T08-20-07Z-implement-20261116-letterhead-service",
+  "command": "implement",
+  "feature": "20261116-letterhead-service",
+  "rigor": "production",
+  "rigor_recorded": null,
+  "started": "2026-12-22T08:04:25Z",
+  "finished": "2026-12-22T08:20:07Z",
+  "agents": [
+    {
+      "agent": "quality-engineer",
+      "task": "QE round 8 (full)",
+      "outcome": "PASS"
+    },
+    {
+      "agent": "owasp-reviewer",
+      "task": "security review round 7 (full)",
+      "outcome": "PASS WITH NOTES"
+    }
+  ],
+  "drift_events": [],
+  "collision_events": [],
+  "env_faults": [],
+  "verdicts": {
+    "qe": "PASS",
+    "security": "PASS"
+  },
+  "fix_rounds": {
+    "used": 5,
+    "cap": 2,
+    "extensions": [
+      {
+        "round": 3,
+        "granted": "2026-12-21",
+        "defects": [
+          "D7",
+          "D8",
+          "D9",
+          "D10",
+          "D11"
+        ]
+      },
+      {
+        "round": 4,
+        "granted": "2026-12-21",
+        "defects": [
+          "D13"
+        ]
+      },
+      {
+        "round": 5,
+        "granted": "2026-12-21",
+        "defects": [
+          "eval-r3:spec_fidelity(a)",
+          "O5",
+          "E9",
+          "D11a"
+        ]
+      }
+    ]
+  },
+  "revisions": {
+    "qe": "082462c9a08b091461f20659577df6105f673be9",
+    "security": "082462c9a08b091461f20659577df6105f673be9"
+  },
+  "evidence": {
+    "qe": {
+      "revision": "082462c9a08b091461f20659577df6105f673be9",
+      "environment": "2.83.0",
+      "policy": "evidence-v1",
+      "scope": "full"
+    },
+    "security": {
+      "revision": "082462c9a08b091461f20659577df6105f673be9",
+      "environment": "2.83.0",
+      "policy": "evidence-v1",
+      "scope": "full"
+    }
+  },
+  "security": {
+    "matched_rules": [
+      "production: every batch reviewed"
+    ],
+    "dispatched": true,
+    "notes": [
+      "F1 residual (N1,N6): shared system:crm-api queue for previews and PDFs; reserve a PDF queue place and add a global preview cap before the switch is on for all sales",
+      "F5: worker has no OS sandbox",
+      "F6: one public listener, no header-read timeout",
+      "F7: bucket object left if asset insert fails",
+      "F9 residual: two CI actions and Dockerfile bases pinned by tag",
+      "F10 residual (N3): retire script --apply has no confirmation flag",
+      "F11: token cache 10 min fresh / 60 min stale, recommend recording as accepted",
+      "N3: retire script trusts its own switchOn"
+    ]
+  },
+  "isolation": "lh-qe8 containers (pg :5498, minio :9098), own databases, buckets and ports, direnv stub on PATH; nothing of the developer or production touched; all removed",
+  "result": "QE round 8 PASS and security round 7 PASS WITH NOTES at 082462c9 (O10 closed: A6 marked owner-confirmed in spec.md; code identical to e50f1ec7)",
+  "notes": [
+    "O10 closed at 082462c9",
+    "Security observation (info): crm-api does not refuse generating an offer with unprintableCharacters > 0; extracted text can hold fewer characters than drawn",
+    "Mutation not run: cargo-mutants absent, Stryker cannot resolve link:../operai-ui (E12)",
+    "CI run 51006537045 path-skipped the letterhead jobs on this docs-only commit; same jobs green on identical code at e50f1ec7 (50918378067); QE ran them locally"
+  ],
+  "tokens": null,
+  "cost_usd": null,
+  "terse": false,
+  "control_run_id": null
+}

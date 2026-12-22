@@ -2,11 +2,11 @@
 spec: 20261116
 stage: security
 date: 2026-12-22
-revision: a72438ebb6b868b5d0e6d3890f804e4d86e6c4f5
+revision: 082462c9a08b091461f20659577df6105f673be9
 scope: full
 verdict: PASS WITH NOTES
 trace_verdict: PASS
-rounds: round 2 at 0982424 (PASS WITH NOTES), round 3 at cefbb886 (PASS WITH NOTES), round 4 at 3b1d5ff6 (PASS WITH NOTES), round 5 at e50f1ec7 (PASS WITH NOTES), round 6 at a72438eb (PASS WITH NOTES, below; supersedes rounds 2 to 5)
+rounds: round 2 at 0982424 (PASS WITH NOTES), round 3 at cefbb886 (PASS WITH NOTES), round 4 at 3b1d5ff6 (PASS WITH NOTES), round 5 at e50f1ec7 (PASS WITH NOTES), round 6 at a72438eb (PASS WITH NOTES), round 7 at 082462c9 (PASS WITH NOTES, below; supersedes rounds 2 to 6)
 supersedes: security-review.md (2026-11, REVIEW REQUIRED)
 ---
 
@@ -212,3 +212,55 @@ both via `better-auth > vitest`, test tooling not in the bundle; operai-ui not r
 
 **Not checked.** CI on a72438eb (no letterhead path changed, so its jobs are path-skipped); Rust and crm-api tests (QE's); operai-ui
 `pnpm audit`; auth's individual advisories; live Railway limits (read from `.railway/railway.ts`).
+
+## Round 7 — 2026-12-22, at 082462c9 (diff a72438eb..082462c9)
+
+**Verdict: PASS WITH NOTES.** 0 critical, 0 high, 0 medium, 8 low, 4 info: the open items of rounds 2 to 6, nothing new, nothing
+closed or made worse. Trace value `verdicts.security = "PASS"`, the 8 lows in `security.notes[]`. Read-only review.
+
+**What changed.** `git diff --stat a72438eb 082462c9 -- . ':!specs' ':!docs' ':!.forge'` is empty: no code, workflow, IaC or lockfile
+changed. `spec.md` changed in two places: AC-1.3's inline note and the A6 body now say A6 is owner-confirmed (2026-12-22).
+
+**Does confirming A6 have security bearing? No.** It records behaviour already built.
+- A PDF's extracted text may leave out characters the font lacks (pdfium cannot extract a `.notdef` glyph), only when the answer reports
+  unprintable characters, at most as many as reported, never changed, added or reordered.
+- The count is wired end to end: the engine counts them (`engine/src/render.rs:199-211`, `layout::inspect::unprintable_characters`), the
+  service sets the `Unprintable-Characters` header (`api/src/routes/render.rs:448`) and `unprintableCharacters` in the preview JSON (`:480`),
+  crm-api reads both and refuses an answer without the count (`lib/letterheadClient.ts:194-204`, `:343-367`), and passes it on
+  (`offers/contentSchema.ts:212`).
+- No concealment path: the omission is in text extraction only; the page is drawn from the same compile, so a missing character shows as the
+  font's visible missing-glyph mark in the PDF and the preview; a signer reads the pixels, whose comparison and page count AC-1.3 keeps; a
+  caller cannot choose which characters drop. `blocks.ts:459` avoids U+25A1, so the checkbox never counts as unprintable.
+- Observation, info only (N3 / F12 territory, not a finding): no crm-api generate or send path was found that refuses a PDF with a non-zero
+  `unprintableCharacters`, so search or copy-paste of a contract PDF can see fewer characters than are drawn. A refusal or confirmation at
+  generate when the count is above 0 would make it a hard guarantee. Not every generate call site was traced.
+
+**Carried findings at 082462c9.**
+
+| ID | Sev | Status |
+|---|---|---|
+| F1 residual (N1, N6) | low | Open. One `system:crm-api` caller for previews and PDFs, a per-person preview cap only. Before the switch is on for the whole sales team: waiting places per (caller, class) with one reserved for PDFs, and a global in-flight preview cap in crm-api below `LH_WORKERS` |
+| F2 | was medium | Fixed |
+| F3, F4 | was low | Fixed |
+| F5 | low | Open: no Landlock / seccomp / separate uid for the worker |
+| F6 | low | Open: one public listener for render and status routes, no header-read timeout |
+| F7 | low | Open: `storage.put` before `insert_asset`, no cleanup on insert failure |
+| F8 | was low | Fixed (advisories job) |
+| F9 residual | low | Partly fixed: `actions/checkout`, `actions/cache` and the Dockerfile `FROM` lines pinned by tag |
+| F10 residual (= N3) | low | Partly fixed: the retire script's `--apply` trusts its own switch, no archive copy or confirmation flag |
+| F11 | low | Open, acceptable: recommend the owner record it as accepted |
+| F12 | info | Owner decision: reads not entity-scoped |
+| F13 | info | Owner decision: `actor_name` falls back to the email |
+| F14 | info | `ams` recorded in `spike.md`; confirm in the Railway console before go-live |
+| F15 | info | Holds |
+| N2, N4, N5, N7, N8 | info | Unchanged |
+
+Lows: F1 residual, F5, F6, F7, F9 residual, F10 residual, F11, N3.
+
+**Dependencies.** `cargo audit` with the workflow's command and ignores: no error, 7 allowed "unmaintained" notices (same set as round 6);
+`cargo tree -i libsqlite3-sys` empty, so the RUSTSEC-2026-0459 ignore still holds. `bun audit`: auth 12 high / 4 moderate / 2 low, crm-api
+4 high / 2 moderate, 0 critical (identical to round 6). `pnpm audit --prod`: letterheads-ui and operai-ui none; crm-ui 1 high (parse5) and
+shell 2 high / 1 moderate, both via `better-auth > vitest`, test tooling not in the bundle. No critical anywhere.
+
+**Not checked.** CI on 082462c9 (path-skipped); Rust and crm-api tests (QE's); auth and crm-api advisories one by one; the full crm-api
+generate and send call graph for a refusal on a non-zero count; live Railway limits and production.

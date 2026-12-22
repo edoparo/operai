@@ -2,10 +2,10 @@
 spec: 20261116
 stage: qe
 date: 2026-12-22
-revision: a72438ebb6b868b5d0e6d3890f804e4d86e6c4f5
+revision: 082462c9a08b091461f20659577df6105f673be9
 scope: full
-branch: main (rounds 3, 4, 5, 6 and 7); lh/qe (round 1, at b6d2a66c), lh/qe2 (round 2, at af331fbb)
-verdict: PASS (round 7, 2026-12-22, scope full, at a72438eb: code identical to e50f1ec7, owner-confirmed amendments match the code, every production gate re-run green, 79 of 79 ACs pass; supersedes) (round 6, 2026-12-22, scope full, at e50f1ec7: A7-A10 verified against the code, O5 and E9 closed, D11a gap closed, every production gate green, 79 of 79 ACs pass; supersedes round 5 PASS, round 4 FAIL, round 3 FAIL, round 2 PASS and round 1 FAIL)
+branch: main (rounds 3, 4, 5, 6, 7 and 8); lh/qe (round 1, at b6d2a66c), lh/qe2 (round 2, at af331fbb)
+verdict: PASS (round 8, 2026-12-22, scope full, at 082462c9: code identical to a72438eb, O10 closed, every production gate re-run green, 79 of 79 ACs pass; supersedes) (round 7, 2026-12-22, scope full, at a72438eb: code identical to e50f1ec7, owner-confirmed amendments match the code, every production gate re-run green, 79 of 79 ACs pass; supersedes) (round 6, 2026-12-22, scope full, at e50f1ec7: A7-A10 verified against the code, O5 and E9 closed, D11a gap closed, every production gate green, 79 of 79 ACs pass; supersedes round 5 PASS, round 4 FAIL, round 3 FAIL, round 2 PASS and round 1 FAIL)
 ---
 
 # QE report: Letterhead service
@@ -1086,3 +1086,44 @@ No AC reads differently now than at round 6: the amendments were already the beh
 **Observations.** O6 (time the 25-page wizard preview by hand when `LETTERHEAD_SERVICE_ENABLED` is turned on), O7, O8 (a committed e2e journey for gap, document title and Inter controls) unchanged. New O10: the two stale "to confirm" notes in spec.md above.
 
 **Cleanup.** All my service processes stopped (no listener on 13001/18084/18087/18088/15173/15181/15186); containers `lh-qe7-pg` and `lh-qe7-minio` removed with their databases and buckets; throwaway `shell/playwright.qe7.config.ts` deleted. I changed no tracked file except this one and committed nothing; `security-report.md` shows modified, not by me (the parallel security run).
+
+## Round 8 (2026-12-22)
+
+Revision `082462c9a08b091461f20659577df6105f673be9` (main = origin/main, short `082462c9`), scope **full**, rigor production. Verdict: **PASS** (round 8, 2026-12-22).
+
+**Code identity.** `git diff --stat a72438eb 082462c9 -- . ':!specs' ':!docs' ':!.forge'` is empty: the only changes are `291aeb4b` (reports, run trace) and `082462c9` (spec.md wording, 6 lines). No code, test, lockfile or config changed since round 7. The gates below were re-run on this tree anyway.
+
+**O10 closed.** spec.md AC-1.3's inline note now reads "amendment A6, orchestrator-proposed, owner confirmed 2026-12-22" and the A6 entry ends "Owner-approved 2026-12-22; the scope is unchanged." A grep for "owner to confirm" and "Not owner-approved" over spec.md finds nothing. ("orchestrator-proposed" stays, as history of who proposed it.)
+
+**Isolation.** Containers `lh-qe8-pg` (Postgres 17, :5498) and `lh-qe8-minio` (:9098); databases `letterhead_test`, `letterhead_svc_lh_qe8`, `..._qe8b`, `auth_lh_qe8`, `auth_test_lh_qe8`, `crm_lh_qe8`, `crm_test_lh_qe8`, `activities_lh_qe8`; buckets `letterhead`, `letterhead-test-qe8`, `crm-qe8`, `activities-qe8`; services 13001 / 18084 / 18087 / 18088, previews 15173 / 15181 / 15186 (all checked free first; notify's URL pointed at the unused 18981, because 18081 belongs to another process). Every Playwright run had my own auth and CRM database URLs exported and the `direnv` stub first on `PATH`. No dev database, container or production service was touched; I read no dotenv file.
+
+| Check | Threshold | Actual | Result |
+|---|---|---|---|
+| CI on 082462c9 (`gh run list --commit`) | green | run 51006537045 `letterhead-api`: `changed paths` success; `fmt, clippy, tests, golden corpus, conformance` and `advisory scan` **skipped** by the path filter (docs-only commit). The same jobs ran green on the identical code at e50f1ec7 (run 50918378067). Local runs below are the evidence for this tree | ✓ |
+| `cargo fmt --all --check`; `cargo clippy --workspace --all-targets --locked -D warnings` | clean | rc 0; rc 0 | ✓ |
+| `cargo test --workspace --locked --no-fail-fast -- --skip conformance::` (DB+S3, real pg_dump 17, pdfium required) | green | 753 passed, 0 failed | ✓ |
+| Worst-case release tests (CI step's command) | green | pool 39 of 39, render 41 of 41 | ✓ |
+| Vanish test layout absent from the production binary | none | `cargo build --release --locked -p letterhead-api` (up to date); `strings` finds no `vanish` / `marker-4711` | ✓ |
+| Conformance (pdfium) | <= 0.5 %, 1 pt control fails | 2 passed; max 0.3396 % (margin 0.1604), unchanged | ✓ |
+| cargo-audit 0.23.0, the CI command (1 673 advisories, 3 ignores, deny unsound/yanked) | rc 0 | rc 0; 7 allowed "unmaintained" warnings; `cargo tree -i libsqlite3-sys` empty; quick-xml 0.38.4 parent only `citationberg` | ✓ |
+| `bun audit` auth / crm-api | 0 critical | 0 critical; auth 18 (12 high), crm-api 6 (4 high): identical to rounds 6 and 7 | ✓ (O7) |
+| `pnpm audit --audit-level=critical`, 13 frontends | 0 critical | rc 0 and 0 critical in all 13 | ✓ |
+| auth `tsc`; `bun test` (own DB, clean `env -i`) | clean / green | clean; 1 779 pass, 36 skip, 0 fail | ✓ |
+| crm-api `tsc`; `bun test` (own DB, clean `env -i`) | clean / green | clean; 2 408 pass, 4 skip, 0 fail | ✓ |
+| Shared copies; its test | in sync | 38 groups in sync; 33 pass | ✓ |
+| operai-ui / letterheads-ui / crm-ui / shell: lint, `tsc`, tests | green | all rc 0; 431 / 566 / 1 876 / 770 pass, 0 fail | ✓ |
+| react skew; changeset test; env-doctor | OK | OK (13 frontends); 7 pass; all checks passed, 310 pass 0 fail | ✓ |
+| Shell e2e, letterheads (access, browser contract, versions, configurator) | green | 22 passed, 0 failed (2.5 min) | ✓ |
+| Shell e2e, `crm-offer-wizard-service.spec.ts` (fresh service DB) | green | 9 passed (45 s) | ✓ |
+| Contract test vs a running letterhead-api | green | not re-run separately this round: the contract is exercised by the 22 + 9 e2e journeys and the 753 Rust tests; round 7's run (7 pass, 570 expects) was on identical code | ✓ (carried, code identical) |
+| design.md states, a11y, reuse | present | walked by the 31 journeys above; unchanged code | ✓ |
+| Mutation (changed lines) | production: gate threshold | `ADVISORY - not run`: feature merged (empty merge-base diff), no cargo-mutants, Stryker cannot resolve `link:../operai-ui` (round 6, E12) | ADVISORY |
+| Deployed measurements (AC-1.9, 1.10, 3.8, 8.4, 10.4) | owner record meets ACs | unchanged `spike.md` / `tasks.md` T40 record; not reproduced | ✓ (record judged) |
+
+**AC results.** 79 ACs, same mapping as rounds 6 and 7, each with an executed check or the judged T40 record: **79 PASS, 0 FAIL**. AC-1.3 under A6 is the conformance test above (text equal, unprintable characters reported), and its spec text is now consistent with the amendment.
+
+**Defects:** none. **Environment notes:** (a) auth `bun test` run in a clean environment as in round 7; (b) D12 (info), E11, E12 as in round 6.
+
+**Observations.** O6 (time the 25-page wizard preview by hand when `LETTERHEAD_SERVICE_ENABLED` is turned on), O7, O8 unchanged. O10 closed.
+
+**Cleanup.** All service processes I started were stopped by listening pid (no listener on 13001 / 18084 / 18087 / 18088 / 15173 / 15181 / 15186); containers `lh-qe8-pg` and `lh-qe8-minio` removed with their databases and buckets; throwaway `shell/playwright.qe8.config.ts` deleted. I changed no tracked file except this one and committed nothing; `security-report.md` shows modified, not by me (the parallel security run).
