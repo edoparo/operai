@@ -80,6 +80,42 @@ const en = {
     nobody: 'Nobody is on this project yet. Add the project manager or team members first.',
     incomplete: 'Some team members could not be loaded, so this list may be missing people.',
   },
+  guests: {
+    title: 'Guests',
+    count: (n: number) => (n === 1 ? '1 guest' : `${n} guests`),
+    empty: "No guests yet. Add the email addresses of the client's people.",
+    emptyClosed: 'No guests on the list.',
+    add: 'Add guest',
+    addInactive: 'Reactivate the service desk to add guests.',
+    removeShort: 'Remove',
+    remove: (label: string) => `Remove ${label}`,
+    showAll: (n: number) => `Show all (${n})`,
+    showFewer: 'Show fewer',
+    listLabel: (n: number) => `Guests on the list, ${n}`,
+  },
+  addDialog: {
+    title: 'Add a guest',
+    submit: 'Add guest',
+    busy: 'Adding…',
+    email: 'Email address',
+    emailHint: 'The address of someone at the client, outside wellD.',
+    name: 'Name',
+    nameHint: 'Optional. Shown to your colleagues instead of the address.',
+    errors: {
+      invalid: 'Enter a valid email address.',
+      nameTooLong: 'The name can have at most 120 characters.',
+      domain: 'This address belongs to a domain whose people sign in to Operai. A guest must be someone outside wellD.',
+      listed: 'This address is already on the list.',
+      inactive: 'The service desk is deactivated. Reactivate it to add guests.',
+    },
+  },
+  removeDialog: {
+    title: (label: string) => `Remove ${label}?`,
+    body: 'Their tickets stay on the project, unchanged. You can add the address again.',
+    confirm: 'Remove guest',
+    cancel: 'Keep on the list',
+    busy: 'Removing…',
+  },
   errors: {
     teamsUnavailable:
       'The people on the project could not be checked right now. Nothing was changed. Try again in a moment.',
@@ -95,6 +131,8 @@ const en = {
     deactivated: 'Service desk deactivated.',
     reactivated: 'Service desk reactivated.',
     assignee: 'Default assignee changed.',
+    guestAdded: 'Guest added.',
+    guestRemoved: 'Guest removed.',
   },
 }
 
@@ -179,6 +217,43 @@ const it: typeof en = {
     nobody: 'Nessuno è ancora sul progetto. Aggiungi prima il project manager o i membri del team.',
     incomplete: 'Alcuni membri del team non si sono potuti caricare: l’elenco potrebbe non essere completo.',
   },
+  guests: {
+    title: 'Ospiti',
+    count: (n: number) => (n === 1 ? '1 ospite' : `${n} ospiti`),
+    empty: 'Ancora nessun ospite. Aggiungi gli indirizzi email delle persone del cliente.',
+    emptyClosed: 'Nessun ospite nella lista.',
+    add: 'Aggiungi ospite',
+    addInactive: 'Riattiva il service desk per aggiungere ospiti.',
+    removeShort: 'Rimuovi',
+    remove: (label: string) => `Rimuovi ${label}`,
+    showAll: (n: number) => `Mostra tutti (${n})`,
+    showFewer: 'Mostra meno',
+    listLabel: (n: number) => `Ospiti nella lista, ${n}`,
+  },
+  addDialog: {
+    title: 'Aggiungi un ospite',
+    submit: 'Aggiungi ospite',
+    busy: 'Aggiunta…',
+    email: 'Indirizzo email',
+    emailHint: 'L’indirizzo di una persona del cliente, esterna a wellD.',
+    name: 'Nome',
+    nameHint: 'Facoltativo. Mostrato ai colleghi al posto dell’indirizzo.',
+    errors: {
+      invalid: 'Inserisci un indirizzo email valido.',
+      nameTooLong: 'Il nome può avere al massimo 120 caratteri.',
+      domain:
+        'Questo indirizzo appartiene a un dominio le cui persone accedono a Operai. Un ospite deve essere una persona esterna a wellD.',
+      listed: 'Questo indirizzo è già nella lista.',
+      inactive: 'Il service desk è disattivato. Riattivalo per aggiungere ospiti.',
+    },
+  },
+  removeDialog: {
+    title: (label: string) => `Rimuovere ${label}?`,
+    body: 'I loro ticket restano sul progetto, invariati. Puoi aggiungere di nuovo l’indirizzo.',
+    confirm: 'Rimuovi ospite',
+    cancel: 'Lascia nella lista',
+    busy: 'Rimozione…',
+  },
   errors: {
     teamsUnavailable:
       'Le persone del progetto non si possono verificare in questo momento. Non è stato modificato nulla. Riprova tra poco.',
@@ -194,6 +269,8 @@ const it: typeof en = {
     deactivated: 'Service desk disattivato.',
     reactivated: 'Service desk riattivato.',
     assignee: 'Assegnatario predefinito cambiato.',
+    guestAdded: 'Ospite aggiunto.',
+    guestRemoved: 'Ospite rimosso.',
   },
 }
 
