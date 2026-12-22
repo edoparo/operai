@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button, Card } from '@operai/ui'
 import { listProjectTasks } from '../lib/activitiesApi'
+import type { DeskView } from '../lib/deskApi'
 import type { Project } from '../lib/types'
+import type { ResourceState } from '../hooks/useResource'
 import { useTaskLists } from '../hooks/useTaskLists'
 import type { TaskLister } from '../hooks/useTaskLists'
 import { strings } from '../strings'
@@ -20,12 +22,15 @@ export default function TasksCard({
   canManage,
   currentUserId,
   showTicketFilter = false,
+  desk,
 }: {
   project: Pick<Project, 'id' | 'state' | 'projectManager' | 'team' | 'onProject' | 'onProjectComplete'>
   canManage: boolean
   currentUserId: string | null
   /** Offer "Tickets only" (design S9): the page decides it from the project's type and the desk it already read (`ticketFilterShown`). */
   showTicketFilter?: boolean
+  /** The page's one desk read: "Ticket for" in the Add task form (design S10). Absent, a new task cannot be opened as a ticket. */
+  desk?: ResourceState<DeskView | null>
 }) {
   const t = strings.tasks
   const [saved, setSaved] = useState<string | null>(null)
@@ -117,6 +122,7 @@ export default function TasksCard({
         <TaskFormDialog
           project={project}
           currentUserId={currentUserId}
+          desk={desk}
           onCancel={() => setAdding(false)}
           onSaved={(message) => {
             setAdding(false)

@@ -106,6 +106,7 @@ function TasksSection({
       canManage={canManage}
       currentUserId={currentUserId}
       showTicketFilter={ticketFilterShown(project.type, desk)}
+      desk={desk}
     />
   )
 }

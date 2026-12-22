@@ -1,5 +1,14 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
-import { Button, CheckboxGroupField, DateInput, Field, FormDialog, PersonChips, focusFirstInvalid } from '@operai/ui'
+import {
+  Button,
+  CheckboxGroupField,
+  DateInput,
+  FactList,
+  Field,
+  FormDialog,
+  PersonChips,
+  focusFirstInvalid,
+} from '@operai/ui'
 import {
   RichTextFilesField,
   imageFileIds,
@@ -11,6 +20,7 @@ import type { RichTextDoc } from '@operai/ui/rich-text'
 import { createTask, listProjectTasks, updateTask } from '../lib/activitiesApi'
 import type { ProjectTask } from '../lib/activitiesApi'
 import { ApiError } from '../lib/api'
+import type { DeskView } from '../lib/deskApi'
 import { codeOf, fieldErrorOf, taskErrorMessage } from '../lib/errors'
 import { personName } from '../lib/people'
 import { peopleOnProject } from '../lib/recordHours'
@@ -29,14 +39,15 @@ import {
   taskFileUrlResolver,
 } from '../lib/taskFiles'
 import { useResource } from '../hooks/useResource'
+import type { ResourceState } from '../hooks/useResource'
 import { strings } from '../strings'
 import PersonPicker from './PersonPicker'
 import type { PersonChoice } from './PersonPicker'
-import { refName } from './TaskModel'
+import { isTicket, refName, ticketOwnerLabel } from './TaskModel'
 
 type ProjectPeople = Pick<Project, 'projectManager' | 'team' | 'onProject'>
 
-type FieldName = 'subject' | 'description' | 'dueDate' | 'assignee' | 'blockedByIds' | 'participants'
+type FieldName = 'subject' | 'description' | 'dueDate' | 'assignee' | 'blockedByIds' | 'participants' | 'ticketFor'
 
 /** A description holds at most this many characters of text (the server caps its JSON at 128 KiB). */
 const DESCRIPTION_MAX_CHARS = 20_000
@@ -83,6 +94,7 @@ export default function TaskFormDialog({
   project,
   task,
   currentUserId,
+  desk,
   onSaved,
   onCancel,
   onHostReadOnly,
@@ -90,6 +102,11 @@ export default function TaskFormDialog({
   project: Pick<Project, 'id' | 'projectManager' | 'team' | 'onProject' | 'onProjectComplete'>
   task?: ProjectTask
   currentUserId: string | null
+  /**
+   * The project page's one desk read (design D-3), for a NEW task only: "Ticket for" is offered when it says the project has
+   * a desk. Absent (My tasks, an internal project, an older page) there is no field. Editing never reads it (AC-6.6).
+   */
+  desk?: ResourceState<DeskView | null>
   /** The task was saved: `message` is the confirmation for the card to announce. */
   onSaved: (message: string) => void
   onCancel: () => void
@@ -114,6 +131,10 @@ export default function TaskFormDialog({
   const [participants, setParticipants] = useState<PersonChoice[]>(
     () => task?.participants?.map((person) => ({ id: person.id, label: refName(person) })) ?? [],
   )
+  // "Ticket for" (AC-6.5, design S10): create only. The guest is kept with the label it was chosen under, so it can still be
+  // named once it has left the list. `goneId` is a guest the server refused as not on the desk (422 `guest_not_on_desk`).
+  const [ticketFor, setTicketFor] = useState<{ id: string; label: string } | null>(null)
+  const [goneId, setGoneId] = useState<string | null>(null)
   const [errors, setErrors] = useState<Errors<FieldName>>({})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -159,9 +180,56 @@ export default function TaskFormDialog({
 
   const full = participants.length >= MAX_PARTICIPANTS
 
+  const tk = strings.tasks.ticket.form
+  const entries = desk?.data?.active ? desk.data.guests : []
+  const deskState: 'absent' | 'loading' | 'failed' | 'inactive' | 'empty' | 'ready' =
+    task !== undefined || desk === undefined
+      ? 'absent'
+      : desk.status === 'loading'
+        ? 'loading'
+        : desk.status === 'error'
+          ? 'failed'
+          : desk.data === null
+            ? 'absent'
+            : !desk.data.active
+              ? 'inactive'
+              : entries.length === 0
+                ? 'empty'
+                : 'ready'
+  // A chosen guest who is not on the list as it stands now (or whom the server refused) cannot be saved: the person decides again.
+  const gone =
+    ticketFor !== null && (goneId === ticketFor.id || !entries.some((entry) => entry.guestId === ticketFor.id))
+  const ticketOptions = [
+    ...entries.map((entry) => ({
+      id: entry.guestId,
+      label:
+        gone && ticketFor?.id === entry.guestId
+          ? tk.gone(tk.entry(entry.name, entry.email))
+          : tk.entry(entry.name, entry.email),
+    })),
+    ...(gone && ticketFor !== null && !entries.some((entry) => entry.guestId === ticketFor.id)
+      ? [{ id: ticketFor.id, label: tk.gone(ticketFor.label) }]
+      : []),
+  ]
+  const ticketReason =
+    deskState === 'loading'
+      ? tk.loading
+      : deskState === 'inactive'
+        ? tk.inactive
+        : deskState === 'empty'
+          ? tk.empty
+          : null
+  const chooseTicketOwner = (id: string) => {
+    const entry = entries.find((candidate) => candidate.guestId === id)
+    setTicketFor(entry ? { id, label: tk.entry(entry.name, entry.email) } : null)
+    setGoneId(null)
+    setErrors((current) => ({ ...current, ticketFor: undefined }))
+  }
+
   const submit = () => {
     const found: Errors<FieldName> = {
       subject: first(required(subject), maxLength(subject, 200)) ?? undefined,
+      ticketFor: gone ? tk.goneError : undefined,
     }
     setErrors(found)
     if (hasErrors(found)) {
@@ -176,14 +244,27 @@ export default function TaskFormDialog({
       blockedByIds,
       participantIds: participants.map((person) => person.id),
     }
+    // Only a create names an owner; an edit's body has no such member, and the server refuses one (AC-6.6).
+    const ticketOwnerGuestId = task === undefined && ticketFor !== null ? ticketFor.id : null
     setBusy(true)
     setError(null)
     // The task first: a refused field stops here, before any file is touched. Then the files, and the
     // description again only if it shows pictures that had no stored id until now.
     const request = (
-      task ? updateTask(task.id, body) : createTask({ type: 'task', projectId: project.id, ...body })
+      task
+        ? updateTask(task.id, body)
+        : createTask({
+            type: 'task',
+            projectId: project.id,
+            ...body,
+            ...(ticketOwnerGuestId !== null ? { ticketOwnerGuestId } : {}),
+          })
     ).then(async (saved) => {
-      const done = task ? strings.tasks.saved.saved : strings.tasks.saved.added
+      const done = task
+        ? strings.tasks.saved.saved
+        : ticketOwnerGuestId !== null
+          ? strings.tasks.saved.ticketAdded
+          : strings.tasks.saved.added
       if (files.pending.length === 0 && files.removed.length === 0) return done
       const result = await saveDeferredFiles(saved.id, description, files)
       if (imageFileIds(description).some(isLocalFileId))
@@ -194,6 +275,11 @@ export default function TaskFormDialog({
       setBusy(false)
       setErrors(fieldsFor(failure))
       if (codeOf(failure) === 'host_read_only') onHostReadOnly()
+      if (codeOf(failure) === 'guest_not_on_desk') {
+        // The guest left the list (or the desk was deactivated) meanwhile: read the desk again, keep the choice marked.
+        setGoneId(ticketOwnerGuestId)
+        desk?.retry()
+      }
       if (!hasFieldError(failure)) setError(taskErrorMessage(failure, 'dialog'))
     })
   }
@@ -264,6 +350,51 @@ export default function TaskFormDialog({
             </select>
           )}
         </Field>
+        {task !== undefined && isTicket(task) && (
+          <div className="flex flex-col gap-1" data-testid="task-form-ticket-owner">
+            <FactList
+              items={[
+                {
+                  id: 'ticketOwner',
+                  term: strings.tasks.ticket.owner,
+                  value: (() => {
+                    const owner = ticketOwnerLabel(task.ticket)
+                    return owner.known ? owner.text : <span className="text-soft">{owner.text}</span>
+                  })(),
+                },
+              ]}
+            />
+            <p className="text-sm text-soft">{tk.fixed}</p>
+          </div>
+        )}
+        {deskState === 'failed' && ticketFor === null ? (
+          <div className="flex flex-col items-start gap-2" data-testid="task-form-ticket-failed">
+            <p className="text-sm text-soft">{tk.failed}</p>
+            <Button size="sm" onClick={() => desk?.retry()}>
+              {tk.retry}
+            </Button>
+          </div>
+        ) : (
+          (deskState !== 'absent' || ticketFor !== null) && (
+            <Field label={tk.for} hint={ticketReason ?? tk.hint} error={errors.ticketFor} testId="task-form-ticket-for">
+              {(control) => (
+                <select
+                  {...control}
+                  value={ticketFor?.id ?? ''}
+                  disabled={ticketFor === null && deskState !== 'ready'}
+                  onChange={(event) => chooseTicketOwner(event.target.value)}
+                >
+                  <option value="">{tk.none}</option>
+                  {ticketOptions.map((option) => (
+                    <option key={option.id} value={option.id}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Field>
+          )
+        )}
         {openTasks.status === 'error' ? (
           <div className="flex flex-col items-start gap-2" data-testid="task-form-blocked-by-failed">
             <p className="text-sm text-soft">{t.blockedByFailed}</p>
@@ -327,6 +458,8 @@ function fieldsFor(failure: unknown): Errors<FieldName> {
       return { blockedByIds: failure.detail ?? strings.common.validation.fixErrors }
     case 'owner_not_app_user':
       return { participants: failure.detail ?? strings.common.validation.fixErrors }
+    case 'guest_not_on_desk':
+      return { ticketFor: t.ticket.form.goneError }
     case 'image_not_found':
       return { description: failure.detail ?? strings.common.validation.fixErrors }
   }

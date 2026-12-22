@@ -178,6 +178,12 @@ export type CreateTaskInput = {
   participantIds: string[]
   /** The rich description (ADR 20261113-task-description-files-in-activities-api-bucket); it may show only images the task already has. */
   description?: RichTextDoc | null
+  /**
+   * Opens the task as this guest's ticket (specs/20261221-service-desk AC-6.5): a guest on THAT project's desk, chosen when
+   * the task is created. There is no such member on an update, the mark never changes (AC-6.6). 422 `field_not_allowed`,
+   * 422 `guest_not_on_desk`, 503 `host_unavailable`.
+   */
+  ticketOwnerGuestId?: string
 }
 
 export type UpdateTaskInput = {
