@@ -7,8 +7,9 @@ approved: 2026-12-21
 
 # Plan: Service desk (base): desks and wellD-side tickets
 
-Spec: `specs/20261221-service-desk/spec.md` (approved 2026-12-21; re-approved 2026-12-22 with AC-1.10 and AC-1.11, 21 ACs).
-Ledger: `ledger.md` (D1–D34, F1–F11, A1–A25).
+Spec: `specs/20261221-service-desk/spec.md` (approved 2026-12-21; re-approved 2026-12-22 with AC-1.10 and AC-1.11, 21 ACs;
+re-approved again 2026-12-22 with AC-6.9 to AC-6.11, 24 ACs, R-D35).
+Ledger: `ledger.md` (D1–D35, F1–F11, A1–A25).
 
 **Amended in place on 2026-12-22** for two decisions the user took after the design review: ledger D32 (from the design's gap
 G1) and D33 (from gap G2). Each change carries its tag, **R-D32** or **R-D33**. The status stays `approved`, because the user
@@ -25,6 +26,16 @@ decided both and this amendment only folds them in.
 The status stays `approved`. D34 is the user's decision; the four findings, accepted by the caller, align the plan with the code
 or close a race against a refusal the approved plan already states. None adds behaviour a person can see.
 
+**Amended in place a third time on 2026-12-22 (R-D35)** for a scope addition the user re-approved at gate 1: ledger D35, the
+spec's US-6 criteria AC-6.9, AC-6.10 and AC-6.11 and its two new non-goals (the spec's amendment of 2026-12-22, 21 → 24 ACs).
+On the project page the task board gets a bounded height and each lane scrolls its own cards; My tasks and the CRM pipeline
+board are unchanged. The box and its value are design.md's (S11, F10, D-10, written alongside this amendment); this plan adds
+the contract, the drag and keyboard behaviour, the tests and the release. Every change carries the tag **R-D35**: decision P13,
+the `Board` contract under § API contracts, § UI surface, three test rows, risks R22 to R29, delivery step 4, § Decisions and
+§ Proposed spec amendment. The same pass makes one **correction**, marked as such: R-D34 and the AC-6.3 row named
+`GET /activities/{id}`, a route activities-api does not have (decisions.md, T3). Approved by the user at gate 2 on
+2026-12-22, with the bound `min(34rem, 60vh)` and `scrollbar-gutter: stable` (ledger D36).
+
 Branch `feat/service-desk`, based on `feat/project-hours`. The plan follows the working tree as it is on that branch.
 
 This is one of four plans split on 2026-12-21 from the single S1 plan reviewed at gate 2 (D31). The design is unchanged. Each
@@ -32,7 +43,7 @@ decision, contract, table and test now sits in the plan of the spec whose criter
 
 | Plan | Spec | ACs | Build order |
 |---|---|---|---|
-| **this one** | `specs/20261221-service-desk` | 21 (19 before R-D32) | 1 |
+| **this one** | `specs/20261221-service-desk` | 24 (21 before R-D35, 19 before R-D32) | 1 |
 | portal | `specs/20261221-service-desk-portal/plan.md` | 34 | 2, alongside the webhook |
 | webhook | `specs/20261221-service-desk-webhook/plan.md` | 13 | 2, alongside the portal |
 | guest erasure | `specs/20261221-service-desk-guest-erasure/plan.md` | 8 | 3, after the portal |
@@ -74,8 +85,10 @@ and the erasure are the other three plans. This plan touches neither auth nor no
 |---|---|---|
 | `projects-api` | New `src/desk/` feature: desk, list, guests; resolve answers `related` of type `guest`; `ALLOWED_SIGNUP_DOMAINS`; 1 migration | projects-api (`groma/` not present in the tree: no ids to cite) |
 | `activities-api` | `activity.ticketGuestId`, immutability trigger, `GET /tasks?ticket=only`, ticket owner in the view through the host's `related` (name and email withheld on `GET /activities?ids=`, R-D34), the guest keyed per project in `hosts/client.ts` and `HostSession` (R-N1), `ticketOwnerGuestId` on `POST /activities`; 1 migration | activities-api |
-| `projects-ui` | Desk card on the project page (no key panel), ticket badge on TaskCard/TaskDrawer/My tasks, a "Tickets only" board filter, ticket owner picker in TaskFormDialog, strings en/it | projects-ui |
-| infra | `tools/env-doctor`: `ALLOWED_SIGNUP_DOMAINS` in `manifest.ts` `REQUIRED_KEYS["projects-api"]` and `SHARED_VARS` (auth, projects-api), and in `templates/production/projects-api.env` with auth's literal (R-B3, § Environment); `scripts/check-shared-copies.ts` group `allowedDomain`. No new app, service, compose service or Railway block | — |
+| `projects-ui` | Desk card on the project page (no key panel), ticket badge on TaskCard/TaskDrawer/My tasks, a "Tickets only" board filter, ticket owner picker in TaskFormDialog, strings en/it; (R-D35) `TaskBoard` passes `bounded` on the project page only (`mode === 'project'`) | projects-ui |
+| `@operai/ui` (`operai-ui/`) | (R-D35) `Board` gains the optional `bounded` and leaves a lane's card list out of pointer auto-scroll; `src/styles/tokens.css` gains the `.board-bounded .board-cards` rules; a story, tests, `docs/design-system.md` § Board and `README.md` § Board (P13) | operai-ui |
+| `shell` | (R-D35) No source change. Rebuilt from the release commit, because the suite's one stylesheet, which carries `tokens.css`, is the shell's (§ Delivery order step 4) | shell |
+| infra | `tools/env-doctor`: `ALLOWED_SIGNUP_DOMAINS` in `manifest.ts` `REQUIRED_KEYS["projects-api"]` and `SHARED_VARS` (auth, projects-api), and in `templates/production/projects-api.env` with auth's literal (R-B3, § Environment); `scripts/check-shared-copies.ts` group `allowedDomain`. No new app, service, compose service or Railway block. (R-D35) `infra/README.md` § Service desk release: the shell and `@operai/ui` now change | — |
 
 ### Flows
 
@@ -262,6 +275,99 @@ ADR candidate C3, first landing here: `docs/adr/20261221-a-guests-identity-lives
   - **Bumping the version first, `… WHERE "active" RETURNING "version"`, as lock and check in one statement.** Same effect, but
     `already_listed` would then be decided after the bump, out of the table's order. The explicit `FOR UPDATE` keeps the order.
 
+**P13. The project page's task board is bounded, and each lane scrolls its own cards (R-D35; D35, AC-6.9 to AC-6.11).**
+
+What the code is today (read on this branch):
+- `operai-ui/src/board/Board.tsx`: a `DndContext` around `div.board` (`role="region"`) around `div.board-lanes` (a grid, one
+  column per lane, `minmax(minLaneWidth, 1fr)` inline). Each lane is a droppable `<section class="board-lane">`, a flex
+  column: `header.board-lane-header` (title, count, the lane's `header` node), then `ul.board-cards` or `p.board-empty`, then
+  the lane's `footer` node(s) as direct children. The dragged card is drawn by `DragOverlay`.
+- `operai-ui/src/styles/tokens.css` (`@layer components`, ~line 1233): `.board { overflow-x: auto }`; `.board-lanes` is a grid
+  under the comment "Lanes stretch to the tallest one, so a card can be dropped on any lane at any scroll position";
+  `.board-lane` has `min-height: 16rem`; nothing bounds a lane or its list.
+- `projects-ui/src/components/TaskBoard.tsx` renders the same `Board` for the project page (`TasksCard`, `mode="project"`) and
+  for My tasks (`MyTasksPage`, `mode="my"`). The Open lane's footer is "Load more" (`MoreOf`, only while more exist); the Done
+  lane's header is the "last 30 days" note and its footer "Load more" and "Show older". crm-ui's `PipelineBoard` passes
+  `minLaneWidth` only.
+
+The change:
+- **One library switch, no new component.** `Board` gains one optional prop, `bounded?: boolean`, default `false` (design.md
+  leaves the name to the plan). With it the board's root carries a second class (`board board-bounded`); nothing else of the DOM
+  changes. Without it every board is as today: the CRM pipeline (`crm-ui/src/components/PipelineBoard.tsx`, not edited) and My
+  tasks.
+- **What is bounded and scrolls: each lane's card list, `ul.board-cards`.** Its box is design.md's (S11): `max-height: <B>`, where
+  `<B>` is **the bound design.md states** (S11 and D-10 state `min(34rem, 60vh)` as this is written, with the open question Q1),
+  vertical scroll only, the focus-ring room, `scrollbar-gutter: stable` (open question Q2) and `scroll-padding-block`. The values
+  are copied from S11 into `tokens.css` once and are not chosen here. The lane's title, count and `header` node sit above the
+  list and its `footer` nodes ("Load more", "Show older") below it, outside the scroll box, so they stay in view whatever the
+  list's scroll position (AC-6.10), with no sticky positioning and no wrapper element: a footer stays exactly what the app passed.
+- **Why the list and not the lane** (design.md S11's reason, which this plan takes): a bound on the lane would leave the list
+  whatever height a footer of 0, 1 or 2 buttons and an error line leaves, so lanes would show different numbers of cards; on the
+  list, every lane shows the same number and needs no flex rule (`flex`, `min-height: 0`, `flex-shrink`) to share the lane's
+  height. The board's height is then the tallest lane's header, list and footer: it **does not grow with the number of loaded
+  cards** (AC-6.9). It changes only when a lane's header note or footer does: after Show older the Done lane loses its note and
+  its button, and the board gets shorter. This is how "the board's height stays at the bound the design states" is read
+  (§ Decisions).
+- **"Lanes stretch to the tallest one" stays as it is.** The grid is unchanged, so a lane whose list is under the bound is as tall
+  as its scrolling neighbour and takes a drop anywhere in it (AC-6.11). The tokens.css comment gains "(on a bounded board, the
+  tallest is at most its header, the bound and its footer)".
+- **The focus ring.** A card's ring (`outline: 2px`, `outline-offset: 2px`: 4 px beyond the card) would be clipped by the scroll
+  box, which clips at its padding edge. design.md S11 gives the list `padding: 4px` and `margin: -4px` (cards unmoved), and
+  `scroll-padding-block` so that a card focus scrolls into view stops inside the edge with its ring whole. Padding alone would
+  not do: it only helps at the two ends of the list.
+- **One more rule, no visual effect:** `.board-bounded .board-cards > li { flex-shrink: 0 }`. The list is a flex column with a
+  bounded height; a card already keeps its content height through a flex item's automatic minimum, and this rule states it, so
+  no engine squashes a card instead of scrolling.
+- **No new motion and no trap.** No transition and no `scroll-behavior` are added, so the reduced-motion block (~line 2007) is
+  unchanged. `overscroll-behavior` stays at its default: a wheel over a lane scrolls its list, then the page once the list is at
+  its end, so the page below the board stays reachable with the pointer over it (AC-6.9, R22; design.md F10 step 4).
+- **Drag (AC-6.11): what `@dnd-kit/core` 6.3.1 does with a list that scrolls** (read in its `dist/core.esm.js`):
+  - The droppable is the lane `<section>`. A list's scroll does not move it, and collisions (`rectIntersection`, the default) are
+    measured against the sections' boxes, so a drop lands on the lane whatever either list's scroll position.
+  - The dragged card is drawn by `DragOverlay`, which is `position: fixed`: the list it leaves does not clip it. The source card
+    stays in its list, dimmed.
+  - Pointer auto-scroll acts on the scrollable ancestors of the droppable under the pointer
+    (`useScrollableAncestors(overNode ?? activeNode)`): over a lane these are `.board` (sideways) and the page, never a list,
+    which is a child of the section. Only before the first collision is computed are they the dragged card's own ancestors, its
+    list included, so a card pressed near the top or bottom fifth of a scrolled list could scroll that list under it. A card is
+    dropped on a lane, never at a position inside a list (the board is not sortable), so a list has no reason to scroll during a
+    drag: `Board` passes `autoScroll={{ canScroll: canAutoScroll }}` to `DndContext`, where
+    `canAutoScroll(element) = !element.classList.contains('board-cards')`. On an unbounded board a list is never a scroll container,
+    so this changes nothing there (the CRM pipeline, My tasks). design.md S11's drag row says "dragging near a list's edge
+    auto-scrolls it"; with this choice no list scrolls during a drag (§ Decisions; reported for design.md to align).
+  - Keyboard: dnd-kit's `KeyboardSensor` turns auto-scroll off and scrolls an ancestor only along the axis of the arrow pressed,
+    when that ancestor can scroll that way. `laneCoordinates` answers only ← and →, and a list never scrolls sideways
+    (`overflow-x: hidden`), so a keyboard move is what it is today. A card is reached with Tab (focus scrolls its list), picked up
+    with Space (dnd-kit's `scrollIntoViewIfNeeded` acts only when the card is outside the window), moved with ←/→ and dropped with
+    Space. With focus on a card and no drag running, ↑/↓ and Page Up/Down scroll the list (the browser's default; design.md's
+    accessibility row).
+  - Moves without dragging: the drawer's buttons are unchanged. What AC-6.11 needs from the board is that every card can still be
+    reached and opened; AC-6.10's scroll gives that (Tab, wheel), and the e2e proves it on the last card of a scrolled lane.
+- **Only the project page passes it.** `TaskBoard` passes `bounded={mode === 'project'}`. `TasksCard`, `MyTasksPage` and
+  `PipelineBoard` are not edited.
+- **A deploy in either order is harmless by construction.** `Board`'s code is compiled by each remote (the `@operai/ui/board`
+  alias, README § Board); its `.board*` rules come from the **live** shell's sheet. The bound is a class whose rules are all in
+  `tokens.css`, with no inline style. A projects-ui live before its shell adds a class the sheet does not know: today's board. A
+  shell live before projects-ui has rules nothing uses: today's board. The bounded board appears once both are live (§ Delivery
+  order step 4).
+- *Rejected:*
+  - **A length prop written as an inline `max-height`**, the `minLaneWidth` shape. Against a shell that predates the rules, the
+    list would be capped with no overflow rule, and its cards drawn over the lane's footer and the cards below the board.
+  - **A length prop written as an inline custom property** (`style={{ '--board-list-height': … }}`, read by `tokens.css`).
+    Harmless in either deploy order, but it would be the suite's first inline custom property (a cast around `CSSProperties`),
+    and it puts design.md's value in the app instead of beside the rules that read it. One board needs a bound today; a second
+    bound is a second class when a second board needs one.
+  - **The bound on the lane** (`max-height` on `.board-lane`, the list taking what is left). The first shape this plan drew; it
+    makes the number of cards in view vary with each lane's footer, and needs three flex rules (design.md S11's reason, taken).
+  - **The whole board scrolling as one** (a fixed-height box around `Board` in `TasksCard`), **older done tasks in a separate
+    paginated list**, **only a "Show fewer" button**: rejected by the user (D35).
+  - **projects-ui styling the library's classes** (a Tailwind arbitrary variant on `TasksCard` reaching `.board-cards`):
+    design-system.md forbids restyling a library component from an app, and AGENTS.md puts a pattern into the library, with a
+    story and a test.
+  - **Loading fewer cards, or a virtualised list**: either changes what a lane shows or how it loads, a non-goal (D35).
+  - **Leaving dnd-kit's auto-scroll as it is**: see § Decisions; the exclusion costs one option and removes the one way a list can
+    move under a card.
+
 ### ADRs cited
 
 - 20260703-jwt-resource-server-remote-jwks and 20260713-jwt-audience-claim-enforcement: the user-JWT routes are unchanged.
@@ -269,6 +375,9 @@ ADR candidate C3, first landing here: `docs/adr/20261221-a-guests-identity-lives
 - 20261110-activities-service-access-delegated-to-host: the guest is a `related` item of the host resolve, asked as the caller (no amendment in this plan; C4 in the portal plan amends it).
 - 20261126-teams-live-in-auth-grant-nothing-…: `onProject` for the default assignee.
 - 20261119-data-that-moves-…: CHECKs `NOT VALID` then `VALIDATE`; an applied migration is never edited.
+- (R-D35) 20261031-shared-ui-library-consumed-as-source and 20261114-operai-ui-shared-singleton-provided-by-the-shell: the bound
+  goes into the library, and its rules reach every remote through the live shell's sheet. 20261031-one-styling-dialect-token-utilities:
+  no inline style and no colour for the bound; the rules are library classes in `tokens.css`.
 
 ### Predicted ADR paths (see § ADR candidates)
 
@@ -485,8 +594,10 @@ the same `id` and two `parentId`s, in one answer.
   (`listActivitiesByIds`) and meetings-api (`src/calendar/originTask.ts`) call with the person's JWT, to check that a pointer
   still names an activity the person reads. There, every ticket answers `ticket.owner` as
   `{ guestId, state, name: null, email: null }`.
-- The board, the drawer and the task reads keep both: `GET /tasks`, `GET /activities?projectId=`, `GET /activities/{id}` and
-  the answer of every write. `?companyId=`, `?contactId=` and `?dealId=` (hours-api's other call) list CRM activities, which are
+- The board, the drawer and the task reads keep both: `GET /tasks`, `GET /activities?projectId=` and the answer of every
+  write, `PATCH /activities/{id}` included. *Correction (2026-12-22):* the approved text also named `GET /activities/{id}`,
+  which activities-api does not have (its `/activities/{id}` routes are `PATCH` and `DELETE`); the drawer shows a task from
+  the board's lists. `?companyId=`, `?contactId=` and `?dealId=` (hours-api's other call) list CRM activities, which are
   never tickets (CHECK `activity_ticket_shape`).
 - How: `listByIds` calls `toViews(c, rows, session, { ticketOwner: "id_and_state" })`, and every other caller keeps the default
   `"full"`. In that mode the view builder writes `name: null` and `email: null` as literals and never reads them from the host's
@@ -519,6 +630,71 @@ exactly as today. A guest item with a string `href`, or a contact with `null`, d
 (fail closed).
 
 Consumers: `projects-ui/src/lib/activitiesApi.ts` types (`ticket`). crm-ui is unaffected: a CRM activity is never a ticket (CHECK).
+
+### @operai/ui: `Board` and its classes (R-D35; P13)
+
+Library contract, consumed by `projects-ui/src/components/TaskBoard.tsx` (and compiled, unchanged in behaviour, by crm-ui):
+
+```ts
+// operai-ui/src/board/Board.tsx: every existing member of BoardProps is unchanged
+export type BoardProps<T, L extends string> = {
+  // …
+  /**
+   * Each lane's card list no taller than the board's bound (tokens.css `.board-bounded`): the list scrolls while the
+   * lane's title, count, header and footer stay in view. Default `false`: lanes grow with their cards.
+   */
+  bounded?: boolean
+}
+
+/** No list of cards scrolls during a pointer drag: a card is dropped on a lane, never placed inside a list. */
+export function canAutoScroll(element: Element): boolean // !element.classList.contains('board-cards')
+
+// in Board's render:
+// <DndContext … autoScroll={{ canScroll: canAutoScroll }}>
+//   <div className={bounded ? 'board board-bounded' : 'board'} role="region" aria-label={copy.label} data-testid={testId}>
+```
+
+`canAutoScroll` is exported from `Board.tsx` for its test, like `laneCoordinates`, and not added to the `@operai/ui/board` entry.
+
+```css
+/* operai-ui/src/styles/tokens.css, @layer components, beside the existing .board rules.
+   Every value marked S11 is design.md's (§ S11, "The box"); a change there is a change here, nowhere else. */
+
+/* Lanes stretch to the tallest one (on a bounded board, the tallest is at most its header, the bound and its footer), so a
+   card can be dropped on any lane at any scroll position. */
+.board-lanes { /* unchanged */ }
+
+/* A bounded board (`bounded`; the project page's tasks): each lane's card list is at most the bound and scrolls; the
+   lane's title, count, header and footer sit outside it and stay in view. */
+.board-bounded .board-cards {
+  max-height: <B>;               /* S11: the bound design.md states */
+  overflow-x: hidden;            /* S11 */
+  overflow-y: auto;              /* S11 */
+  /* A card's focus ring reaches 4px beyond it and the scroll box clips it: room on every side, cards unmoved. */
+  margin: -4px;                  /* S11 */
+  padding: 4px;                  /* S11 */
+  scrollbar-gutter: stable;      /* S11, open question Q2 */
+  scroll-padding-block: <S11>;   /* S11 (8px as written) */
+}
+
+.board-bounded .board-cards > li {
+  flex-shrink: 0;                /* the plan's: a card is never squashed instead of scrolled */
+}
+```
+
+No token, colour, utility or transition is added. Copy: none (the lanes' strings are the app's, unchanged).
+
+**design-system.md § Board** (written by the task that changes the library), one bullet added after "A card is one tab stop…":
+
+> - **Bounded** (`bounded`), for a board with page sections below it: each lane's card list is at most the board's bound
+>   (`.board-bounded` in tokens.css; the value the feature's design states) and scrolls, while the lane's title, count, header
+>   and footer stay in view outside it; lanes still stretch to the tallest one, so a card drops anywhere in a lane, and no list
+>   scrolls during a drag. Without it lanes grow with their cards (the CRM pipeline, My tasks). An app never puts a board in a
+>   fixed-height box of its own: the page scrolls past a board, a lane scrolls its cards.
+
+and the last sentence of the Keyboard bullet becomes "A narrow screen scrolls the board sideways, never the page; on a bounded
+board, Tab to a card scrolls its list to it." **README.md § Board**: "Its classes (`.board*`, `.board-bounded` included) are in
+`tokens.css`…" and "Today's consumers: crm-ui (the pipeline) and projects-ui (the tasks of a project, `bounded`; My tasks)."
 
 ### Environment (secrets only in each service's uncommitted dotenv file; `.envrc` holds `op read` references only)
 
@@ -564,6 +740,11 @@ Consumers: `projects-ui/src/lib/activitiesApi.ts` types (`ticket`). crm-ui is un
 - **TaskFormDialog:**
   - when the project has an active desk, an optional "Ticket for" picker over the desk's current entries (AC-6.5);
   - when a ticket is edited, the picker is read-only (AC-6.6).
+- **Task board on the project page (R-D35; AC-6.9 to AC-6.11, P13; design.md F10, S11):** the Tasks card's board is bounded
+  (`Board` `bounded`). Each lane's card list is at most the bound design.md states and scrolls; the lane's title, count, header
+  note ("last 30 days") and footer ("Load more", "Show older") stay in view, and the page scrolls past the board to the Meetings
+  card and what follows. My tasks keeps a board that grows with its cards. What a lane shows and how it loads are unchanged. No
+  new copy.
 
 ---
 
@@ -585,7 +766,8 @@ Consumers: `projects-ui/src/lib/activitiesApi.ts` types (`ticket`). crm-ui is un
   - activities-api uses the existing host stub with a projects host answering `related` guest.
 - **contract:** byte-identical shared copies through `scripts/check-shared-copies.ts`.
 - **component:** vitest + Testing Library in projects-ui.
-- **e2e:** `shell/e2e/service-desk.spec.ts` covers the Operai side.
+- **e2e:** `shell/e2e/service-desk.spec.ts` covers the Operai side, and (R-D35) the bounded board in a `test.describe` of its
+  own, on its own seeded project (§ Decisions).
 
 | AC | Level | Test file : what proves it |
 |---|---|---|
@@ -606,12 +788,26 @@ Consumers: `projects-ui/src/lib/activitiesApi.ts` types (`ticket`). crm-ui is un
 | AC-2.9 | unit + integration + component | `projects-api/src/desk/ownerLabel.test.ts` (name, else email; erased → former); `desk.guests.test.ts`: resolve `label`; `projects-ui/src/components/TaskDrawer.ticket.test.tsx`; `DeskCard.test.tsx`: list entry label |
 | AC-6.1 | integration + component + e2e | `activities-api/src/activities/view.ticket.test.ts`: `ticket` set on board and `/tasks?assignee=me`; `TaskCard.test.tsx` badge; `service-desk.spec.ts`: ticket on board and in My tasks |
 | AC-6.2 | integration + component | `activities-api/src/tasks/tasks.routes.test.ts`: `ticket=only`; `TaskBoard.test.tsx` toggle |
-| AC-6.3 | integration + component | `view.ticket.test.ts`, through the real host client and the HTTP host stub (`src/test-support/hosts.ts`), never a stubbed `HostSession`: the owner comes from the host's `related`. (R-N1, R3) One guest listed on two projects under two names, with a ticket on each, read in ONE request (`GET /tasks?assignee=me`). The stub's `resolves` shows a single projects call carrying both project ids and the guest once, and its answer holds the guest twice → each ticket shows its own desk's name. `src/activities/access.test.ts` (new; a `HostSession` over the real client and the same stub): `load(projects, [A], {guest: [g]})` then `load(projects, [B], {guest: [g]})` in one session → the second load asks `g` again, now under B, and `relatedOf("guest", g, B)` is B's item, not `undefined` (`unknown`). `src/hosts/client.test.ts`: one answer with the guest under two parents keeps both items; a guest item with `href: null` parses and never reaches the path check; a guest with a string `href`, or a contact with `null`, makes the resolve `unavailable`. (R-D34) `GET /activities?ids=` of those tickets → `ticket.owner` is `{guestId, state, name: null, email: null}`, and the raw response body contains neither the guest's name nor the email (sentinel values); the same tickets read through `GET /tasks`, `GET /activities?projectId=` and `GET /activities/{id}` carry both; the `ids` lookup makes as many projects resolve calls as it would for plain tasks. `TaskDrawer.ticket.test.tsx` |
+| AC-6.3 | integration + component | `view.ticket.test.ts`, through the real host client and the HTTP host stub (`src/test-support/hosts.ts`), never a stubbed `HostSession`: the owner comes from the host's `related`. (R-N1, R3) One guest listed on two projects under two names, with a ticket on each, read in ONE request (`GET /tasks?assignee=me`). The stub's `resolves` shows a single projects call carrying both project ids and the guest once, and its answer holds the guest twice → each ticket shows its own desk's name. `src/activities/access.test.ts` (new; a `HostSession` over the real client and the same stub): `load(projects, [A], {guest: [g]})` then `load(projects, [B], {guest: [g]})` in one session → the second load asks `g` again, now under B, and `relatedOf("guest", g, B)` is B's item, not `undefined` (`unknown`). `src/hosts/client.test.ts`: one answer with the guest under two parents keeps both items; a guest item with `href: null` parses and never reaches the path check; a guest with a string `href`, or a contact with `null`, makes the resolve `unavailable`. (R-D34) `GET /activities?ids=` of those tickets → `ticket.owner` is `{guestId, state, name: null, email: null}`, and the raw response body contains neither the guest's name nor the email (sentinel values); the same tickets read through `GET /tasks` and `GET /activities?projectId=`, and the `PATCH /activities/{id}` answer, carry both (*correction, 2026-12-22:* the approved row named `GET /activities/{id}`, which does not exist; `view.ticket.test.ts` uses the write's answer); the `ids` lookup makes as many projects resolve calls as it would for plain tasks. `TaskDrawer.ticket.test.tsx` |
 | AC-6.4 | integration | `activities-api/src/activities/rules.ticket.test.ts`: the activities US-3/US-10 matrix run on a ticket gives the same answers as on a task. (The portal plan re-runs it on a ticket with a null author, which first exists there) |
 | AC-6.5 | integration + e2e | `activities-api/src/activities/activities.ticketOwner.test.ts`: listed → 201 with mark; removed/erased/unknown → 422 `guest_not_on_desk`; CRM → 422; `service-desk.spec.ts`: a colleague opens a ticket for a listed guest, who shows as its owner. (That the guest sees it is the portal plan's AC-4.1) |
 | AC-6.6 | integration | `activities.ticketOwner.test.ts`: PATCH with `ticketOwnerGuestId` → 422; direct SQL UPDATE either way → trigger error |
+| AC-6.9 | unit + component + e2e | (R-D35) `operai-ui/src/board/Board.test.tsx`: without `bounded` the board's root class is exactly `board` (what the CRM pipeline and My tasks get), with it `board board-bounded`; `tokens.css`, read as text as `src/foundations/paperTokens.test.ts` does, holds `.board-bounded .board-cards` with a `max-height`, `overflow-y: auto` and `scroll-padding-block`. `projects-ui/src/components/TasksCard.test.tsx`: the project page's board (`project-tasks-board`) carries `board-bounded`; `projects-ui/src/pages/MyTasksPage.test.tsx`: My tasks' board (`my-tasks-board`) does not. `shell/e2e/service-desk.spec.ts` › bounded task board, real browser: with 30 open and 30 done tasks seeded on one project, each lane's list has a computed `max-height` other than `none`, and the Open and Done lists overflow (`scrollHeight > clientHeight`, `clientHeight` equal to that `max-height` ± 1 px, so the bound is what limits them); the board's height is noted, 10 more open tasks are created through the API and the page reloaded → the board's height is the same ± 1 px (it does not grow with the cards); Show older → the board is not taller than before; the Tasks card (`project-tasks`) ends within 64 px of the board's bottom edge and the Meetings card (`project-meetings`) is the next card below it. On My tasks, the same person's lists compute `max-height: none` and no list scrolls |
+| AC-6.10 | unit + e2e | (R-D35) `Board.test.tsx` with `bounded`: every card of a lane is inside its `ul.board-cards`, while the lane's title, count, `header` node and `footer` node are children of the lane outside that list (`list.contains(node)` false), so the list is the only part that can scroll. e2e: the page scrolled so the board's top is at the window's top; a wheel over the Open list scrolls the list (`scrollTop > 0`) while the board's top stays where it was, and the lane's title, count, Done's "last 30 days" note and Show older stay `toBeInViewport()`; keyboard: focus the Open lane's first card and Tab to its last → that card is focused and lies at least 4 px inside the list's visible box on every side (its ring whole), the list's `scrollTop > 0`, and the next Tab leaves the lane (its footer when present, else the next lane's first card) with no stop in between |
+| AC-6.11 | unit + e2e | (R-D35) `Board.test.tsx` with `bounded` and `stubLayoutForBoard()`: the keyboard drag (Space, →, Space) reports `onMove` as on an unbounded board, and a refusing lane is still skipped; `canAutoScroll` refuses a `ul.board-cards` and accepts the board and any other element. The existing projects-ui keyboard drags (`dragCard`, e.g. `TaskBoard.ticket.test.tsx`) now run on the bounded project board and stay green. e2e: the Open list scrolled to its end, its topmost visible card dragged with the pointer (`page.mouse` down, moved in steps past 8 px, released over the In progress lane below its last card) → the card is in In progress after the re-read and the task is `in_progress` (`getTaskViaApi`), and the Open list's `scrollTop` is the same at the release as at the press (no list auto-scroll); a card reached by Tab in the scrolled Open list, then Space, →, Space → In progress; without dragging, the last card of the scrolled Done list opens on Enter and its drawer's Reopen puts it in Open |
 
-**Mapped: 21 / 21** (R-D32 adds AC-1.10 and AC-1.11). Every AC has at least one test that can fail.
+**Mapped: 24 / 24** (R-D32 adds AC-1.10 and AC-1.11; R-D35 adds AC-6.9 to AC-6.11). Every AC has at least one test that can fail.
+
+**What only a real browser proves (R-D35).** jsdom lays nothing out (`stubLayoutForBoard()` gives fixed boxes), so the unit and
+component rows prove the switch, the structure and the rules' presence, never their effect. The e2e rows prove: the computed
+`max-height` and the lists' overflow; that the board does not grow with the cards; the page distance to the Meetings card; the
+wheel scrolling a list and then the page; focus scrolling a card fully into view with its ring unclipped; a pointer drop on a lane
+from a scrolled list, low in a lane with few cards, with no list auto-scroll; a keyboard drag from a scrolled card. They are
+design.md S11's visible check, made repeatable. Seeding, in T14's fixture: `createProjectViaApi`, then 60 `createTaskViaApi` with
+`E2E …` subjects and the seeded admin as assignee, 30 of them completed with `completeTaskViaApi` (done today, so inside the Done
+lane's 30 days), and later the 10 more open tasks; 30 cards are several times any bound a page can hold, and the test asserts the
+overflow instead of assuming it. The run uses Playwright's Chromium at its default window (1280 × 720, where `60vh` is the
+smaller term of the bound as S11 states it).
 
 Further checks:
 - `scripts/check-shared-copies.ts` adds the group `allowedDomain` (auth ↔ projects-api).
@@ -630,6 +826,10 @@ Further checks:
   template line.
 - projects-ui `catalogGaps` and the hardcoded-copy scan stay green (repo convention; the criterion over every service desk screen,
   AC-8.1, is the portal plan's).
+- **R-D35:** Storybook `Components/Board` gains a `Bounded` story (20 cards in Open, a Done header note and a footer button, a
+  paragraph under the board), looked at by a person in both themes, with the pointer and the keyboard, in Chromium and Firefox
+  (R26, R29). `mise run ui:check` is green: the library and every consumer build and test, crm-ui included, which compiles the
+  new `Board` with `bounded` off.
 
 ---
 
@@ -645,6 +845,14 @@ Further checks:
 | R19 | *(split; R-D32; security; for the webhook gate, not decided here)* D32 names four manager writes. The webhook key's generate, rotate and revoke (webhook AC-7.12, AC-7.13) are not among them, and the webhook plan was written before D32. **Revoking a key must stay possible whatever the project's state.** A closed project can be reopened (`closed → active`), so a key that could not be revoked while the project was closed would open tickets again after the reopen. On a cancelled project, a manager who believes a key leaked must still be able to retire it | At the webhook gate: allow revocation in every project state, as deactivation is allowed (AC-1.11), and test it on a closed and on a cancelled project. Whether generating or rotating a key there is refused is left to that gate |
 | R20 | *(split; R-D32; personal data; for the portal gate, not decided here)* D32 refuses removing a list entry on a closed or cancelled project, while the portal's AC-5.9 lets the desk's guests keep reading the desk and its tickets there. A guest who should lose access, for example because they left the client, can then be cut off only by deactivating the whole desk (AC-1.11 and the portal's AC-1.7, which cuts every guest) or by an erasure. On a cancelled project the deactivation is final | Recorded, not decided. At the portal gate, either accept this or ask the user to exempt removal from D32, which is a spec change |
 | R21 | (R-D34; personal data) A later view field, or a new route that a service calls with a user JWT and that answers `ActivityView`, carries a ticket owner's name or email to another service | The mode is chosen in one place, where `listByIds` builds the view, and the builder writes the nulls as literals. The sentinel test of the AC-6.3 row fails on any leak through the `ids` lookup. A new route that a service calls must choose `"id_and_state"`, or show that only a browser reads it |
+| R22 | (R-D35) Nested scroll: a wheel or trackpad over the board scrolls a list first, so the page can seem stuck | `overscroll-behavior` left at its default, so at a list's end the wheel scrolls the page; the bound's `60vh` term always leaves page to grab (design.md S11); the e2e scrolls a list and then reaches the Meetings card. The board never traps the wheel |
+| R23 | (R-D35) The scroll box clips a card's focus ring, or scrolls a focused card flush with its edge and cuts the ring | 4 px padding, `margin: -4px` and `scroll-padding-block` (design.md S11; P13); the e2e asserts a card focused by Tab lies at least 4 px inside the list's visible box; the `Bounded` story is checked by hand |
+| R24 | (R-D35) On a short window the bound's `60vh` term shows few cards (three plain cards at 640 px high) | Accepted by design.md S11 (the page must stay reachable); the count in each lane's header says how many cards it holds. Not a plan decision: Q1 there |
+| R25 | (R-D35) The shell (the rules) and projects-ui (the class) go live at different times | The bound is a class with no inline style, so either one alone shows today's board (P13). Step 4 confirms the live sheet holds `board-bounded` before AC-6.9 to AC-6.11 are called live |
+| R26 | (R-D35) With overlay scrollbars (the macOS default) a list holding more cards than it shows looks complete until scrolled | design.md S11: the bound is not a multiple of a card's height, so part of the next card always shows, and the lane's count says how many cards it holds. The `Bounded` story is reviewed for it |
+| R27 | (R-D35) A card moved into a scrolled lane may land out of view there: the list keeps its scroll position and the server's order places the card | The move's confirmation above the board and the lane's count already say it moved; nothing scrolls on its own, as today, and AC-6.11 asks only that it lands. design.md G9 (its Q3) recommends scrolling the moved card into view and focusing it after a keyboard drop: more than the ACs ask, not in this plan unless the user decides it; if decided, it is a `TaskBoard` change after the re-read, not a library one |
+| R28 | (R-D35) dnd-kit scrolls the source list under the card at the start of a pointer drag (before the first collision, the card's list is a scrollable ancestor) | `canAutoScroll` leaves every `.board-cards` out of auto-scroll (P13); the e2e drags the topmost visible card of a scrolled list and asserts the list's `scrollTop` is unchanged at the drop |
+| R29 | (R-D35) A browser makes the scrolled list a tab stop of its own (Chromium does so only for a scroller without focusable content; Firefox has done so more widely) | A list holds focusable cards, and design.md keeps it without `tabindex`. The e2e (Chromium) asserts no stop between a lane's last card and what follows; the Firefox pass on the `Bounded` story checks it there. One extra stop per lane would be harmless (it takes the arrow keys) and is recorded if seen, not worked around |
 
 ---
 
@@ -675,6 +883,9 @@ the external principals, which are in the portal and webhook plans. Surfaces:
    No new principal or data. R19 (revoking a webhook key in every project state) and R20 (a guest who cannot be removed on a
    closed project) go to the webhook and portal reviews.
 
+(R-D35) The bounded board adds no surface: a layout rule in the library and one prop in projects-ui; no request, data, copy or
+permission changes. The flag stays YES for the plan as a whole.
+
 ---
 
 ## Delivery order
@@ -693,6 +904,35 @@ Each step is green on its own.
    (R-D33), and the add's desk row re-check (R-N3, P12).
 3. **projects-ui:** Desk card, mark, filter, owner picker. The card includes the closed-project controls (R-D32) and takes the
    version from the guest answers (R-D33). It ships after step 2, so it never meets a `204` from `DELETE …/guests`.
+4. **(R-D35) `@operai/ui`, then `projects-ui`: the bounded board.** Independent of steps 1 to 3: no backend, no contract, no
+   data. In one task, in this order:
+   - the library: `Board`'s `bounded` and `canAutoScroll`, the `.board-bounded` rules (values from design.md S11) and the
+     reworded comment in `tokens.css`, `Board.test.tsx`, the `Bounded` story, design-system.md § Board and README.md § Board
+     (§ API contracts);
+   - projects-ui: `TaskBoard` passes `bounded={mode === 'project'}`, with the `TasksCard.test.tsx` and `MyTasksPage.test.tsx`
+     cases;
+   - **a changeset** of its own, beside the three `service-desk-base-*.md`: `@operai/ui: minor` (a new `Board` prop and its
+     rules; `operai-ui` is a Changesets package in `lerna.json`), `@operai/shell: patch` (it now carries the rules; no source
+     change) and `@operai/projects-ui: patch` (the project page's board is bounded);
+   - **`infra/README.md` § Service desk release**, which says today that the shell and `@operai/ui` do not change: a `shell` row
+     ("no source change; built from the release commit, whose `tokens.css` holds the bounded board's rules"), the confirm check
+     below, one "What a wrong order does" row (either one live alone shows today's board) and one rollback line (either one rolled
+     back alone returns today's board, nothing else).
+
+   **Release.** The shell has no source change, but it must be built from the commit that changes
+   `operai-ui/src/styles/tokens.css`, because the suite's one stylesheet is the shell's (as infra/README.md § Project hours
+   release already states for the consumption bar). The shell and projects-ui may go live in either order (P13, R25); the bounded
+   board appears once both are. Before AC-6.9 to AC-6.11 are called live, confirm the live sheet:
+
+   ```bash
+   for css in $(curl -s https://operai.welld.io/ | grep -oE '/assets/[^"]+\.css'); do curl -s "https://operai.welld.io$css"; done | grep -c 'board-bounded'   # 1 or more
+   ```
+
+   `0` means the live shell predates the rules: redeploy it from the release commit. crm-ui compiles the new `Board` at its next
+   build and is unchanged in behaviour (`bounded` off; no list is ever a scroll container there).
+
+   The e2e rows go into T14, still open, which then also depends on this step. The task re-sync adds the step as a task and to
+   T16's dependencies.
 
 Each app's changeset goes with its step.
 
@@ -715,6 +955,24 @@ Each app's changeset goes with its step.
     read `unknown`, which ADR 20261221 and ADR 20261126 (a host says unknown) keep for an owner that could not answer, and D34
     promises the state.
   - **A resolve flag that asks projects-api for states without labels.** A second answer shape, for one consumer.
+- **user (2026-12-22; R-D35):** the bounded board is built inside the desk branch, as step 4 of this plan, not as a separate change
+  (the user's answer; D35 records the alternatives).
+- **reading (R-D35):** "the board's height stays at the bound the design states and does not grow with the number of loaded
+  cards" (AC-6.9) is read with design.md S11: the bound is each lane's card list's, and the board is the tallest lane's header,
+  list and footer. It does not grow with the cards; it may shrink when a lane loses its header note or a footer button (Show
+  older). The e2e asserts exactly that (equal after more cards, not taller after Show older).
+- **choice (R-D35):** the bound is a class with its values in `tokens.css`, switched by `bounded?: boolean`, not a length prop
+  (P13: either deploy order shows today's board; no inline style).
+- **choice (R-D35):** a lane's card list is left out of pointer auto-scroll (`canAutoScroll`). *Rejected:* leaving dnd-kit's
+  default, under which a press near the edge of a scrolled list can scroll that list under the card before the first collision
+  (R28). A list never needs to scroll during a drag, because a card is dropped on a lane, not placed in a list. design.md S11's
+  drag row ("dragging near a list's edge auto-scrolls it") describes the default this replaces; reported for design.md to align.
+- **choice (R-D35):** the real-browser checks are a `test.describe` in T14's `shell/e2e/service-desk.spec.ts`, on a project
+  seeded for them. *Rejected:* a new e2e file. This repo keeps one e2e file per spec (as `activities-projects.spec.ts` for
+  specs/20261110-activities), T14 is still open, and the spec's QE gate runs that file.
+- **not decided here (R-D35):** design.md's open questions Q1 (the value), Q2 (`scrollbar-gutter`) and Q3 (G9, scroll a moved card
+  into view) are the user's through the design; the plan copies whatever S11 states for Q1 and Q2 and adds nothing for Q3 (R27).
+  Q4 is the spec wording below.
 
 ---
 
@@ -727,6 +985,12 @@ Each app's changeset goes with its step.
   AC-5.4 in `service-desk-portal` and AC-7.2 in `service-desk-webhook`.)*" The plan tests that reading: the base proves the change
   is stored and touches no open ticket; the portal and webhook plans prove the assignment after a change.
   *Applied:* the spec carries this annotation since its re-approval on 2026-12-22.
+- **AC-6.9 (wording, R-D35; design.md G8 and Q4 say the same).** *The AC says:* "the sections of the page below the Tasks card
+  (Hours, Meetings, Desk)". *What the code shows:* on this branch the project page is Details, Hours, Team, Desk, Tasks, Meetings,
+  then the purchase order or terms card (`projects-ui/src/pages/ProjectDetailPage.tsx`, one column). Hours and Desk are above the
+  Tasks card; the sections below it are Meetings and the purchase order or terms card. The criterion's rule does not depend on
+  the list, so the plan tests the sections actually below (the Meetings card, AC-6.9 row) and does not plan around the AC.
+  *Proposed wording:* "(Meetings, and the purchase order or terms card)". *Not applied:* the spec is the user's.
 
 ---
 
@@ -749,9 +1013,15 @@ Accepted in the spec's frontmatter (`specs/20261221-service-desk/spec.md`, `enve
 C1 (the guest principal), C4 (the system caller into activities-api) and C5 (the standalone portal) are in the portal plan, C2 (the
 webhook key) in the webhook plan.
 
+R-D35 adds no candidate. The bounded board is a variant of a library component, inside ADR 20261031 (the library), 20261114 (its
+delivery through the shell) and 20261031 (one styling dialect); it constrains nothing beyond one optional prop, which a later
+board may use or not. A second bound, or a board that must scroll as a whole, would be a library decision then, not an ADR now.
+
 ## Glossary candidates
 
 - **list entry**: one address on one desk's list, with an optional name per desk; removed, never deleted (A6, A8).
+
+R-D35 adds none: "bounded" names a component variant, not a domain term.
 
 ## Self-critique
 
@@ -784,3 +1054,20 @@ Review pass (R-B3, R-D34, R-N1, R-N2, R-N3, 2026-12-22), one pass over the chang
 - Kept deliberately: the `ids` lookup still asks projects-api about the guest (§ Decisions, reading R-D34), against the review's
   "ideally none", because D34 keeps the state.
 - Kept deliberately: P12 rejects locking the project row in deactivation; the desk row's lock orders the two.
+
+Amendment pass (R-D35 and the correction, 2026-12-22), one pass over the changed sections:
+- Fixed: the first shape was a length prop written as an inline `max-height` (the `minLaneWidth` shape). The remote compiles
+  `Board` and the live shell supplies its rules, so against an older shell the box would be capped with no overflow rule and its
+  cards drawn over what follows. The bound is now a class whose rules are all in `tokens.css` (P13, R25).
+- Fixed: the plan first bounded the lane, with three flex rules. design.md S11, written alongside, bounds the list for a reason the
+  plan did not weigh (the number of cards in view would vary with each lane's footer); the plan now takes the list and S11's box,
+  and lists the lane as rejected.
+- Fixed: the AC-6.9 e2e first asserted "the same height after Show older", which fails by design (Show older removes the Done
+  lane's note and button); it now asserts "equal after more cards are loaded, not taller after Show older".
+- Fixed: AC-6.11's e2e first dragged the last card of a scrolled list, where the list is already at its end and cannot scroll;
+  it now drags the topmost visible card, where dnd-kit's auto-scroll would act, so R28's check can fail.
+- Fixed: AC-6.9 names Hours and Desk as below the Tasks card; the code has them above. Reported as a wording amendment, and the
+  test reads the Meetings card, which is below.
+- Kept deliberately: no value is chosen here (design.md S11's, with its Q1 and Q2 open), and the plan departs from S11 in one
+  place, the list's auto-scroll during a drag, stated in § Decisions for design.md to align.
+- Kept deliberately: security NO for this amendment (no request, data or permission changes); the plan's flag stays YES.
