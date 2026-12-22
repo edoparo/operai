@@ -108,3 +108,11 @@ It is drift: amend the spec/plan and re-sync tasks — do not quietly edit the c
 - assumption: the code is taken by pattern from the event message (SQLSTATE, else a `P\\d{4}` code, else `unknown`) because Prisma's log event has no code field (verified by a probe: message, target, timestamp only); the message itself is never printed — where: `projects-api/src/lib/db.ts`
 - scope: `projects-api/src/index.ts` global `onError` prints `console.error("[uncaught]", err)`, which reprints a raw Prisma message for any route that lets one escape; the desk routes rethrow a generic error (sentinel proves it) and no other route writes guest data today, so it is not a current leak; left for the security review to rule on — where: `projects-api/src/index.ts:106`
 - default: routine — `$on` typing cast, test fixtures (2)
+
+## T18 · frontend-dev · 2026-12-22
+- reinterpretation: the `revealInList` tests set `scroll-padding-top` and `scroll-padding-bottom` inline instead of the shorthand `scroll-padding-block` the plan names, because jsdom does not expand the shorthand while a browser's computed style does; the helper reads the longhands — where: `projects-ui/src/lib/revealCard.test.ts`
+- default: `focusMovedCard` scrolls the page only for a card that took the focus; its "wholly in the window" check covers all four edges, so in a window narrower than the lane it may also scroll the board sideways — where: `projects-ui/src/lib/revealCard.ts`
+- default: `focusVisible` is passed through a locally typed `FocusOptions & { focusVisible?: boolean }` (not in TypeScript's lib) — where: `projects-ui/src/lib/revealCard.ts`
+- default: the pointer-source library test drives dnd-kit with synthetic `MouseEvent`s carrying `isPrimary` (jsdom has no `PointerEvent`), the card focused first so the stubbed overlay sits over it — where: `operai-ui/src/board/Board.test.tsx`
+- scope: the reveal test fixtures live in the test file itself, since a new `projects-ui/src/test-support/` file was not needed — where: `projects-ui/src/components/TasksCard.reveal.test.tsx`
+- default: routine — names, story fixtures, test wording (3)
