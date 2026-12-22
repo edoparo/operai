@@ -48,7 +48,8 @@ Decision ledger: `ledger.md`
 > criteria: 24 to 26. **Correction to AC-6.9** (not a scope change): its list of the sections below
 > the Tasks card named "Hours, Meetings, Desk", but on the project page Hours, Team and Desk sit
 > above the Tasks card; the sections below it are the Meetings card and the purchase order or terms
-> card, and AC-6.9 now says so. Re-approved by the user on 2026-12-22.
+> card, and AC-6.9 now says so. Re-approved by the user on 2026-12-22. D38 (2026-12-22, user)
+> narrows AC-6.12 and AC-6.13 to a moved card the lane has loaded.
 
 ## Problem
 
@@ -172,9 +173,11 @@ tickets, so that they are handled like the rest of the project's work.
   card is fully visible inside its new lane's scrolling area, scrolled there if it was not (D37).
   When the server refuses the move, the card stays in its lane and nothing more is required than
   today's refusal message.
+  *(When the server's order puts the moved card beyond the cards its lane has loaded, it is reached
+  with Load more, as today; nothing is revealed or focused (D38).)*
 - AC-6.13 Given that board, when a card is dropped in a lane with the board's keyboard drag (Space,
   ← or →, Space) and the server accepts the move, then the keyboard focus is on the moved card in
-  its new lane (D37). *(Separate from AC-6.12 because a card can be scrolled into view without being
+  its new lane, when the lane has loaded that card (D37, D38). *(Separate from AC-6.12 because a card can be scrolled into view without being
   focused and the reverse; they are two outcomes, each tested alone. A drop with the pointer and the
   drawer's move action set no focus requirement.)*
 

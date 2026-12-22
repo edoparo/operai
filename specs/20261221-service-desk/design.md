@@ -6,7 +6,7 @@ status: draft
 # Design: Service desk (base): the Desk card, the ticket mark and the ticket owner
 
 Spec: `specs/20261221-service-desk/spec.md` (approved, 26 ACs: AC-1.10 and AC-1.11, AC-6.9 to AC-6.11 (AC-6.9 corrected) and AC-6.12 and AC-6.13 added by the 2026-12-22 amendments). Plan: `plan.md` § UI surface and § API contracts (approved; the architect is amending it for D32 and D33, so this design reads the two as a `409 project_not_open` on the refused writes and a `version` in the guest write answers).
-Ledger decisions applied: D32 (a desk on a closed or cancelled project is read-only except Deactivate), D33 (guest writes answer the desk's new version), **D35** (the project page's task board has a bounded height and each lane scrolls its own cards; amended in on 2026-12-22, see F10, S11 and D-10), **D36** (the bound is `min(34rem, 60vh)` and the scrollbar's width is reserved: decided by the user at gate 2, 2026-12-22) and **D37** (a card moved on that board is scrolled into view in its new lane and, after a keyboard drop, focused; see F10 steps 7 to 11, S11 and D-11). Everything else in this file is untouched by D35 to D37.
+Ledger decisions applied: D32 (a desk on a closed or cancelled project is read-only except Deactivate), D33 (guest writes answer the desk's new version), **D35** (the project page's task board has a bounded height and each lane scrolls its own cards; amended in on 2026-12-22, see F10, S11 and D-10), **D36** (the bound is `min(34rem, 60vh)` and the scrollbar's width is reserved: decided by the user at gate 2, 2026-12-22) and **D37** (a card moved on that board is scrolled into view in its new lane and, after a keyboard drop, focused; see F10 steps 7 to 13, S11 and D-11; D38 decides a card beyond the loaded pages). Everything else in this file is untouched by D35 to D37.
 Scope: the base's surfaces in **projects-ui** only. The guest's portal, access emails, the webhook key panel and the guests
 erasure page are other specs' designs and are not drawn here. Where this design leaves a seam for them it says so (§ Seams).
 
@@ -207,14 +207,19 @@ pipeline are not entry points; they do not change.
    whole and a hint of the neighbour shows). If the card is already fully inside, nothing scrolls. If it is above the box the list
    scrolls up to it, if below, down to it (the nearest edge, never centred); the jump is instant, with no smooth scrolling, so reduced
    motion has nothing to switch off. A card taller than the box (only on a viewport under about 300 px high) is shown from its top.
-   Only that one list moves: not the page, not the other lanes' lists, not the board's sideways scroll. The lane is on screen
-   already in every case (the person just dropped on it, or the drawer was opened from the board), so the page needs no move; a lane
-   partly under the window's edge keeps the card visible in the **list**, which is what AC-6.12 states.
+   The reveal itself moves only that one list: not the page, not the other lanes' lists, not the board's sideways scroll. The lane is
+   on screen already in every case (the person just dropped on it, or the drawer was opened from the board), so the reveal needs no
+   page move; a lane partly under the window's edge keeps the card visible in the **list**, which is what AC-6.12 states. The one
+   exception is the focused card after a keyboard drop (step 8, D37).
 8. **(AC-6.13, D37) An accepted keyboard drop focuses the card.** After step 7's scroll, the moved card takes the keyboard focus with
    its ordinary visible ring, which the list's 4 px padding keeps whole. The pointer drop and the drawer's action set no focus (the
    AC asks none): after a pointer drop the focus is wherever it is today. Focus is moved only if it is still on the card that was
    picked up (its old element), or nowhere (the page's body); if the person has already moved to another control while the lists
-   were being read, it stays there and the card is still revealed.
+   were being read, it stays there and the card is still revealed. **Exception to "only the list moves" (D37, plan P14):** if, after
+   the reveal and the focus, the focused card is not wholly inside the window (only possible when the list's lower part is under the
+   window's edge), the page moves the least needed to show it (nearest edge, instant), so that the focus is never off screen
+   (WCAG 2.4.11 Focus Not Obscured, and 2.4.7). The list, already right, is left as it is. This happens only after a keyboard
+   drop and only when the focus was given; a pointer drop, the drawer and a card the focus was not given to never move the page.
 9. **With the drawer open** (the move was its Start / Stop / Complete / Reopen): the card is scrolled into view in its list **behind**
    the drawer, so it is already visible when the drawer closes, and **focus stays in the drawer** (the person is still working
    there; the button's own label and state follow the re-read as today). Closing the drawer returns focus to the card in its new
@@ -225,7 +230,7 @@ pipeline are not entry points; they do not change.
     reveal belongs to the accepted move that asked for it and is dropped if that move fails.
 11. **The moved card is not among the loaded cards after the re-read** (the destination lane has more tasks than its loaded pages,
     and the server's order puts the card beyond "Load more"): there is nothing to reveal; nothing scrolls, no focus moves, and no
-    message or banner is added to the confirmation. The person can reach the card with "Load more". (Question Q5.)
+    message or banner is added to the confirmation. The person can reach the card with "Load more". (Decided by D38: nothing is revealed or focused, no message; the card is reached with Load more, as today.)
 12. **What a screen reader hears** needs nothing new. Three things already speak: at the drop, the board's own announcement
     (`copy.dropped`: "<card> dropped on <lane>", in the app's words); after the accepted write, the polite confirmation above the
     board (`Saved`, `role="status"`, "Task started."); and after a keyboard drop, focus on the card reads the card's name
@@ -233,8 +238,11 @@ pipeline are not entry points; they do not change.
     region, no "moved to position N" line, no new string. Reveal alone (pointer drop, drawer) is silent by design: it is a visual
     cue for a sighted person, and the lane's count and the confirmation already say the move happened. Watch for one thing in QE with
     a real screen reader: that the focus move does not cut the polite "Task started." short (check 11).
-13. A second move made before the first one's re-read has landed replaces the first: only the latest accepted move reveals (and,
-    for a keyboard drop, focuses) its card. A re-read for any other reason (Load more, Show older, Tickets only, the hours event, a
+13. A second move made before the first one's re-read has landed replaces the first: only the latest **started** move may reveal
+    (and, for a keyboard drop, focus) its card (D37, plan P14). A move drops any pending reveal when it starts, so a second move the
+    server then refuses, whose stale re-read lands afterwards, never reveals the first card while the refusal shows (step 10). The
+    cost, accepted: a first move whose re-read had not landed when a second, refused one started is not revealed. A re-read for any
+    other reason (Load more, Show older, Tickets only, the hours event, a
     reload) reveals and focuses nothing.
 
 ### Data flow: the desk's version (D33, replaces gap G2)
@@ -265,7 +273,8 @@ each guest write; no screen changes.
 - **D37 (AC-6.12, AC-6.13):** both have a surface, which is behaviour and not UI (F10 steps 7 to 13, S11 rows and QE checks 7 to
   12): a scroll position and a focus target. No new copy, string, icon, ARIA name or live region (F10 step 12). The two things F10
   adds that no AC states are kept because each prevents a defect of the AC taken literally: the "focus only if it is still where the
-  drop left it" guard (D-11) and "the latest move wins" (step 13).
+  drop left it" guard (D-11) and "the latest started move wins" (step 13). A third, the page moving for a focused card that is off
+  the window (step 8), is a consequence of WCAG 2.4.11, not a feature.
 - **Not designed, by scope:** the access email's outcome in the add dialog, the key panel, anything a guest sees.
 
 ---
@@ -486,12 +495,12 @@ inventory):
 | "Load more" in flight or failed | The button's busy label and the existing warning line sit in the footer, which does not scroll. New cards append below the viewport of the list; the scroll position is kept. |
 | Re-read after a write (`refreshing`) | Cards stay mounted, so each lane's scroll position is kept. |
 | A card being dragged | The overlay is the library's `DragOverlay`, drawn over the page, never inside a list, so no overflow clips it. The picked-up card stays in its list, dimmed. The drop highlight (`data-drop`) is on the whole lane (`section`), which the bound does not touch: the border and `--acc-lo` fill cover header, list and footer. A refused lane is dimmed as a whole. **Dragging near a list's edge does not scroll the list**: the board keeps the drag library's auto-scroll off the card lists (plan P13, R28), because a card is dropped on a lane, never at a position inside a list, so no list has a reason to move under a held card (the page and the board's sideways scroll still auto-scroll as before). To drop into a part of a lane that is not in view, the person releases the card over **any part of the lane**: the whole lane is the drop target, the card lands where the server orders it, and the board then brings it into view (the next row). Nothing has to be scrolled first. |
-| An accepted move (pointer drag, keyboard drag or the drawer's Start / Stop / Complete / Reopen) (AC-6.12, D37) | After the re-read puts the card in its new lane, that lane's list scrolls so the whole card is inside the list's visible box, **only if it was not**; the **nearest edge** is used (a card below the box ends 8 px above the bottom edge, one above it 8 px below the top edge: the list's own `scroll-padding-block`), never centred; the jump is instant (computed `scroll-behavior` stays `auto`, no animation added, so reduced motion needs nothing). Only that list moves: not the page, not another lane's list, not the board's sideways scroll. A lane at or under the bound has nothing to scroll and does nothing. The card's ring is whole (the 4 px padding). |
-| An accepted **keyboard** drop (AC-6.13, D37) | After the reveal above, the moved card has the keyboard focus, drawn with the existing ring (2 px outline, 2 px offset, whole inside the 4 px padding). Not given if focus has already left the picked-up card for another control. A pointer drop and the drawer set no focus. |
+| An accepted move (pointer drag, keyboard drag or the drawer's Start / Stop / Complete / Reopen) (AC-6.12, D37) | After the re-read puts the card in its new lane, that lane's list scrolls so the whole card is inside the list's visible box, **only if it was not**; the **nearest edge** is used (a card below the box ends 8 px above the bottom edge, one above it 8 px below the top edge: the list's own `scroll-padding-block`), never centred; the jump is instant (computed `scroll-behavior` stays `auto`, no animation added, so reduced motion needs nothing). The reveal moves only that list: not the page, not another lane's list, not the board's sideways scroll (the one page move is the focused card of a keyboard drop, next row). A lane at or under the bound has nothing to scroll and does nothing. The card's ring is whole (the 4 px padding). |
+| An accepted **keyboard** drop (AC-6.13, D37) | After the reveal above, the moved card has the keyboard focus, drawn with the existing ring (2 px outline, 2 px offset, whole inside the 4 px padding). Not given if focus has already left the picked-up card for another control. A pointer drop and the drawer set no focus. **If the focused card is then not wholly inside the window** (only possible when the list's lower part is under the window's edge), the page moves the least needed to show it (D37, plan P14; WCAG 2.4.11): the one case where the page moves, and only after a keyboard drop. The reveal itself still moves only the list. |
 | An accepted move **from the drawer** (D37) | The card is revealed in its list behind the drawer; **focus stays in the drawer**; the lane's scroll position behind it is the new one; closing the drawer returns focus to the card (existing rule), already in view. The drawer covers part of the board, so "visible" is the list's own box, checked with the drawer closed. |
 | A **refused** move (D37) | The card stays in its lane; no list scrolls; focus is unchanged; today's refusal banner (`moveFailedTitle`, an alert) above the board and, for stale flags, today's re-read, which reveals and focuses nothing. |
-| The moved card **is not among the loaded cards** (D37) | The destination lane's loaded pages do not include it (the server's order puts it beyond "Load more"): nothing to reveal, nothing scrolls, no focus moves, no message beyond today's confirmation. "Load more" gets to it (Q5). |
-| The move's re-read **fails** (D37) | Today's board failure state applies unchanged (`TaskListFailure` with Retry); the pending reveal is dropped, never applied to a later, unrelated read. |
+| The moved card **is not among the loaded cards** (D37) | The destination lane's loaded pages do not include it (the server's order puts it beyond "Load more"): nothing to reveal, nothing scrolls, no focus moves, no message beyond today's confirmation. "Load more" gets to it (decided by D38). |
+| The move's re-read **fails** (D37) | Today's board failure state applies unchanged (`TaskListFailure` with Retry); the pending reveal is dropped, never applied to a later, unrelated read. A move that starts later also drops it (the latest started move wins, F10 step 13). |
 | The drawer open | The page's scroll is locked and the drawer is over the board; lane scroll positions are kept; on close the card takes focus and is scrolled into view if it moved. |
 | 360 px | The board keeps scrolling sideways (3 lanes of at least `14rem`); the bound is vertical and applies to each lane as before. `60vh` limits a lane to under two thirds of the screen, so a vertical swipe outside a lane still scrolls the page. |
 
@@ -519,24 +528,28 @@ lane (or 12 done tasks and "Show older"):
 lane** (14 plain cards are about 1 370 px, more than two screens of the 544 px list, so a card cannot be inside both the top-scrolled
 and the bottom-scrolled view of it; the server's order of a moved card is therefore not assumed) and at least one task in the source
 lane. Below, "in the list's box" means: the card's bounding box lies at least 4 px inside the list's (`ul.board-cards`) visible box on
-every side (so the ring is whole). Note, before each move, `window.scrollY`, the board's `scrollLeft` and every other list's
-`scrollTop`.
+every side (so the ring is whole). Note, before each move, `window.scrollY`, the board's `scrollLeft` and the `scrollTop` of the **third** list, the
+lane that is neither source nor destination (D37: the source list may shorten by the card it lost, and a banner inserted above the
+board moves the page through scroll anchoring, neither of them the reveal), and turn the page's scroll anchoring off for the test
+(`html { overflow-anchor: none }`). Every list of the board is in the window when the move is made.
 
 7. **Pointer drop, card out of view (AC-6.12).** Scroll the destination list to its top, move a card from the other lane onto it by
    dragging (release over the lane's title, then repeat releasing over its list); after the re-read the moved card (found by its
    test id) is in the list's box. Repeat with the destination list scrolled to its **bottom**. In one of the two runs the card was
    outside the box before the move and the list's `scrollTop` changed; in the other it may not have. `window.scrollY`, the board's
-   `scrollLeft` and the other lists' `scrollTop` are unchanged in both. The jump is instant (no intermediate `scrollTop` values
+   `scrollLeft` and the third list's `scrollTop` are unchanged in both. The jump is instant (no intermediate `scrollTop` values
    observed over 100 ms).
 8. **Keyboard drop (AC-6.12, AC-6.13).** Tab to a card in the source lane, Space, → (or ←), Space. After the re-read:
    `document.activeElement` is the moved card (its test id), `:focus-visible` matches, its computed outline is 2 px with a 2 px offset,
-   and it is in the list's box. Repeat with the destination list scrolled to top and to bottom, as in check 7.
+   and it is in the list's box. `window.scrollY` is unchanged here too while every list is in the window; with the list's lower part
+   under the window's edge, the card is wholly inside the window afterwards and the page moved only as far as that took (D37).
+   Repeat with the destination list scrolled to top and to bottom, as in check 7.
 9. **Drawer (AC-6.12).** Open a card, press Start (or Complete, Stop, Reopen) whose destination list is scrolled away from where the
    card will land. After the re-read: `document.activeElement` is still inside the drawer; close the drawer: focus is on the card,
    which is in the list's box, with no scroll caused by the close. A pointer drop sets no focus requirement: the check does not
    assert one.
 10. **Refusal.** Make a move the server refuses (a task with an open blocker, or a task another session completed meanwhile): the
-    refusal banner shows, no list's `scrollTop` changed, focus is where it was before the refused attempt (for a keyboard drop,
+    refusal banner shows, no list's `scrollTop` changed (the source list may shorten only if the stale re-read removes a card), focus is where it was before the refused attempt (for a keyboard drop,
     whatever today does: record it with the check, do not invent a target), and nothing was revealed after the re-read of a stale
     refusal.
 11. **Screen reader and a card beyond the loaded pages.** With a screen reader on a keyboard drop: it speaks the drop
@@ -579,7 +592,7 @@ Library in use: **`@operai/ui`** (`operai-ui/`, consumed as a Module Federation 
 | Filter and desk announcements | `VisuallyHidden live` |
 | Board, card, drawer | `Board` (`@operai/ui/board`), `TaskCard`, `TaskDrawer`, unchanged except the rows above |
 | Bounded lane (D35) | **Extension of `Board`, not a new component:** one optional boolean property (name left to the plan, here `boundedHeight`) that adds a `board-bounded` modifier to the `.board` element, and the `.board-bounded .board-cards` rules of S11 in `operai-ui/src/styles/tokens.css`. Justification: no existing component can limit a lane's list (the lane markup is the library's), and a style written in projects-ui would restyle a library component, which the design system forbids. `TaskBoard` passes it for `mode === 'project'` only; `PipelineBoard` and My tasks do not. A story with 20 cards and a test (the modifier and the property) go in the same change, as the library's rule asks. |
-| Moved card revealed and focused (D37) | **No component, no library change, no new string.** Behaviour in `TaskBoard` (`projects-ui/src/components/TaskBoard.tsx`), which already owns `move`, the re-read (`lists.reload`) and the drawer's `onWritten`: it remembers the one accepted move (card id, and whether it came from a keyboard drop) and, once the re-read has put the card in the DOM, scrolls its list and, for a keyboard drop, focuses it. `Board` keeps only reporting `onMove`; it needs no new property (`onMove` does not say how the drop was made, so the app must learn "keyboard" from the board: if the plan finds it cannot, the one addition is an optional `source: 'pointer' \| 'keyboard'` argument to `onMove`, which is the plan's call, not a design change). The 8 px room is the list's own `scroll-padding-block` (S11), so no number is repeated in TypeScript. |
+| Moved card revealed and focused (D37) | **No new component, no new string; the library's only change is that `onMove` argument.** Behaviour in `TaskBoard` (`projects-ui/src/components/TaskBoard.tsx`), which already owns `move`, the re-read (`lists.reload`) and the drawer's `onWritten`: it remembers the one accepted move (card id, and whether it came from a keyboard drop) and, once the re-read has put the card in the DOM, scrolls its list and, for a keyboard drop, focuses it. `Board` keeps only reporting `onMove`; it needs no new property (`onMove` did not say how the drop was made: the plan adds the one argument, `source: 'pointer' \| 'keyboard'`, to `onMove` (R-D37, P14, Q6 answered); `Board` gains no property). The 8 px room is the list's own `scroll-padding-block` (S11), so no number is repeated in TypeScript. |
 | Desk data | new `lib/deskApi.ts` (typed calls through `requestJson`, like `projectsApi`) and a `useDesk` hook over `useResource` |
 
 **Reuse vs NEW:** 0 NEW library components (D35 adds one property and one CSS modifier to `Board`, above; D37 adds nothing to the library); 0 NEW icons (the "Ticket" badge carries its meaning in text, the other glyphs are
@@ -686,7 +699,7 @@ while busy, backdrop ignored while a form holds input).
 | **Tickets only** | One tab stop, Space toggles, focus stays on the checkbox while the board reloads. | Real `<input type="checkbox">` with a visible `<label>`; the result is announced once, after the read, in a `VisuallyHidden live` region ("Showing tickets only."); the board's loading line ("Loading tasks…") is already polite. The checkbox carries `aria-controls` naming the board. |
 | **Task form, Ticket for** | Plain select after Assignee in the existing tab order. A disabled select is out of the tab order, so its reason is the hint text in reading order, not a tooltip. | Label, hint (including "cannot be changed once saved"), error and `aria-invalid` through `Field`. "(no longer on the list)" is in the option's text. The read-only owner on edit is a `FactList` row. |
 | **Bounded task board** (D35) | Tab order is unchanged: each card is one tab stop, lane by lane. A card below the fold takes focus and the browser scrolls it into view inside its lane (`scroll-padding-block: 8px`, so the whole 4 px ring shows). With focus on a card, the up and down arrows, Page Up and Page Down scroll the lane (checked: down arrow moved it 40 px); Space is the board's pick-up key and is not used for scrolling; during a keyboard drag only the left and right arrows are taken. The scroll box is **not** a tab stop and has no `tabindex`: it only scrolls when it holds two or more cards, each focusable, which satisfies the scrollable-region rule (axe `scrollable-region-focusable`); an empty lane has no scroll box; a tab stop on each of three lists would add dead stops. | No new role, name or live text. The lane's `section` already carries `aria-label` (its context), the list stays a `ul`, the cards stay `role="button"` named by `taskCardLabel`. The "N more tasks loaded" line (existing `LoadMore` announcement) says that cards arrived below the fold. The partly visible card is a visual cue only; it is not relied on for the count (the lane's count is). Reduced motion: nothing animates here (the lane's `scroll-behavior` is `auto`; no smooth scroll is added; the drop highlight's existing 0.15 s transition is the library's). Contrast: no colour added. |
-| **Moved card: reveal and focus** (AC-6.12, AC-6.13, D37) | **Keyboard drag:** Space picks up, ← / → chooses the lane, Space drops (unchanged); after the accepted write and the re-read, focus is on the moved card in its new lane, so the next Tab goes to the next card of that lane, Shift+Tab to the previous one, and ↑ / ↓ scroll that lane. The card is already inside the list's box with its whole ring (list padding and `scroll-padding-block`). The focus is **not** taken from a control the person has already reached (D-11). **Pointer drop:** no focus change asked. **Drawer:** focus stays on the drawer's controls while the card is revealed behind it; Escape or Close returns it to the card (existing rule). **Refused:** nothing moves, today's alert is read. **Card beyond the loaded pages:** focus is not moved (there is no element). | No new live region and no new string (F10 step 12). The existing sources speak, in order: the board's own `dropped` announcement at the drop (names the card and the lane), the polite `Saved` confirmation after the write ("Task started."), and, after a keyboard drop, the card's accessible name on focus (`taskCardLabel`) inside the lane's `section` whose `aria-label` names the lane. The reveal is silent (a visual cue only). Instant scroll: nothing animates, so `prefers-reduced-motion` needs no branch. The focus ring is the library's (2 px outline, 2 px offset; the same box as D35), so contrast and thickness are unchanged. |
+| **Moved card: reveal and focus** (AC-6.12, AC-6.13, D37) | **Keyboard drag:** Space picks up, ← / → chooses the lane, Space drops (unchanged); after the accepted write and the re-read, focus is on the moved card in its new lane, so the next Tab goes to the next card of that lane, Shift+Tab to the previous one, and ↑ / ↓ scroll that lane. The card is already inside the list's box with its whole ring (list padding and `scroll-padding-block`). The focus is **not** taken from a control the person has already reached (D-11). **Pointer drop:** no focus change asked. **Drawer:** focus stays on the drawer's controls while the card is revealed behind it; Escape or Close returns it to the card (existing rule). **Refused:** nothing moves, today's alert is read. **Card beyond the loaded pages (D38):** focus is not moved (there is no element) and nothing is said. **Keyboard drop, focused card off the window:** the page moves the least needed to show it (F10 step 8). | No new live region and no new string (F10 step 12). The existing sources speak, in order: the board's own `dropped` announcement at the drop (names the card and the lane), the polite `Saved` confirmation after the write ("Task started."), and, after a keyboard drop, the card's accessible name on focus (`taskCardLabel`) inside the lane's `section` whose `aria-label` names the lane. The reveal is silent (a visual cue only). Instant scroll: nothing animates, so `prefers-reduced-motion` needs no branch. The focus ring is the library's (2 px outline, 2 px offset; the same box as D35), so contrast and thickness are unchanged. |
 
 Contrast: only token utilities and library components are used (`text-soft`, `text-text`, `Badge`, `Banner`, `StatusBadge`);
 no colour is written, so both themes are the library's (design-system § Colour). No `--muted` for readable text. Motion: none
@@ -731,13 +744,13 @@ added. Check both themes in the Storybook page stories the project already uses 
   The spec now names the Meetings card and the Purchase order or Terms card, which is what the board's QE check (S11, check 2)
   reaches. Nothing left to do in the design.
 - **G9. Resolved by D37 (AC-6.12, AC-6.13).** Where a card goes after a move: it is scrolled into view in its new lane (nearest
-  edge, instant, list only), and after a keyboard drop it is focused (F10 steps 7 to 13, S11 rows, D-11). Residual, asked as Q5: a
-  moved card beyond the loaded pages cannot be revealed or focused.
+  edge, instant, list only), and after a keyboard drop it is focused (F10 steps 7 to 13, S11 rows, D-11). Residual, decided by D38: a
+  moved card beyond the loaded pages is neither revealed nor focused, with no message.
 - **G10. Out of this feature (new non-goal, D37's scope line).** Clicking "Show older" unmounts the button and focus falls to the
   page. Not designed, not changed; recorded only so a later change finds it.
 - **G11. Out of this feature (same non-goal).** A keyboard user Tabs through every card of a lane before reaching the next. Not
   designed, not changed.
-- **G12. Not covered by the spec (asked as Q5 and Q6).** See the open questions below.
+- **G12. Not covered by the spec (Q5 and Q6, both closed).** Q5 by D38, Q6 by the plan: see the open questions below.
 
 ---
 
@@ -776,10 +789,11 @@ added. Check both themes in the Storybook page stories the project already uses 
   already exist, not prose. No NEW component, string, icon or token. Not found, so not claimed: the behaviour on a real board (not
   rendered, see the revision note), and how screen readers treat a focus move right after a polite status (check 11 is the only way
   to know).
-- **Open questions that remain:** **Q5** a card moved into a lane and placed by the server beyond "Load more" cannot be revealed or
+- **Pass for R-D37's alignment (2026-12-22):** the three departures the plan reported are now in F10 steps 7, 8 and 13, the S11 rows and QE checks 7, 8 and 10 (latest started move; page moves least for a focused card off the window, the reveal itself list-only; third list only, anchoring off). Q5 and Q6 closed by D38 and the plan. Not checked: a real render.
+- **Open questions that remain:** none for D37. *(Both are closed below; their text is kept.)* **Q5** a card moved into a lane and placed by the server beyond "Load more" cannot be revealed or
   focused (AC-6.12 and AC-6.13 say "visible" and "focus on the moved card" and assume it is loaded): is "nothing happens, no message"
   acceptable, or should the keyboard-drop focus go somewhere (the destination lane's "Load more", or its title) and the person be told
-  the card is further down? **Q6** `onMove` does not say how a drop was made (pointer or keyboard). If the plan cannot tell it
-  from the board's events, `Board`'s `onMove` gains one optional argument (F10 step 8; inventory row): a library change that D37's
-  plan must then include. **Closed:** Q1 and Q2 by D36 (the bound `min(34rem, 60vh)`, `scrollbar-gutter: stable` kept), Q3 by D37
-  (G9), Q4 by the spec's correction of AC-6.9 (G8).
+  the card is further down? **Q6** `onMove` did not say how a drop was made (pointer or keyboard). Answered by the plan (R-D37, P14): `onMove` gains a third
+  argument, `source: 'pointer' | 'keyboard'` (F10 step 8; inventory row), one library change and no new property. **Closed:** Q1 and Q2 by D36 (the bound `min(34rem, 60vh)`, `scrollbar-gutter: stable` kept), Q3 by D37
+  (G9), **Q5 by D38** (a card beyond "Load more": nothing revealed or focused, no message, reached with Load more as today;
+  the focus is not sent to Load more or the title, and no page is loaded to find it), **Q6 by the plan** (`onMove`'s `source`), Q4 by the spec's correction of AC-6.9 (G8).
