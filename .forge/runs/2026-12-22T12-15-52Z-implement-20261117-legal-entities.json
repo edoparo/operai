@@ -1,0 +1,69 @@
+{
+  "schema": "wellforge-run/v3",
+  "plugin_version": "2.83.0",
+  "run_id": "2026-12-22T12-15-52Z-implement-20261117-legal-entities",
+  "command": "implement",
+  "feature": "20261117-legal-entities",
+  "rigor": "production",
+  "rigor_recorded": null,
+  "started": "2026-12-22T11:34:22Z",
+  "finished": "2026-12-22T12:15:52Z",
+  "agents": [
+    {
+      "agent": "quality-engineer",
+      "task": "full QE round (qe-report \u00a718)",
+      "outcome": "FAIL"
+    },
+    {
+      "agent": "owasp-reviewer",
+      "task": "security review round 2",
+      "outcome": "PASS WITH NOTES"
+    }
+  ],
+  "drift_events": [],
+  "collision_events": [],
+  "env_faults": [],
+  "verdicts": {
+    "qe": "FAIL",
+    "security": "PASS"
+  },
+  "fix_rounds": {
+    "used": 0,
+    "cap": 2
+  },
+  "revisions": {
+    "qe": "f93e14d36d93584ea540d3be5656a423b20358a9",
+    "security": "f93e14d36d93584ea540d3be5656a423b20358a9"
+  },
+  "evidence": {
+    "qe": {
+      "revision": "f93e14d36d93584ea540d3be5656a423b20358a9",
+      "environment": "2.83.0",
+      "policy": "evidence-v1",
+      "scope": "full"
+    },
+    "security": {
+      "revision": "f93e14d36d93584ea540d3be5656a423b20358a9",
+      "environment": "2.83.0",
+      "policy": "evidence-v1",
+      "scope": "full"
+    }
+  },
+  "security": {
+    "notes": [
+      "S1 (low): auth, notify-api and crm-api lockfiles resolve vulnerable transitive versions (cross-spawn critical in notify-api, fast-uri, effect, mysql2, deepmerge-ts, valibot) via Prisma dev tooling, not reachable at runtime"
+    ]
+  },
+  "isolation": "own containers le-qe2-pg (:56433) and le-qe2-minio (:19101), own databases, buckets and ports, fake Resend, direnv stub, git archive and a clean clone of the revision; developer tree read only; all removed",
+  "result": "QE FAIL (D3: crm-api v1Digests.test.ts errors since d8ea679b, outside the feature) with 52/52 ACs and a clean secret scan; security PASS WITH NOTES (0 critical/high/medium, 1 low, 14 info)",
+  "notes": [
+    "D1 and D2 closed (f93e14d3, b1c077ba)",
+    "D3: d8ea679b made welldChIt.T3.ts and welldChIt.T1T3.ts interpolate values; crm-api scripts/seed-digests.ts refuses a revision with ${ (v1Digests.test.ts:65); no CI job runs crm-api tests",
+    "Security O4 (info): deal category training/licence removes the estimate gate for any deal:manage holder",
+    "Pending-owner ACs: 7.1, 7.4, 9.10, 9.13 push, 3.3, 5.5"
+  ],
+  "tokens": null,
+  "cost_usd": null,
+  "terse": false,
+  "control_run_id": null
+}

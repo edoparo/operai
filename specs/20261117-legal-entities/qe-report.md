@@ -1,5 +1,5 @@
 ---
-revision: 88a6348dfc4ae5befd896f9bc182f38924b10e59
+revision: f93e14d36d93584ea540d3be5656a423b20358a9
 scope: full
 verdict: FAIL
 date: 2026-12-22
@@ -756,3 +756,86 @@ missing release.
 2. Commit the one-line D1 fix to `shell/e2e/legal-entities.spec.ts` (in the working tree); consider asserting "Legal entities sits between Users and
    Audit" so the next Admin section does not break it again.
 3. `owasp-reviewer`: done twice already (security-review.md, security-review-2.md); no new input handling since. Not needed again.
+
+## 18. Full QE round — 2026-12-22, at f93e14d3
+
+Scope: **full**, revision `f93e14d36d93584ea540d3be5656a423b20358a9` (= origin/main). Sources: `git archive` of that commit (plus a real `git clone` at the same commit for the one test that
+needs history), never the developer's working tree. Agent: quality-engineer. Supersedes § 17 as the done-gate evidence.
+
+### 18.1 Verdict
+
+## QE verdict: FAIL (scope: full, measured at f93e14d3). One red gate, outside the feature's code (D3, the owner's CRM commit d8ea679b); every one of the 52 ACs passes and the secret scan is clean
+
+| Check | Threshold | Actual | Result |
+|---|---|---|---|
+| AC coverage (52 ACs, spec.md) | 52/52, each with an executed check | 52/52 proven (46 fully, 6 proven locally with their production confirmation pending-owner, § 18.5); 0 fail | ✓ |
+| auth `bun test` + `tsc --noEmit` (real PG 17, `CRM_TEST_DATABASE_URL` set, Tier 1 contract tests included) | 0 fail | 1813 pass, 0 fail, 0 skip (100 files); tsc 0 | ✓ |
+| crm-api `bun test` + `tsc` | 0 fail, 0 error | archive: 2432 pass, 3 skip, 0 fail, 1 error (`v1Digests.test.ts` needs `.git`, F4). **Real clone at f93e14d3, `src/offer-templates/wizardSeeds/v1Digests.test.ts`: 3 pass, 0 fail, 1 "Unhandled error between tests", exit 1** (D3). tsc 0 | ✗ (D3) |
+| notify-api `bun test` + `tsc` | 0 fail | 731 pass, 0 fail (41 files); tsc 0 | ✓ |
+| letterhead-api: fmt, clippy `-D warnings`, `cargo test --workspace --locked` (PG 17 + MinIO, `pg_dump` 17 via the container, pinned pdfium, `LETTERHEAD_REQUIRE_PDFIUM=1`) | all green | fmt 0, clippy 0, 794 pass / 0 fail / 1 ignored (api 152, pool 39, preview 21, read 15, registry 52, render 41, render_migrate 5, residue 4 (+1 ignored), write 25, engine 414, corpus 26 incl. conformance 2); `letterhead-api/` and its workflow are byte-identical to the previous round and to `e50f1ec7` | ✓ |
+| operai-ui, admin-ui, crm-ui, letterheads-ui, shell: tsc, lint, vitest | 0 fail | operai-ui 35 files / 431 tests; admin-ui 65 / 1184; crm-ui 102 / 1884 (was 101 / 1876: the owner's category work); letterheads-ui 25 / 566; shell 48 / 770; tsc 0 and lint 0 each | ✓ |
+| `react:skew`, `shared:check`, `env:doctor`, env-doctor tests, `replicas:check` | pass | 13 frontends one React; 38 shared groups in sync; "all checks passed"; 310 pass / 0 fail; 5 services at one replica | ✓ |
+| e2e of the feature through the shell, service stack (switch on) | green | 50 pass, 0 fail: legal-entities 10, legal-entities-access 5, protected-legal-details 15, crm-legal-entities 11, letterheads 9 | ✓ |
+| e2e, classic stack (`LETTERHEAD_SERVICE_ENABLED=false`) | green | crm-legal-entities 10 pass + 1 skip (the service-only overflow journey, green on the service stack) | ✓ |
+| Tier 1 immutability on real Postgres | UPDATE / DELETE / TRUNCATE refused | auth `immutability.contract.test.ts` inside the 1813; live on the e2e database after the journeys (welld_ch at version 50, welld_it at 16): UPDATE, DELETE and TRUNCATE (CASCADE too) all raise `legal_entity_version_immutable` | ✓ |
+| Dependency audit | 0 critical | `bun audit`: auth 18 (0 critical, 12 high), crm-api 6 (0 critical), **notify-api 21 (1 critical: `cross-spawn` 7.0.6 via `prisma > @prisma/dev > foreground-child`, GHSA-ghv9-86vm-4v8m, Windows-only dev CLI)**; `pnpm audit --prod`: admin-ui 3, crm-ui 1, shell 3 (high/moderate, test tooling), letterheads-ui 0, operai-ui 0; `cargo audit` 0.23.0 with the CI ignores: no vulnerability, 7 allowed warnings | finding F2 (unchanged, pre-existing, changeset `bun-services-cross-spawn-d13.md` pending); not counted ✗ |
+| CI on this revision (`gh run list --commit f93e14d3`) | green | `changeset-check` 51047070964 success; `letterhead-api` 51047070973: `changed paths` success, the test and audit jobs skipped (no letterhead file changed). The last execution of those jobs, 50918378067 at `e50f1ec7`, was green; `git diff e50f1ec7 f93e14d3 -- letterhead-api .github/workflows/letterhead-api.yml` is empty. No CI workflow runs the secret scan, SAST or the bun suites | ✓ (letterhead-api) |
+| Secret scan (betterleaks 1.10.1, the gates' `config/gates/betterleaks.toml`, the repo's `.betterleaksignore`) over `auth/src/legalEntities admin-ui/src crm-ui/src letterheads-ui/src letterhead-api/api letterhead-api/engine/src notify-api/src` | 0 findings | **0 findings** ("no leaks found"; 7.7 MB scanned). The six § 17 hits are allowlisted by fingerprint (`b1c077ba`, 8 lines in `.betterleaksignore`) | ✓ (D2 closed) |
+| SAST (semgrep with the gates' rules) | CI run on this commit | not run: the repo has no semgrep workflow and I did not choose a ruleset on my own | ADVISORY, not run |
+| Mutation (Stryker, admin-ui model files) | gate threshold at production (none configured: no `quality-mutation.yml`, no `quality.yml`) | not run: Stryker copies the package into a sandbox where the `link:../operai-ui` devDependency no longer resolves, so its initial test run fails (as in § 17); auth, notify-api, crm-api test with `bun test` (no supported tool); `cargo mutants` not installed | ADVISORY, not run |
+| Design states / a11y (design.md S1-S12, N1) | present | re-executed by the e2e: axe in light and dark, keyboard-only path, focus on the first refused control, Italian twin of every word, dialog focus in/back and announcement (AC-8.1/8.2, AC-9.6): all pass. The 320 px and contrast measurements of § 8 were not re-measured | ✓ |
+
+### 18.2 Defects and findings
+
+Defects (blocking):
+
+- **D3 (crm-api test gate red at this revision; not this feature's code; introduced by the owner's CRM commit `d8ea679b` "WellD CH SLA templates follow the Modelli di servizio SLA v1.0").**
+  Repro: in a real checkout of f93e14d3 (history present), `cd crm-api && DATABASE_URL=<a migrated crm test database> bun test ./src/offer-templates/wizardSeeds/v1Digests.test.ts`
+  prints `error: the revision interpolates a value` at `scripts/seed-digests.ts:58` (`exportedText`), called by `v1Revisions()` from `v1Digests.test.ts:65` at module load, and exits 1
+  ("Unhandled error between tests"; the three tests of the file pass). At 88a6348d the same file gave 6 pass, 1 skip, 0 fail. **Root cause:** `v1Revisions()` walks the git
+  history of `welldChIt.T3.ts` and `welldChIt.T1T3.ts` and passes every revision to `exportedText`, which refuses a template literal containing `${`. `d8ea679b` rewrote both seed
+  files so that the exported literal holds 9 interpolations each (`git show d8ea679b:crm-api/src/offer-templates/wizardSeeds/welldChIt.T3.ts | grep -c '\${'` = 9; its parent and
+  `33ebd929` have 0), so the first revision that has them is now in the walked history. `d8ea679b` also edited `v1Digests.test.ts` (2 lines) but not `seed-digests.ts`. No CI job runs
+  crm-api's tests, which is why nobody saw it. It does not touch registry reading, the dropped legacy keys or the issuer lines (their suites and journeys are green), so it is
+  not a defect of this feature; it is a red deterministic gate on the revision and the row stays ✗. Fix by whoever owns that commit: let `exportedText` skip or
+  evaluate a revision with interpolations (it already skips v2 texts by `@@field EMITTENTE`; the check belongs before `exportedText`), or stop walking revisions of files that moved to
+  modules. A targeted re-run of this one file closes the row.
+
+Closed since § 17: **D1** (stale Admin strip assertion) committed in `f93e14d3`, journey green; **D2** (secret scan) allowlisted in `b1c077ba`, scan clean.
+
+Findings (non-blocking):
+
+- **F1 (environment):** the registry write limit (10 saves per person per 10 minutes by default) is raised in my own auth (`LEGAL_ENTITY_WRITE_RATE_LIMIT=1000`, `LEGAL_ENTITY_CHECK_RATE_LIMIT=1000`), as in § 17; with the defaults the second pass inside ten minutes would 429.
+- **F2:** notify-api `bun audit` critical (`cross-spawn`, Windows only, dev CLI), unchanged and known.
+- **F3:** the live rehearsals of § 4, § 6 and § 7 (notify-api down, retries, `kill -9`) were not repeated; `auth/src/legalEntities` and `notify-api/` are byte-identical to § 17's revision (`git diff --stat 88a6348d f93e14d3` over auth, notify-api, admin-ui, letterheads-ui, operai-ui is empty; shell differs by the one e2e line), so § 17's observations stand.
+- **F4:** `v1Digests.test.ts` needs a git history; from a `git archive` it errors regardless of D3.
+- **F5 (environment, setup note for the next runner):** `letterhead-api`'s `residue_nothing_of_a_document_is_kept_anywhere` scans the system temporary directories, and `/tmp` is `/private/tmp` on macOS. A scratch checkout under `/tmp` therefore puts the test's own sandbox (`target/tmp/residue-*/cwd/secret.txt`, `CARGO_TARGET_TMPDIR` is baked at compile time) inside the scanned tree and the test fails on its own planted marker (`secret-file-content`). It also fails when a cloned `target/` brings stale `residue-*` directories. Not a product defect: with the target directory outside `/tmp` (`~/.cache`, fresh, the test file touched to recompile) the test passes (1 passed, 239 s). The rest of the workspace passed in the scratch tree.
+- **F6:** `cargo test` takes about 4 minutes for that one test (a 200 s scan); budget for it.
+- **F7 (setup):** the e2e's crm-api points at letterhead-api directly (no relay needed by this feature's journeys), the e2e CRM database holds two complete `entity_profile` rows so the global setup's import (T9) had something to copy, and `E2E_SKIP_ACCOUNTING_SEED=1` / `E2E_SKIP_REFUND_ACCOUNTING_RELEASE=1` skip accounting and refund steps this feature does not use.
+- **F8:** the owner's CRM commits on main (`11491439`, `7bdcff82`, `d8ea679b`, `3ae3d193`, `5c9e113c`) were checked against this feature's CRM surfaces: crm-api suites (issuer golden, legal-entities reads, legacy legal keys dropped) green; crm-ui 1884 tests green; `crm-legal-entities.spec.ts` green on both stacks (AC-6.1 to 6.4, FU-1, FU-2).
+
+### 18.3 How it was run (isolation)
+
+Own containers `le-qe2-pg` (postgres:17, host port 56433) and `le-qe2-minio` (port 19101), both removed at the end; databases `auth_t`, `crm_t`, `crm_auth` (auth's scratch CRM copy for `import.test.ts`), `notify_t`, `act_t`, `letterhead_test` (unit) and `auth_e`, `crm_e`, `notify_e`, `act_e`, `lh_e` (e2e); buckets `letterhead`, `letterhead-test-qe22`, `crm-qe`. Throwaway secrets and a fresh RSA pair generated for the run
+(never written to a file with a key extension). Services: auth 23001, notify-api 28081 (`EMAIL_ENABLED=true`, `RESEND_BASE_URL` at the fake Resend the spec runs itself on 28999: no real email), activities-api 28087, crm-api 28084 (switch on, then off),
+letterhead-api 28088 (the binary built from the commit); shell 25173, admin-ui 25179, crm-ui 25181, letterheads-ui 25186, notify-ui 25178 (`vite preview` of builds, through a scratch Playwright config that only drops the web servers of unrelated remotes). A `direnv` stub first on `PATH`
+ran the command with my own per-service environment and loaded no envrc. No dotenv file was read (only the `.env.example` documentation files). Nothing ran on the developer's databases, the compose Postgres (:5435), the compose MinIO (:9000)
+or anything remote; the other Postgres on :5432 was not touched (auth's test preload default points at it, so every test run set `DATABASE_URL` explicitly). The developer's tree was only read (`git archive`, `git clone`, `cp -c` of `node_modules` and of `letterhead-api/target` into the scratch copy); I modified no tracked file there but this report.
+Every process I started was stopped by pid; containers, the scratch copies (`src`, `clone`, cargo-audit) and `~/.cache/le-qe2` are removed.
+
+### 18.4 AC tally
+
+52 ACs (1.1-1.5, 2.1-2.7, 3.1-3.4, 4.1-4.3, 5.1-5.5, 6.1-6.4, 7.1-7.5, 8.1-8.2, 9.1-9.17): **pass 52, fail 0**. The mapping of § 9 and § 17.4 stands and every file it names ran green in the suites of § 18.1 (auth `legalEntities` / `import` / `notices`, crm-api `legalEntities` / `issuerGolden`, cargo `registry` / `render`, admin-ui, letterheads-ui) and in the 50 + 10 journeys.
+
+### 18.5 Pending-owner (release steps; each AC is proven locally, only its production confirmation waits)
+
+- AC-7.1, AC-7.4: the real CRM data copied into the production registry, a second `--apply` changing nothing (T15-T18, T48, T49).
+- AC-9.10: the outside mailbox is `LEGAL_ENTITY_NOTICE_EMAIL`, a production setting (release step 7, T71, T87); AC-9.13's push channel (off on any local stack).
+- AC-3.3 and AC-5.5 against the production service credentials (`SERVICE_CLIENTS` holding `legal-entities:read` for crm-api and letterhead-api; T15-T18).
+
+### 18.6 Recommendations
+
+1. Fix D3 in the CRM (the owner's `d8ea679b`), then a targeted re-run of `crm-api/src/offer-templates/wizardSeeds/v1Digests.test.ts` in a real clone closes the only red row; no change to this feature is needed.
+2. `tasks.md` T44 is ticked (`b1c077ba`); the changesets of this feature are consumed.
+3. `owasp-reviewer`: done twice (security-review.md, security-review-2.md); no new input handling since. Not needed again.
+4. Consider a CI job that runs crm-api's bun tests (and in a full clone): D3 sat unseen because nothing runs them.
