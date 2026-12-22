@@ -14,7 +14,8 @@ import { strings } from '../strings'
 import { Saved } from './LoadState'
 import RecordHoursAction from './RecordHoursAction'
 import ScheduledMeetingLine from './ScheduledMeetingLine'
-import { TASK_STATE_MEANING, refName, taskState, taskStatus } from './TaskModel'
+import { TicketBadge } from './Badges'
+import { TASK_STATE_MEANING, isTicket, refName, taskState, taskStatus, ticketOwnerLabel } from './TaskModel'
 import type { TaskBoardMode } from './TaskModel'
 
 /**
@@ -146,6 +147,15 @@ export default function TaskDrawer({
 
   /** The task's facts, one labelled row each. */
   const facts: { id: string; term: string; value: ReactNode }[] = []
+  // A ticket's owner is what makes it a ticket: the first row (design S8). Its email is shown as text only, never as a link.
+  if (isTicket(task)) {
+    const owner = ticketOwnerLabel(task.ticket)
+    facts.push({
+      id: 'ticketOwner',
+      term: strings.tasks.ticket.owner,
+      value: owner.known ? owner.text : <span className="text-soft">{owner.text}</span>,
+    })
+  }
   if (mode === 'my' && task.kind === 'pre_sales') {
     facts.push({ id: 'company', term: d.company, value: task.company?.name ?? my.unknownCompany })
     if (task.deal)
@@ -204,6 +214,7 @@ export default function TaskDrawer({
     <Drawer title={task.subject} onClose={onClose} closeLabel={d.close} testIdPrefix="task-drawer">
       <div className="flex flex-col gap-5" data-testid={`${prefix}-details`}>
         <div className="flex flex-wrap items-center gap-2">
+          {isTicket(task) && <TicketBadge testId={`${prefix}-ticket`} />}
           {task.kind === 'pre_sales' && <Badge tone="neutral">{my.preSales}</Badge>}
           <StatusBadge status={TASK_STATE_MEANING[state]}>{strings.tasks.state[state]}</StatusBadge>
         </div>
