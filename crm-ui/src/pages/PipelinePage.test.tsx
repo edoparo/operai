@@ -58,12 +58,14 @@ type BoardOptions = {
   dealScope?: string[]
   /** The address the board opens at (filters in its search). */
   at?: string
+  /** More answers, or ones that replace the defaults. */
+  extra?: Parameters<typeof fakeApi>[0]
 }
 
 /** The pipeline answers for the year it was asked (AC-3.6), offering 2026 and 2025. */
 const yearOf = (url: URL) => ({ year: Number(url.searchParams.get('year') ?? 2026), years: [2026, 2025] })
 
-const renderBoard = async ({ financials = true, move: answerMove, dealScope = ['welld_ch'], at = '/pipeline' }: BoardOptions = {}) => {
+const renderBoard = async ({ financials = true, move: answerMove, dealScope = ['welld_ch'], at = '/pipeline', extra = {} }: BoardOptions = {}) => {
   const moves: Moved[] = []
   const boardQueries: string[] = []
   apiFetch.mockImplementation(
@@ -104,6 +106,7 @@ const renderBoard = async ({ financials = true, move: answerMove, dealScope = ['
         moves.push({ ...body, ifMatch: (init?.headers as Record<string, string>)['If-Match'] ?? null })
         return { status: 200, body: { ...deal('d1', body.stage, 'welld_ch', 4), lostReason: null, notes: null } }
       },
+      ...extra,
     }),
   )
   window.history.pushState(null, '', at)
@@ -369,6 +372,48 @@ describe('PipelinePage board', () => {
     const { boardQueries, pipelineQueries } = await renderBoard({ at: '/pipeline?category=other' })
     expect(boardQueries[0]).not.toContain('category')
     expect(pipelineQueries()[0]!.searchParams.get('category')).toBeNull()
+  })
+
+  describe('reassigning every deal of an owner (2026-12-22)', () => {
+    const GONE = { id: 'u-gone', name: null, status: 'deleted' }
+    const extra = (posted: unknown[]) => ({
+      'GET /deals/owners': () => ({ status: 200, body: { items: [ADA, GONE] } }),
+      'GET /authz/users/directory': () => ({
+        status: 200,
+        body: { users: [{ id: 'u-bob', name: 'Bob Builder', email: 'bob@welld.ch', entity: 'welld_ch' }] },
+      }),
+      'POST /deals/reassign': (_url: URL, init: RequestInit | undefined) => {
+        posted.push(JSON.parse(String(init?.body)))
+        return { status: 200, body: { reassigned: 3, outOfScope: 1 } }
+      },
+    })
+
+    it('offers it for a filtered owner who is not the caller, and moves the board to the new owner', async () => {
+      const posted: unknown[] = []
+      const { boardQueries } = await renderBoard({ at: '/pipeline?owner=u-gone', extra: extra(posted) })
+      fireEvent.click(screen.getByTestId('crm-pipeline-reassign'))
+      const dialog = await screen.findByRole('dialog', { name: 'Reassign the deals of Deleted user' })
+      fireEvent.focus(within(dialog).getByRole('combobox'))
+      fireEvent.click(await within(dialog).findByRole('option', { name: /Bob Builder/ }))
+      fireEvent.click(within(dialog).getByTestId('crm-reassign-dialog-submit'))
+      await waitFor(() => expect(posted).toEqual([{ fromUserId: 'u-gone', toUserId: 'u-bob' }]))
+      await waitFor(() => expect(boardQueries.at(-1)).toContain('ownerId=u-bob'))
+      expect(
+        (await screen.findByText(/3 deals reassigned to Bob Builder\. 1 deal belongs to an entity you do not manage/)).textContent,
+      ).toBeTruthy()
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+
+    it('is not offered for Everyone, for Mine, or to someone who does not manage deals', async () => {
+      await renderBoard({ extra: extra([]) })
+      expect(screen.queryByTestId('crm-pipeline-reassign')).toBeNull()
+      cleanup()
+      await renderBoard({ at: '/pipeline?owner=all', extra: extra([]) })
+      expect(screen.queryByTestId('crm-pipeline-reassign')).toBeNull()
+      cleanup()
+      await renderBoard({ at: '/pipeline?owner=u-gone', dealScope: [], extra: extra([]) })
+      expect(screen.queryByTestId('crm-pipeline-reassign')).toBeNull()
+    })
   })
 
   it('someone who cannot own a deal (crm-technical) starts on Everyone, not an empty board', async () => {

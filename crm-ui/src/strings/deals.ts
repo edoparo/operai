@@ -16,6 +16,22 @@ const en = {
     description:
       'Every open deal by stage, with the won and lost of the chosen year. Drag a deal to another stage to move it; weighted amounts use each stage’s win probability.',
     newDeal: 'New deal',
+    reassign: {
+      open: 'Reassign deals',
+      title: (owner: string) => `Reassign the deals of ${owner}`,
+      description:
+        'Every deal of this person in the entities you manage, open or closed, goes to the person you choose. They are told once, by email too.',
+      count: (count: number) => (count === 1 ? 'This person owns 1 deal.' : `This person owns ${count} deals.`),
+      to: 'New owner',
+      submit: 'Reassign',
+      busy: 'Reassigning…',
+      done: (count: number, owner: string) =>
+        count === 1 ? `1 deal reassigned to ${owner}.` : `${count} deals reassigned to ${owner}.`,
+      outOfScope: (count: number) =>
+        count === 1
+          ? ' 1 deal belongs to an entity you do not manage and was left as it was.'
+          : ` ${count} deals belong to an entity you do not manage and were left as they were.`,
+    },
     loading: 'Loading the pipeline…',
     entityFilter: 'Entity',
     yearFilter: 'Won and lost in',
@@ -172,6 +188,23 @@ const it: typeof en = {
     description:
       "Tutte le opportunità aperte per fase, con le vinte e le perse dell'anno scelto. Trascina un'opportunità in un'altra fase per spostarla; gli importi ponderati usano la probabilità di successo di ogni fase.",
     newDeal: 'Nuova opportunità',
+    reassign: {
+      open: 'Riassegna opportunità',
+      title: (owner: string) => `Riassegna le opportunità di ${owner}`,
+      description:
+        'Tutte le opportunità di questa persona nelle società che gestisci, aperte o chiuse, passano alla persona che scegli. Riceverà un solo avviso, anche via email.',
+      count: (count: number) =>
+        count === 1 ? 'Questa persona ha 1 opportunità.' : `Questa persona ha ${count} opportunità.`,
+      to: 'Nuovo responsabile',
+      submit: 'Riassegna',
+      busy: 'Riassegnazione…',
+      done: (count: number, owner: string) =>
+        count === 1 ? `1 opportunità riassegnata a ${owner}.` : `${count} opportunità riassegnate a ${owner}.`,
+      outOfScope: (count: number) =>
+        count === 1
+          ? " 1 opportunità appartiene a una società che non gestisci ed è rimasta com'era."
+          : ` ${count} opportunità appartengono a una società che non gestisci e sono rimaste com'erano.`,
+    },
     loading: 'Caricamento della pipeline…',
     entityFilter: 'Società',
     yearFilter: 'Vinte e perse nel',

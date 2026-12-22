@@ -142,6 +142,13 @@ offer rests on a real estimate.
   (Added 2026-12-22, owner: "I deal dovrebbero essere suddivisi in categorie: formazione, licenze, consulenza (default).
   Per i deal di formazione e licenze, la parte di stima dovrebbe essere saltata di default."; same day: "Aggiungi
   altre 2 categorie: Fixed price e SLA", fixed price estimated, SLA not.)
+- AC-3.9 Someone who manages deals can give every deal of one owner to another CRM user in one step
+  (`POST /deals/reassign {fromUserId, toUserId}`): every deal of that owner in the entities they manage, open or closed,
+  changes owner and version in one statement; deals of other entities are left as they were and counted (`outOfScope`);
+  the same person twice is 422 `same_owner`, a new owner who is not an active CRM user 422. The new owner is told once,
+  in-app and by email, never per deal. The pipeline offers it when filtered by an owner other than the caller, and then
+  shows the new owner's deals. (Added 2026-12-22, owner: a deleted salesperson's deals showed under "Deleted user";
+  "aggiungi la riassegnazione in blocco dei deal".)
 
 ### US-4 Offers are generated and kept
 As a salesperson, I want to generate the offer from the deal and its estimate and keep

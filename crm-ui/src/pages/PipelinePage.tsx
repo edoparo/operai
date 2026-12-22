@@ -7,6 +7,7 @@ import DealFormDialog from '../components/DealFormDialog'
 import { LoadFailure, Loading, Saved, StaleWriteBanner } from '../components/LoadState'
 import MoveStageDialog from '../components/MoveStageDialog'
 import PipelineBoard from '../components/PipelineBoard'
+import ReassignDealsDialog from '../components/ReassignDealsDialog'
 import { isStaleWrite } from '../lib/api'
 import { getPipeline, listDealOwners, listDeals, moveDealStage } from '../lib/crmApi'
 import { codeOf, errorMessage } from '../lib/errors'
@@ -75,6 +76,8 @@ export default function PipelinePage() {
   /** The calendar year whose won and lost deals show (AC-3.6); null = this year, the server's. */
   const year: number | null = search.year ?? null
   const [creating, setCreating] = useState(false)
+  /** The bulk reassignment of the filtered owner's deals (2026-12-22). */
+  const [reassigning, setReassigning] = useState(false)
   /** A move in flight: the deal is drawn in its target column until the board reloads. */
   const [moving, setMoving] = useState<{ id: string; stage: DealStage } | null>(null)
   /** A drop on Lost waiting for the reason dialog. */
@@ -111,6 +114,14 @@ export default function PipelinePage() {
   const loadOwners = useCallback((signal: AbortSignal) => listDealOwners({ signal }), [])
   const owners = useResource(loadOwners, { cacheKey: 'deal-owners' })
   const otherOwners = (owners.data?.items ?? []).filter((person) => person.id !== currentUserId)
+  /** Another owner the board is filtered by, as the filter names them (their deals can be reassigned); null = everyone or Mine. */
+  const filteredOwner: { id: string; label: string } | null =
+    ownerId === '' || ownerId === currentUserId
+      ? null
+      : {
+          id: ownerId,
+          label: personName(otherOwners.find((person) => person.id === ownerId) ?? { id: ownerId, name: null, status: 'unknown' }),
+        }
   const shownYear = board.data?.[0].year ?? year ?? new Date().getFullYear()
   const years = board.data?.[0].years ?? [shownYear]
 
@@ -205,14 +216,21 @@ export default function PipelinePage() {
         description={t.description}
         actions={
           canManageDeals && (
-            <Button
-              variant="primary"
-              onClick={() => setCreating(true)}
-              aria-haspopup="dialog"
-              data-testid="crm-pipeline-new"
-            >
-              {t.newDeal}
-            </Button>
+            <>
+              {filteredOwner && (
+                <Button onClick={() => setReassigning(true)} aria-haspopup="dialog" data-testid="crm-pipeline-reassign">
+                  {t.reassign.open}
+                </Button>
+              )}
+              <Button
+                variant="primary"
+                onClick={() => setCreating(true)}
+                aria-haspopup="dialog"
+                data-testid="crm-pipeline-new"
+              >
+                {t.newDeal}
+              </Button>
+            </>
           )
         }
       />
@@ -302,6 +320,22 @@ export default function PipelinePage() {
           onMoved={() => {
             setLosing(null)
             moved('lost')
+          }}
+        />
+      )}
+      {reassigning && filteredOwner && (
+        <ReassignDealsDialog
+          from={filteredOwner}
+          onCancel={() => setReassigning(false)}
+          onDone={(result, to) => {
+            setReassigning(false)
+            setFailure(null)
+            setNotice(
+              t.reassign.done(result.reassigned, to.label) + (result.outOfScope > 0 ? t.reassign.outOfScope(result.outOfScope) : ''),
+            )
+            owners.retry()
+            // The board follows the deals: it now shows the new owner's.
+            filter({ owner: to.id })
           }}
         />
       )}

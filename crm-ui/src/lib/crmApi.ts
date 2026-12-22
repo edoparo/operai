@@ -217,6 +217,12 @@ export const getPipeline = (
     })}`,
     init,
   )
+/**
+ * Every deal of `fromUserId` in the caller's `deal:manage` entities, any stage, given to `toUserId` (2026-12-22); deals of
+ * other entities are counted in `outOfScope` and left as they were.
+ */
+export const reassignDeals = (fromUserId: string, toUserId: string) =>
+  sendJson<{ reassigned: number; outOfScope: number }>('/deals/reassign', 'POST', { fromUserId, toUserId })
 /** The people who own a deal, by name: the pipeline's owner filter (needs `crm:access` only). */
 export const listDealOwners = (init?: Init) => getJson<{ items: PersonRef[] }>('/deals/owners', init)
 

@@ -527,6 +527,40 @@ const ownersRoute = createRoute({
   },
 });
 
+const ReassignSchema = z
+  .object({
+    // The current owner: often a person who left (a deleted account), whose deals nobody else owns yet.
+    fromUserId: idText(),
+    toUserId: idText(),
+  })
+  .strict();
+const ReassignResultSchema = z.object({
+  /** Deals that changed owner: every deal of `fromUserId` in the caller's `deal:manage` scope, any stage. */
+  reassigned: z.number().int(),
+  /** Deals of `fromUserId` left as they were because they belong to an entity the caller does not manage. */
+  outOfScope: z.number().int(),
+});
+
+/**
+ * 2026-12-22 (owner): move every deal of one owner to another at once, typically when a salesperson leaves. The same
+ * authority as changing one deal's owner (`deal:manage` over the deal's entity), applied to all of them in one statement;
+ * deals of other entities are counted, not touched. Each moved deal's version is bumped, so an edit made from an older
+ * picture is refused (409) as usual. The new owner hears it once, not once per deal.
+ */
+const reassignRoute = createRoute({
+  method: "post",
+  path: "/deals/reassign",
+  tags: ["Deals"],
+  summary: "Give every deal of one owner to another (deal:manage, the caller's entities)",
+  description: "422 `same_owner` when both are the same person; 422 `owner_not_crm_user` / `owner_not_active` for the new owner.",
+  middleware: managing,
+  request: { body: { content: { "application/json": { schema: ReassignSchema } }, required: true } },
+  responses: {
+    200: { description: "Reassigned", ...json(ReassignResultSchema) },
+    ...commonErrors,
+  },
+});
+
 export const dealsRouter = new OpenAPIHono<{ Variables: AuthzVariables }>({
   defaultHook: validationHook,
 });
@@ -578,6 +612,39 @@ dealsRouter.openapi(ownersRoute, async (c) => {
     .map(person)
     .sort((a, b) => (a.name ?? "\uffff").localeCompare(b.name ?? "\uffff") || a.id.localeCompare(b.id));
   return c.json({ items }, 200);
+});
+
+dealsRouter.openapi(reassignRoute, async (c) => {
+  const { fromUserId, toUserId } = c.req.valid("json");
+  if (fromUserId === toUserId) {
+    throw unprocessable("The deals already belong to this person", { field: "toUserId" }, "same_owner");
+  }
+  if (toUserId !== c.get("userId")) await requireCrmUsers(c, [{ id: toUserId, field: "toUserId" }]);
+  const scope = dealScope(c);
+  const [moved, outOfScope] = await db.$transaction([
+    db.deal.updateMany({
+      where: { ownerUserId: fromUserId, entity: { in: scope } },
+      data: { ownerUserId: toUserId, version: { increment: 1 }, updatedBy: c.get("userId") },
+    }),
+    db.deal.count({ where: { ownerUserId: fromUserId, entity: { notIn: scope } } }),
+  ]);
+  console.log(`[crm] deals.reassigned count=${moved.count} outOfScope=${outOfScope}`);
+  if (moved.count > 0) {
+    const count = moved.count;
+    await announce(c, {
+      kind: "deals_owner",
+      dealId: null,
+      recipientIds: [toUserId],
+      severity: "info",
+      email: true,
+      href: `/crm/pipeline?owner=${encodeURIComponent(toUserId)}`,
+      copy: (actor) => ({
+        title: count === 1 ? "You own a deal" : `You own ${count} deals`,
+        body: `${actor} made you the owner of ${count === 1 ? "a deal" : `${count} deals`} that belonged to a colleague.`,
+      }),
+    });
+  }
+  return c.json({ reassigned: moved.count, outOfScope }, 200);
 });
 
 dealsRouter.openapi(createDealRoute, async (c) => {
