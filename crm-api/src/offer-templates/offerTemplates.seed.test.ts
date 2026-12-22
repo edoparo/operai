@@ -101,8 +101,7 @@ describe("the wizard seeds (AC-9.1, AC-9.2)", () => {
     const rows = await wizardRows("welld_it");
     expect(rows.map((row) => row.seedKey).sort()).toEqual([...EXPECTED.map(([code]) => `welld-it-it-v1:${code}`), "welld_it-product-v1:sparkle"].sort());
     for (const row of rows) {
-      // The Sparkle contract is the owner's text as written (its DPA names Swiss law next to the GDPR); only the general seeds are made Italian.
-      if (!row.seedKey!.includes("-product-")) expect(row.source, row.name).not.toMatch(SWISS);
+      expect(row.source, row.name).not.toMatch(SWISS);
       expect(parseTemplate(row.source ?? "").problems.filter((problem) => problem.severity === "error"), row.name).toEqual([]);
     }
     const legacy = await db.offerTemplate.findMany({ where: { entity: "welld_it", format: "sections" } });
@@ -212,6 +211,15 @@ describe("the product order forms (owner 2026-12-22)", () => {
     expect(sparkle!.source).toContain("Il presente Contratto è regolato dal diritto italiano. Ogni controversia è soggetta alla giurisdizione esclusiva dei tribunali competenti di Genova, Italia.");
     expect(sparkle!.source).toContain("Il presente DPA è regolato dal diritto italiano. Le controversie sono soggette alla giurisdizione esclusiva del tribunale di Genova, Italia.");
     expect(sparkle!.source).not.toContain("Lugano, Svizzera");
+    // no Swiss reference survives in Sparkle's contract (owner 2026-12-22): the calendar, the data law, the transfers
+    expect(sparkle!.source).not.toMatch(SWISS);
+    expect(sparkle!.source).not.toMatch(/nLPD|IFPDT|SEE\b/);
+    expect(sparkle!.source).toContain("esclusi i giorni festivi nazionali italiani");
+    expect(sparkle!.source).toContain("in conformità con il Regolamento (UE) 2016/679 (GDPR) e la normativa italiana in materia di protezione dei dati personali.");
+    expect(sparkle!.source).toContain("riconosciute dalla Commissione europea o dal Garante per la protezione dei dati personali.");
+    // Koordy keeps the owner's Swiss text
+    expect(koordy!.source).toContain("Calendario Ufficiale della Repubblica e Cantone Ticino");
+    expect(koordy!.source).toContain("dall'IFPDT svizzero e dalla Commissione UE.");
   });
 
   it("is seeded once per entity with its document title, never into the other entity, and an archived one is not re-created", async () => {

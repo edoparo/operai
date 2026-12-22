@@ -18,7 +18,45 @@ export interface SaasLicenceTerms {
   readonly court: string;
   /** The DPA's court, after "del tribunale di": "Lugano, Svizzera". */
   readonly dpaCourt: string;
+  /** The calendar of a «Giornata lavorativa», after "una giornata prevista dal". */
+  readonly calendar: string;
+  /** The data-protection law of section 10, after "in conformità con". */
+  readonly dataLaw: string;
+  /** The same law in the DPA's list of the Fornitore's duties, after "degli obblighi legali previsti". */
+  readonly dataLawDuties: string;
+  /** The DPA's whole transfers paragraph. */
+  readonly transfers: string;
 }
+
+/** WellD Sagl's terms (Koordy): the owner's PDF as written. */
+export const SWISS_TERMS: SaasLicenceTerms = {
+  currency: "franchi svizzeri",
+  law: "svizzero",
+  court: "Lugano, Svizzera",
+  dpaCourt: "Lugano, Svizzera",
+  calendar: "Calendario Ufficiale della Repubblica e Cantone Ticino",
+  dataLaw: "la Legge federale sulla protezione dei dati (nLPD) e, ove applicabile, con il GDPR",
+  dataLawDuties: "dalla nLPD e dal GDPR",
+  transfers:
+    "Se i dati personali vengono trasferiti al di fuori della Svizzera o dello SEE, il Fornitore garantisce che siano in atto adeguate misure di salvaguardia, per esempio clausole contrattuali standard (SCC) o protezioni equivalenti riconosciute dall'IFPDT svizzero e dalla Commissione UE.",
+};
+
+/**
+ * WellD Italia's terms (Sparkle; owner, 2026-12-22): every Swiss reference replaced by its Italian counterpart, in the
+ * wording welldItIt.ts already uses for the general seeds (national holidays, the GDPR and the Italian law, the EEA, the
+ * Commission or the Garante), with Italian law and the court of Genova.
+ */
+export const ITALIAN_TERMS: SaasLicenceTerms = {
+  currency: "euro",
+  law: "italiano",
+  court: "Genova, Italia",
+  dpaCourt: "Genova, Italia",
+  calendar: "calendario dei giorni lavorativi in Italia, esclusi i giorni festivi nazionali italiani",
+  dataLaw: "il Regolamento (UE) 2016/679 (GDPR) e la normativa italiana in materia di protezione dei dati personali",
+  dataLawDuties: "dal GDPR e dalla normativa italiana in materia di protezione dei dati personali",
+  transfers:
+    "Se i dati personali vengono trasferiti al di fuori dello Spazio Economico Europeo, il Fornitore garantisce che siano in atto adeguate misure di salvaguardia, per esempio clausole contrattuali standard (SCC) o protezioni equivalenti riconosciute dalla Commissione europea o dal Garante per la protezione dei dati personali.",
+};
 
 export const saasLicenceAnnexes = (terms: SaasLicenceTerms): string => `@@annex CG Contratto di licenza SaaS
 @@subtitle Licenza d'uso, supporto e livelli di servizio per le soluzioni WellD erogate in SaaS
@@ -34,7 +72,7 @@ Il Contratto si conclude con la firma del Modulo d'ordine da parte del Cliente e
 - **«Utente»** indica qualsiasi individuo autorizzato dal Cliente a utilizzare il Servizio.
 - **«Piano di supporto»** indica il livello di supporto e di servizio scelto dal Cliente tra quelli descritti nella sezione 7.
 - **«Dati del Cliente»** indica tutti i dati caricati o inviati al Servizio dal Cliente o dai suoi Utenti.
-- **«Giornata lavorativa»** indica una giornata prevista dal Calendario Ufficiale della Repubblica e Cantone Ticino, tra le ore 9.00 e le ore 18.00 CET, salvo la diversa fascia di copertura del Piano di supporto.
+- **«Giornata lavorativa»** indica una giornata prevista dal ${terms.calendar}, tra le ore 9.00 e le ore 18.00 CET, salvo la diversa fascia di copertura del Piano di supporto.
 
 ## Concessione della licenza
 
@@ -128,7 +166,7 @@ Tutti i diritti di proprietà intellettuale sul Servizio restano di esclusiva pr
 
 ## Protezione dei dati
 
-Il Fornitore agisce come Responsabile del trattamento dei dati e il Cliente come Titolare del trattamento. Il trattamento dei dati personali è disciplinato dall'Allegato A — Contratto di elaborazione dati (DPA), in conformità con la Legge federale sulla protezione dei dati (nLPD) e, ove applicabile, con il GDPR.
+Il Fornitore agisce come Responsabile del trattamento dei dati e il Cliente come Titolare del trattamento. Il trattamento dei dati personali è disciplinato dall'Allegato A — Contratto di elaborazione dati (DPA), in conformità con ${terms.dataLaw}.
 
 ## Limitazione di responsabilità
 
@@ -169,7 +207,7 @@ Il Fornitore si impegna a:
 - elaborare i Dati del Cliente solo in base alle istruzioni documentate del Cliente;
 - implementare misure tecniche e organizzative appropriate (TOM) per garantire la sicurezza e la riservatezza;
 - garantire che tutto il personale con accesso ai Dati del Cliente sia vincolato da obblighi di riservatezza;
-- assistere il Cliente nel rispondere alle richieste degli interessati e nell'adempimento degli obblighi legali previsti dalla nLPD e dal GDPR;
+- assistere il Cliente nel rispondere alle richieste degli interessati e nell'adempimento degli obblighi legali previsti ${terms.dataLawDuties};
 - avvisare il Cliente senza indebito ritardo in caso di violazione dei dati;
 - eliminare o restituire tutti i Dati del Cliente entro 30 giorni dalla risoluzione del Contratto, salvo obbligo di legge di conservarli.
 
@@ -179,7 +217,7 @@ Il Fornitore può avvalersi di sub-responsabili per l'hosting, l'archiviazione e
 
 ## Trasferimenti transfrontalieri di dati
 
-Se i dati personali vengono trasferiti al di fuori della Svizzera o dello SEE, il Fornitore garantisce che siano in atto adeguate misure di salvaguardia, per esempio clausole contrattuali standard (SCC) o protezioni equivalenti riconosciute dall'IFPDT svizzero e dalla Commissione UE.
+${terms.transfers}
 
 ## Diritti di revisione
 

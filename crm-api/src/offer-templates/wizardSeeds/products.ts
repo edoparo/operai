@@ -9,7 +9,7 @@
  * (offerTemplates.routes.ts) under `<entity>-product-v1:<code>`, once per key (archived rows counting), like the others.
  */
 
-import { SAAS_LICENCE_FIELDS, saasLicenceAnnexes } from "./saasLicence";
+import { ITALIAN_TERMS, SAAS_LICENCE_FIELDS, SWISS_TERMS, saasLicenceAnnexes } from "./saasLicence";
 
 export type ProductSeedCode = "koordy" | "sparkle";
 
@@ -119,7 +119,7 @@ Importi in franchi svizzeri, IVA esclusa. Gli Utenti aggiuntivi (25 al mese cias
 
 Con la firma del presente Modulo d'ordine il Cliente accetta il Contratto di licenza SaaS di WellD (Modello 1.0 del 17.12.2026), riportato nell'Allegato CG, incluso l'Allegato A — Contratto di elaborazione dati (DPA), che dichiara di avere ricevuto. Non è richiesta una firma separata del Contratto.
 
-${saasLicenceAnnexes({ currency: "franchi svizzeri", law: "svizzero", court: "Lugano, Svizzera", dpaCourt: "Lugano, Svizzera" })}
+${saasLicenceAnnexes(SWISS_TERMS)}
 
 ${SAAS_LICENCE_FIELDS}
 
@@ -418,7 +418,7 @@ Importi in euro, IVA esclusa. Gli interventi a consumo non sono compresi nel tot
 
 Con la firma del presente Modulo d'ordine il Cliente accetta il Contratto di licenza SaaS di WellD (Modello 1.0 del 17.12.2026), riportato nell'Allegato CG, incluso l'Allegato A — Contratto di elaborazione dati (DPA), che dichiara di avere ricevuto. Non è richiesta una firma separata del Contratto.
 
-${saasLicenceAnnexes({ currency: "euro", law: "italiano", court: "Genova, Italia", dpaCourt: "Genova, Italia" })}
+${saasLicenceAnnexes(ITALIAN_TERMS)}
 
 ${SAAS_LICENCE_FIELDS}
 
