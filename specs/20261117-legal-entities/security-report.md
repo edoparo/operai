@@ -2,12 +2,12 @@
 spec: 20261117
 stage: security
 date: 2026-12-22
-revision: f93e14d36d93584ea540d3be5656a423b20358a9
+revision: ab4d071f7c4615bb05560921b2e3fa9937ae001a
 scope: full
 verdict: PASS WITH NOTES
 trace_verdict: PASS
 supersedes: security-review.md and security-review-2.md
-rounds: round 1 at 88a6348d (PASS WITH NOTES), round 2 at f93e14d3 (PASS WITH NOTES, last section)
+rounds: round 1 at 88a6348d (PASS WITH NOTES), round 2 at f93e14d3 (PASS WITH NOTES), round 3 at ab4d071f (PASS WITH NOTES, last section)
 ---
 
 # Security report: legal-entities (OWASP Top 10, 2021), full scope, production rigor
@@ -223,3 +223,70 @@ C1 to C7 as in round 1, all open.
 
 No server, database, test or e2e run; production configuration; Resend's residency; the two large seed files line by line (template
 data, no legal-entity key); osv-scanner; modules unrelated to the feature.
+
+## Round 3 — 2026-12-22, at ab4d071f (diff f93e14d3..ab4d071f)
+
+Revision `ab4d071f7c4615bb05560921b2e3fa9937ae001a` (= origin/main). Read-only static review plus dependency audits on a `git archive`
+of the revision. Read: rounds 1 and 2, `git diff f93e14d3 ab4d071f` (crm-api, crm-ui, estimai-ui), `crm-api/scripts/seed-digests.ts`
+at the revision, and the git history of the seven wizard seed files.
+
+**Verdict: PASS WITH NOTES. `trace_verdict`: `"PASS"`.** Nothing new at medium or above; nothing in the diff touches the feature's
+surfaces; S1 unchanged, its one critical dev tooling only.
+
+**Counts:** 0 critical · 0 high · 0 medium · 1 low (S1) · 17 info (round 2's 14, plus O6, O7, O8).
+
+### Round 1 and 2 findings at this revision
+
+No change under `auth/`, `letterhead-api/`, `notify-api/`, `admin-ui/` or `shell/src`, and no lockfile changed. Every status is
+unchanged (as listed in round 2); O2 stays closed; O3 still holds (no added line reads or writes the legacy legal keys, the registry
+client or the `legalEntityVersion` pin).
+
+### `98d90d05`: `crm-api/scripts/seed-digests.ts`
+
+- **No new evaluation path.** `exportedLiteral` takes the literal from the source; `isV2Literal` skips one containing `@@field EMITTENTE`
+  unevaluated; only the rest reach `v1Text`, which refuses `${` and then evaluates with `new Function`. The evaluated set is a subset of
+  the old one; a literal with both `${` and the marker is now skipped instead of refused, which is safer.
+- **Regex capture.** `^export const \w+ = (`[\s\S]*`);\s*$` (m flag) is greedy; trailing statements sit behind the `;` of `return` and
+  are unreachable, unbalanced captures fail to parse. Without `${`, code could run only if a committed seed source were itself hostile
+  (e.g. a tagged-template call), which the old code allowed too.
+- **Can the substring skip hide a v1 text?** Only in narrow cases that fail toward "no rewrite" (a v1 revision mentioning the marker gets
+  no digest, so T63 keeps that row) or are harmless (an escaped marker is evaluated as v1).
+- **State today:** all 12 reachable revisions of the seven seed files carry the marker (2 with `${`), so `new Function` is not reached;
+  `--check` takes the "no v1 revision in reachable history" branch and exits 0; the script runs by hand or in a test, not in the image.
+- **O6 (info, A08):** the greedy capture and the substring test are code-execution-safe as above; accepting a literal only with no
+  unescaped backtick inside, and matching the marker at a line start, would tighten both.
+
+### `ab4d071f`: the owner's CRM work
+
+- **Surfaces:** `DealCategory`, the pipeline `category` filter, two migrations, the UI filter. Registry read, legacy legal keys, issuer
+  lines and entity profiles untouched.
+- **Authorization:** `category` through the existing create, update and list routes (`deal:manage` entity scope, `If-Match` CAS,
+  strict schemas); `/pipeline?category=` a zod enum (unknown = 422, tested).
+- **Injection and mass assignment:** typed Prisma filter, `z.enum(DEAL_CATEGORIES)`, no raw SQL, update schema `.strict()`.
+- **Migration** `20261222110000_deal_category_fixed_price_sla`: two enum values, no data change and no same-transaction use.
+- **Value leaks:** a closed enum label in the deal view. **UI:** `?category=` accepted only when in `DEAL_CATEGORIES`, sent through
+  `query()` encoding, no HTML sink. **estimai-ui `useImportOffer`:** local-only, no request, no sink, no new storage key.
+- **O4 revisited (info, A04):** `needsEstimate` is `consulting` or `fixed_price`; `training`, `licence` and the new `sla` skip the gate,
+  server and crm-ui copies agree, a missing `category` reads as consulting. Fixed price keeps the gate. A `deal:manage` holder of the
+  entity can set `sla` and move the deal to proposal or won with no estimate and no admin override; refused while an estimate is linked
+  (409 `estimate_linked`), under the CAS. An owner-decided business rule, unrelated to this feature.
+- **O7 (info, A04):** `GET /pipeline?category=` and `GET /deals?category=` are open to every `crm:access` holder like the other filters;
+  pipeline money still needs `deal:financials`.
+- **O8 (info):** the changesets and spec edits are text only.
+
+### Dependencies (re-run at ab4d071f)
+
+Identical to round 2, every lockfile unchanged: auth 18 (12 high), notify-api 21 (1 critical `cross-spawn`, dev tooling), crm-api 6
+(4 high) — none reachable at runtime; crm-ui 1 high, admin-ui and shell 2 high / 1 moderate, via `better-auth > vitest`;
+letterheads-ui and operai-ui none; `cargo audit` 0 vulnerabilities, 7 allowed unmaintained (`--no-fetch`, cached database: the index
+request failed offline). S1 stays low.
+
+### Release conditions
+
+C1 to C7 as in round 1, all open.
+
+### Not checked
+
+No server, database, test or e2e run (the `new Function` analysis and the history scan are by reading); production configuration;
+the crm test files and the two large seed files line by line; the Prisma enum migration on a real Postgres; the uncommitted working
+tree (`crm-api/src/deals/deals.routes.ts`, `crm-api/src/deals/reassign.test.ts`): the verdict binds to ab4d071f only; osv-scanner.
