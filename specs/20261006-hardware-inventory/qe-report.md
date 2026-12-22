@@ -132,7 +132,7 @@ None. No acceptance criterion fails and no designed state or accessibility requi
 - **F5** Five placeholder-shaped betterleaks findings in git history are not allowlisted: `auth/src/legalEntities/write.routes.test.ts:1098`,
   `notify-api/src/push/devices.routes.test.ts:267`, `notify-api/src/push/pushEndpoint.test.ts:30`, `tools/env-doctor/check.test.ts:530` and
   `:1876`. All synthetic, none in this feature. A plain `betterleaks dir` scan of the tree (which the allowlist's commit-bound fingerprints do
-  not match) reports 7 more on test setup lines such as `postgresql://test:test@localhost:5435/inventory`.
+  not match) reports 7 more on test setup lines such as a local test database URL with placeholder user and password.
 - Exploratory notes: `/inventory` for a user without the grant lands on `/meetings` (the first tool they hold), as the header of
   `inventory-assignment.spec.ts` says; the ERR_CONNECTION_REFUSED console lines in the walk come from the remotes the reduced stack does not serve.
 
