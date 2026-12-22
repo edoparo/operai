@@ -4,7 +4,7 @@ slug: service-desk
 status: approved
 rigor: production
 created: 2026-12-21
-approved: 2026-12-21
+approved: 2026-12-22
 envelope:
   preauthorized:
     - create and migrate local scratch databases projects_test, activities_test, notify_test, auth_test on the compose Postgres (:5435)
@@ -91,11 +91,16 @@ project's client can send their requests there.
   `service-desk-webhook`.)*
 - AC-1.6 Given the default assignee is no longer on the project, then the desk keeps them as its
   default assignee and the desk page says they are no longer on the project, until a manager
-  picks another (A16).
+  picks another (A16). *(On a closed or cancelled project no one can pick another: AC-1.10.)*
 - AC-1.8 Given a deactivated desk, then its tickets stay on the project, unchanged (A9).
 - AC-1.9 Given a deactivated desk, when a manager reactivates it, then the same list applies
   again (A9). *(That its guests can sign in to it again is observed through the portal: see
   AC-1.7 in `service-desk-portal`.)*
+- AC-1.10 Given a closed or cancelled project with a desk, when a manager reactivates the desk,
+  changes its default assignee, adds an entry to its list or removes one, then the action is refused
+  and nothing changes (D32).
+- AC-1.11 Given a closed or cancelled project with an active desk, when a manager deactivates the
+  desk, then the desk is deactivated (D32).
 
 Deactivating a desk is its manager's action (AC-1.3); what a deactivated desk does to its guests
 (AC-1.7) is a portal criterion.
@@ -116,7 +121,8 @@ desk, so that only the client's own people see its tickets.
   or the email address when there is no name (A8).
 
 The email that tells an added address how to sign in (AC-2.4) and what removal does to a guest's
-access (AC-2.5, AC-2.6, AC-2.8) are portal criteria.
+access (AC-2.5, AC-2.6, AC-2.8) are portal criteria. On a closed or cancelled project the list can
+be neither added to nor removed from (AC-1.10).
 
 ### US-6 Tickets among the project's tasks
 As someone working on a project, I want client tickets among the project's tasks and marked as
