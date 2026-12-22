@@ -25,7 +25,8 @@ import { db } from "../lib/db";
 import { assertVersion, casMiss, commonErrors, etag, fromDateOnly, IdParams, requireIfMatch, versionConflict } from "../lib/http";
 import { ProblemError, conflict, notFound, unprocessable, validationHook } from "../lib/problem";
 import { TermsSchema, type ProjectType } from "../projects/projects.schemas";
-import { assertProjectOpen, assertTakesTerms, termsCreateData } from "./create";
+import { assertProjectOpen } from "../projects/projectState";
+import { assertTakesTerms, termsCreateData } from "./create";
 import { CreateTermsSchema, UpdateTermsSchema } from "./terms.schemas";
 import { parseTerms, positionRows, termColumns, toTermsView, validationFailed, type Terms } from "./terms";
 
