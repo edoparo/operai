@@ -1,7 +1,7 @@
 ---
 spec: 20261006
 generated: 2026-10-06
-synced: 2026-11-18
+synced: 2026-12-22
 ---
 
 # Tasks: Hardware inventory and depreciation register
@@ -260,7 +260,7 @@ Label in brackets picks the agent: `[backend]`, `[frontend]`, `[devops]`, `[qe]`
   - Generated from the mounted routes, so a route added later without a matrix row fails the test. Callers: none, manager-CH, manager-global, accountant-CH, accountant-global, both. Every non-`/me` route is hit directly for each caller against a CH and an IT asset.
   - done when: `bun test matrix` passes: outcomes match plan § API contracts (403 capability-absent, 404 out of scope); every 2xx mutating call wrote exactly one `asset_event`; a route missing from the expectation table fails the run; with `auth` unreachable every non-`/me` route is 503.
 
-- [ ] T45: [qe] End-to-end journeys through the shell — refs: AC-2.8, AC-2.9, AC-4.1, AC-8.8, AC-9.6 — deps: T40, T42, T44
+- [x] T45: [qe] End-to-end journeys through the shell — refs: AC-2.8, AC-2.9, AC-4.1, AC-8.8, AC-9.6 — deps: T40, T42, T44
   - touch: `shell/e2e/helpers/inventoryFixtures.ts`, `shell/e2e/inventory-assignment.spec.ts`, `shell/e2e/inventory-ledger.spec.ts`, `shell/e2e/mf-singleton.spec.ts`
   - Assignment journey: a manager registers and assigns; a user with zero grants sees the bell notification, follows it to `/devices`, confirms; the manager is notified; that user has no Inventory sidebar entry and `/inventory` gives `/no-access`. Ledger journey: an accountant sees the schedule, disposes, closes a year and downloads the export. `mf-singleton` extended to `/devices`.
   - done when: with the stack up (`mise run dev`), `cd shell && pnpm e2e inventory-assignment.spec.ts inventory-ledger.spec.ts mf-singleton.spec.ts` passes.
@@ -291,6 +291,8 @@ Label in brackets picks the agent: `[backend]`, `[frontend]`, `[devops]`, `[qe]`
   - touch: `inventory-ui/src/components/AssetActions.tsx`, `inventory-ui/src/lib/{assignmentsApi,types}.ts`, `inventory-ui/src/strings/{actions,errors,history}.ts`, tests
   - done when: `pnpm lint && pnpm build && pnpm test` pass in `inventory-ui` (1099 tests, 2026-11-18)
 
-- [ ] T46: [qe] All gates green, feature closed — refs: AC-9.7 — deps: T43, T45, T48
-  - touch: `specs/20261006-hardware-inventory/spec.md`
+- [ ] T46: [qe] All gates green, spec status → done — refs: all ACs — deps: T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, T16, T17, T18, T19, T20, T21, T22, T23, T24, T25, T26, T27, T28, T29, T30, T31, T32, T33, T34, T35, T36, T37, T38, T39, T40, T41, T42, T43, T44, T45, T47, T48, T49, T50, T51, T52
+  - touch: `specs/20261006-hardware-inventory/*`
   - done when: `bun run typecheck && bun test` pass in `auth`, `notify-api`, `inventory-api`; `pnpm lint && pnpm build && pnpm test` pass in `shell`, `notify-ui`, `inventory-ui`; `cd shell && pnpm e2e` passes; `mise run env:doctor` and `mise run changeset:check` pass; QE, security review and eval verdicts are PASS; then `/wellforge:done 20261006-hardware-inventory` sets the status.
+
+Re-synced 2026-12-22: no task added or reopened. T46 rewritten in the closing-task shape (`all gates green … → done`, refs `all ACs`, deps every other task, touch confined to this spec directory); AC-9.7, its former only ref, stays covered by `all ACs`. T45 ticked: QE's full round at e3f9269f ran its "done when" (the three e2e specs, 6 of 6 pass).
