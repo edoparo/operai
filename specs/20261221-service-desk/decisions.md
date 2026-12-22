@@ -92,3 +92,8 @@ It is drift: amend the spec/plan and re-sync tasks — do not quietly edit the c
 - assumption: only the Add form offers the field; Edit never offers it, a ticket's mark being fixed (AC-6.6) — where: `projects-ui/src/components/TaskFormDialog.tsx`
 - scope: `assignable` not extracted from `DeskCard.tsx` (the picker lists desk entries, not people on the project) — where: T13
 - default: routine — copy from design.md, `saved.ticketAdded` (distinct from `saved.added`, per T12), `ticket.form.entry(name, email)`, test ids `task-form-ticket-*` (3)
+
+## T9 · backend-dev · 2026-12-22
+- reinterpretation: `related` is absent when no project is asked (empty `ids`) and for a non-reader; present, possibly `[]`, for a reader with asked projects — why: an existing test pins the old `{reader, items}` shape, and activities-api reads an absent `related` as none — where: `projects-api/src/activity-host/activity-host.routes.ts`
+- default: a removed-and-erased entry reports `erased` (erased wins, per the plan), and `email === null` is read as erased, matching the database CHECK — where: `projects-api/src/desk/ownerLabel.ts`
+- default: routine — empty label fallback for a non-erased guest with neither name nor email (unreachable under the CHECK), `related` optional in the response schema, more than 100 guest ids is a 400 (3)
