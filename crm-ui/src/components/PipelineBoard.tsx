@@ -5,11 +5,11 @@ import type { BoardLane } from '@operai/ui/board'
 import { dealAmount, formatTotals, percent } from '../lib/money'
 import { useCrmCapabilities } from '../hooks/scopeContext'
 import { personName } from '../lib/people'
-import { DEAL_STAGES, isOpenStage, kindOf } from '../lib/types'
+import { DEAL_STAGES, categoryOf, isOpenStage, kindOf } from '../lib/types'
 import type { DealStage, DealSummary, Pipeline, PipelineStage } from '../lib/types'
 import { ESTIMATE_STATE_MEANING } from '../lib/statusMeanings'
 import { strings } from '../strings'
-import { TenderBadge } from './Badges'
+import { DealCategoryBadge, TenderBadge } from './Badges'
 
 /**
  * PipelineBoard — the pipeline as a board in the Jira/GitLab shape (AC-3.3,
@@ -74,7 +74,14 @@ export default function PipelineBoard({
       laneOf={(deal) => deal.stage}
       titleOf={(deal) => deal.title}
       renderCard={(deal) => <CardContent deal={deal} currentUserId={currentUserId} />}
-      cardLabel={(deal) => t.cardLabel(deal.title, deal.estimateState === 'requested', kindOf(deal) === 'tender')}
+      cardLabel={(deal) =>
+        t.cardLabel(
+          deal.title,
+          deal.estimateState === 'requested',
+          kindOf(deal) === 'tender',
+          deal.category !== undefined ? strings.badges.dealCategory[categoryOf(deal)] : undefined,
+        )
+      }
       canDrag={canMove}
       onMove={onMove}
       onOpen={(deal) => void navigate({ to: '/deals/$id', params: { id: deal.id } })}
@@ -160,9 +167,13 @@ function CardContent({ deal, currentUserId }: { deal: DealSummary; currentUserId
       {/* The client first, the deal under it, each in its own style (owner, 2026-11-07). */}
       <span className="text-xs text-soft">{deal.company.name}</span>
       <span className="text-sm font-medium text-text">{deal.title}</span>
-      {kindOf(deal) === 'tender' && (
-        <span>
-          <TenderBadge testId={`crm-pipeline-tender-${deal.id}`} />
+      {/* The category (2026-12-22), only when the server sends it; a tender beside it. */}
+      {(deal.category !== undefined || kindOf(deal) === 'tender') && (
+        <span className="flex flex-wrap gap-1">
+          {deal.category !== undefined && (
+            <DealCategoryBadge category={categoryOf(deal)} testId={`crm-pipeline-category-${deal.id}`} />
+          )}
+          {kindOf(deal) === 'tender' && <TenderBadge testId={`crm-pipeline-tender-${deal.id}`} />}
         </span>
       )}
       {deal.estimateState === 'requested' && (

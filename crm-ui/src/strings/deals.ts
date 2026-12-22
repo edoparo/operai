@@ -38,8 +38,8 @@ const en = {
     dealsLabel: (stage: string) => `Deals in ${stage}`,
     closedIn: (year: number) => `Closed in ${year}`,
     boardLabel: 'Pipeline board, one column per stage',
-    cardLabel: (title: string, awaitingEstimate: boolean, tender = false) =>
-      `${title}.${tender ? ' Tender.' : ''}${awaitingEstimate ? ' Waiting for the technical estimate.' : ''} Press Enter to open, Space to move.`,
+    cardLabel: (title: string, awaitingEstimate: boolean, tender = false, category?: string) =>
+      `${title}.${category ? ` ${category}.` : ''}${tender ? ' Tender.' : ''}${awaitingEstimate ? ' Waiting for the technical estimate.' : ''} Press Enter to open, Space to move.`,
     awaitingEstimate: 'Waiting for estimate',
     dragInstructions:
       'To move a deal, focus it and press Space, choose a stage with the left and right arrow keys, then press Space to drop it or Escape to cancel. Enter opens the deal.',
@@ -183,8 +183,8 @@ const it: typeof en = {
     dealsLabel: (stage: string) => `Opportunità in fase ${stage}`,
     closedIn: (year: number) => `Chiuse nel ${year}`,
     boardLabel: 'Board della pipeline, una colonna per fase',
-    cardLabel: (title: string, awaitingEstimate: boolean, tender = false) =>
-      `${title}.${tender ? ' Bando di gara.' : ''}${awaitingEstimate ? ' In attesa della stima tecnica.' : ''} Invio per aprire, Spazio per spostare.`,
+    cardLabel: (title: string, awaitingEstimate: boolean, tender = false, category?: string) =>
+      `${title}.${category ? ` ${category}.` : ''}${tender ? ' Bando di gara.' : ''}${awaitingEstimate ? ' In attesa della stima tecnica.' : ''} Invio per aprire, Spazio per spostare.`,
     awaitingEstimate: 'In attesa di stima',
     dragInstructions:
       "Per spostare un'opportunità, portaci il focus e premi Spazio, scegli la fase con le frecce sinistra e destra, poi premi Spazio per rilasciarla o Esc per annullare. Invio apre l'opportunità.",

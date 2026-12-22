@@ -82,9 +82,10 @@ const renderBoard = async ({ financials = true, move: answerMove, dealScope = ['
       }),
       'GET /deals': (url) => {
         boardQueries.push(url.search)
-        // d1 is a tender (2026-11-24); d2 comes without a kind, as from an older server: a standard deal.
+        // d1 is a tender (2026-11-24) for training (2026-12-22); d2 comes without a kind or a category, as from an older
+        // server: a standard consulting deal.
         const rows = [
-          { ...deal('d1', 'proposal', 'welld_ch', 3), kind: 'tender', submissionDeadline: '2026-12-15' },
+          { ...deal('d1', 'proposal', 'welld_ch', 3), kind: 'tender', submissionDeadline: '2026-12-15', category: 'training' },
           { ...deal('d2', 'lead', 'welld_it', 1), estimateState: 'requested' },
         ]
         return {
@@ -314,6 +315,13 @@ describe('PipelinePage board', () => {
     expect(within(screen.getByTestId('crm-pipeline-deal-d1')).getByTestId('crm-pipeline-tender-d1').textContent).toBe('Tender')
     expect(screen.getByTestId('crm-pipeline-deal-d1').getAttribute('aria-label')).toContain('Tender.')
     expect(screen.queryByTestId('crm-pipeline-tender-d2')).toBeNull()
+  })
+
+  it('shows the category on a card, and none for a deal from a server without it (2026-12-22)', async () => {
+    await renderBoard()
+    expect(within(screen.getByTestId('crm-pipeline-deal-d1')).getByTestId('crm-pipeline-category-d1').textContent).toBe('Training')
+    expect(screen.getByTestId('crm-pipeline-deal-d1').getAttribute('aria-label')).toContain('Training.')
+    expect(screen.queryByTestId('crm-pipeline-category-d2')).toBeNull()
   })
 
   it('the type filter narrows both the figures and the board to tenders, or to every other deal', async () => {

@@ -7,7 +7,7 @@ import {
   TASK_STATE_MEANING,
 } from '../lib/statusMeanings'
 import type { TaskState } from '../lib/statusMeanings'
-import type { CompanyStatus, DealStage, Entity, EstimateState } from '../lib/types'
+import type { CompanyStatus, DealCategory, DealStage, Entity, EstimateState } from '../lib/types'
 import { strings } from '../strings'
 
 export function CompanyStatusBadge({ status }: { status: CompanyStatus }) {
@@ -32,6 +32,11 @@ export function EntityBadge({ entity }: { entity: Entity }) {
 }
 
 /** A public tender (2026-11-24) is a kind of deal, not a status: metadata, emphasised (design-system § Data). */
+/** What a deal sells (2026-12-22): a label, not a status, so neutral. */
+export function DealCategoryBadge({ category, testId }: { category: DealCategory; testId?: string }) {
+  return <Badge data-testid={testId}>{strings.badges.dealCategory[category]}</Badge>
+}
+
 export function TenderBadge({ testId }: { testId?: string }) {
   return (
     <Badge tone="accent" data-testid={testId}>
