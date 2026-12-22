@@ -100,6 +100,8 @@ export function relatedIdsOf(rows: readonly Pick<ActivityRow, "contactId" | "dea
   return {
     contact: rows.flatMap((row) => (row.contactId ? [row.contactId] : [])),
     deal: rows.flatMap((row) => (row.dealId ? [row.dealId] : [])),
+    // T3 fills this from the rows' ticket owners.
+    guest: [],
   };
 }
 
