@@ -1,7 +1,8 @@
 ---
 id: 20261116
 slug: letterhead-service
-status: in-progress
+status: done
+done: 2026-12-22
 approved: 2026-11-16
 rigor: production
 created: 2026-11-16
