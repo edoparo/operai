@@ -43,3 +43,14 @@ It is drift: amend the spec/plan and re-sync tasks — do not quietly edit the c
 - default: the `project_not_open` detail for desk changes reads "A closed project takes no changes to a desk" (`assertProjectOpen(state, "changes to a desk")`) — where: `projects-api/src/desk/desk.routes.ts`
 - default: the "no outbound call" assertions cover teams, CRM and service-token calls but not the identity-name lookup that labels the assignee in the answer — where: `projects-api/src/desk/desk.routes.test.ts`
 - default: routine — `ChangeDeskSchema` placement, a `seedWithList` fixture, a `raceWithClose` helper, an OpenAPI summary (4)
+
+## T10 · frontend-dev · 2026-12-22
+- reinterpretation: the desk is read by `DeskProvider`/`useDeskResource` in `hooks/useDesk.ts`, not by a hook called in the page body — why: page-level state made an existing, timing-sensitive page test flaky; the provider keeps D-3 (one read, shared) without re-rendering the other cards; T12 and T13 join this provider — where: `projects-ui/src/hooks/useDesk.ts`, `projects-ui/src/pages/ProjectDetailPage.tsx`
+- scope: `assignable` (people on the project minus deactivated) is a private helper in `DeskCard.tsx`, not extracted to `lib/people.ts` as design suggests (outside `touch:`; T13 can extract it) — where: `projects-ui/src/components/DeskCard.tsx`
+- scope: the status badge (`active`/`voided`) is a local `DeskStatusBadge` in `DeskCard.tsx`, not in `Badges.tsx` (outside `touch:`) — where: `projects-ui/src/components/DeskCard.tsx`
+- scope: the card has its own stale-write banner, Saved banner and loading block with `project-desk-*` test ids instead of the shared `StaleWriteBanner`, `Saved` and `Loading` — why: those carry page-level test ids and the Loading one caused the flakiness; `LoadState.tsx` is outside `touch:` — where: `projects-ui/src/components/DeskCard.tsx`
+- scope: after Activate, focus goes to the Status heading, not to a "Guests" heading — T11 moves this focus target — where: `projects-ui/src/components/DeskCard.tsx`
+- scope: no guest list in the card; Guests heading, count, Add and Remove are T11's; `DeskView.guests` is typed and carried in the desk state — where: `DeskCard.tsx`, `deskApi.ts`
+- assumption: `409 project_not_open` is detected by `code` alone; `state` is not read (same alert text for closed and cancelled) — where: `projects-ui/src/lib/deskApi.ts`
+- assumption: a desk-read failure never blocks the page; the card shows its own warning with Retry, or a denial for 403 — where: `projects-ui/src/components/DeskCard.tsx`
+- default: routine — `project-desk-*` test ids, Italian copy for the new keys, the extra `desk.picker.incomplete` and `desk.errors.*` strings, a stale-write banner that reads the desk in place (4)
