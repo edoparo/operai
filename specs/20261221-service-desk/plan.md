@@ -8,8 +8,9 @@ approved: 2026-12-21
 # Plan: Service desk (base): desks and wellD-side tickets
 
 Spec: `specs/20261221-service-desk/spec.md` (approved 2026-12-21; re-approved 2026-12-22 with AC-1.10 and AC-1.11, 21 ACs;
-re-approved again 2026-12-22 with AC-6.9 to AC-6.11, 24 ACs, R-D35).
-Ledger: `ledger.md` (D1–D35, F1–F11, A1–A25).
+re-approved again 2026-12-22 with AC-6.9 to AC-6.11, 24 ACs, R-D35; re-approved once more 2026-12-22 with AC-6.12, AC-6.13
+and the corrected AC-6.9, 26 ACs, R-D37).
+Ledger: `ledger.md` (D1–D37, F1–F11, A1–A25).
 
 **Amended in place on 2026-12-22** for two decisions the user took after the design review: ledger D32 (from the design's gap
 G1) and D33 (from gap G2). Each change carries its tag, **R-D32** or **R-D33**. The status stays `approved`, because the user
@@ -36,6 +37,16 @@ the `Board` contract under § API contracts, § UI surface, three test rows, ris
 `GET /activities/{id}`, a route activities-api does not have (decisions.md, T3). Approved by the user at gate 2 on
 2026-12-22, with the bound `min(34rem, 60vh)` and `scrollbar-gutter: stable` (ledger D36).
 
+**Amended in place a fourth time on 2026-12-22 (R-D37)** for a further scope addition the user re-approved at gate 1: ledger
+D37, the spec's AC-6.12 and AC-6.13, its corrected AC-6.9 and its new non-goal "Other focus behaviour of the board" (the spec's
+"Further addition 2026-12-22", 24 → 26 ACs). On the project page's bounded board, a card whose move the server accepted (pointer
+drag, keyboard drag or the drawer's move action) is brought into view inside its new lane's list once the re-read draws it
+there, and after a keyboard drop it takes the focus. The behaviour is design.md's (F10 steps 7 to 13, S11, D-11, written
+alongside); this plan adds where the logic lives, the contract, the tests and the release. Every change carries the tag
+**R-D37**: decision P14, `onMove`'s new argument in the `Board` contract and the projects-ui contract beside it under § API
+contracts, § UI surface, two test rows, risk R27 (closed) and R30 to R35, delivery step 4, § Decisions and § Proposed spec
+amendment. The status is unchanged; approved by the user at gate 2 on 2026-12-22 (with ledger D38).
+
 Branch `feat/service-desk`, based on `feat/project-hours`. The plan follows the working tree as it is on that branch.
 
 This is one of four plans split on 2026-12-21 from the single S1 plan reviewed at gate 2 (D31). The design is unchanged. Each
@@ -43,7 +54,7 @@ decision, contract, table and test now sits in the plan of the spec whose criter
 
 | Plan | Spec | ACs | Build order |
 |---|---|---|---|
-| **this one** | `specs/20261221-service-desk` | 24 (21 before R-D35, 19 before R-D32) | 1 |
+| **this one** | `specs/20261221-service-desk` | 26 (24 before R-D37, 21 before R-D35, 19 before R-D32) | 1 |
 | portal | `specs/20261221-service-desk-portal/plan.md` | 34 | 2, alongside the webhook |
 | webhook | `specs/20261221-service-desk-webhook/plan.md` | 13 | 2, alongside the portal |
 | guest erasure | `specs/20261221-service-desk-guest-erasure/plan.md` | 8 | 3, after the portal |
@@ -85,8 +96,8 @@ and the erasure are the other three plans. This plan touches neither auth nor no
 |---|---|---|
 | `projects-api` | New `src/desk/` feature: desk, list, guests; resolve answers `related` of type `guest`; `ALLOWED_SIGNUP_DOMAINS`; 1 migration | projects-api (`groma/` not present in the tree: no ids to cite) |
 | `activities-api` | `activity.ticketGuestId`, immutability trigger, `GET /tasks?ticket=only`, ticket owner in the view through the host's `related` (name and email withheld on `GET /activities?ids=`, R-D34), the guest keyed per project in `hosts/client.ts` and `HostSession` (R-N1), `ticketOwnerGuestId` on `POST /activities`; 1 migration | activities-api |
-| `projects-ui` | Desk card on the project page (no key panel), ticket badge on TaskCard/TaskDrawer/My tasks, a "Tickets only" board filter, ticket owner picker in TaskFormDialog, strings en/it; (R-D35) `TaskBoard` passes `bounded` on the project page only (`mode === 'project'`) | projects-ui |
-| `@operai/ui` (`operai-ui/`) | (R-D35) `Board` gains the optional `bounded` and leaves a lane's card list out of pointer auto-scroll; `src/styles/tokens.css` gains the `.board-bounded .board-cards` rules; a story, tests, `docs/design-system.md` § Board and `README.md` § Board (P13) | operai-ui |
+| `projects-ui` | Desk card on the project page (no key panel), ticket badge on TaskCard/TaskDrawer/My tasks, a "Tickets only" board filter, ticket owner picker in TaskFormDialog, strings en/it; (R-D35) `TaskBoard` passes `bounded` on the project page only (`mode === 'project'`); (R-D37) `TaskBoard` brings a moved card into view after its re-read and focuses it after a keyboard drop, project page only, `TaskDrawer`'s `onWritten` names the lane it moved the task to, new `src/lib/revealCard.ts` (P14) | projects-ui |
+| `@operai/ui` (`operai-ui/`) | (R-D35) `Board` gains the optional `bounded` and leaves a lane's card list out of pointer auto-scroll; `src/styles/tokens.css` gains the `.board-bounded .board-cards` rules; a story, tests, `docs/design-system.md` § Board and `README.md` § Board (P13); (R-D37) `onMove` gains a third argument, `source: 'pointer' \| 'keyboard'` (P14) | operai-ui |
 | `shell` | (R-D35) No source change. Rebuilt from the release commit, because the suite's one stylesheet, which carries `tokens.css`, is the shell's (§ Delivery order step 4) | shell |
 | infra | `tools/env-doctor`: `ALLOWED_SIGNUP_DOMAINS` in `manifest.ts` `REQUIRED_KEYS["projects-api"]` and `SHARED_VARS` (auth, projects-api), and in `templates/production/projects-api.env` with auth's literal (R-B3, § Environment); `scripts/check-shared-copies.ts` group `allowedDomain`. No new app, service, compose service or Railway block. (R-D35) `infra/README.md` § Service desk release: the shell and `@operai/ui` now change | — |
 
@@ -368,6 +379,100 @@ The change:
   - **Leaving dnd-kit's auto-scroll as it is**: see § Decisions; the exclusion costs one option and removes the one way a list can
     move under a card.
 
+**P14. After an accepted move on the project page's board, the moved card is brought into view in its new lane, and a keyboard
+drop leaves the focus on it (R-D37; D37, AC-6.12, AC-6.13; design.md F10 steps 7 to 13, S11, D-11).**
+
+What the code is today (read on this branch):
+- `operai-ui/src/board/Board.tsx`: `onDragEnd` calls `onMove(item, lane)` and says nothing of how the card was dropped. During a
+  keyboard drag the card keeps the focus (the `KeyboardSensor`'s activator is the focused card), so at the drop dnd-kit's
+  `RestoreFocus` finds it still there and does nothing (`@dnd-kit/core` 6.3.1, `dist/core.esm.js`).
+- `projects-ui/src/components/TaskBoard.tsx`: `move` → `moveTask` → on success `onSaved(message)` and `lists.reload()`; on a
+  refusal the banner and, for stale flags, `lists.reload()`. `TaskDrawer`'s `run` calls the same `moveTask` and on success
+  `onWritten(message)`, which `TaskBoard` answers with its notice and `lists.reload()`; `onWritten` has no other caller.
+- `projects-ui/src/hooks/useTaskLists.ts`: `reload` reads both lists again (every page loaded so far), marks each `refreshing` and
+  keeps the cards on screen; each list lands on its own. Open and In progress are drawn from the `active` list, Done from the
+  `done` list, and a task both lists hold is drawn in Done only.
+- A card keeps its element while it stays in its lane (keyed by id). A card that changes lane is in another `ul`, so React
+  unmounts it and mounts a new element, and a focus that was on it falls to the body: today's "focus lost after a keyboard drop".
+- The server's order (`activities-api/src/tasks/tasks.routes.ts` `orderOf`): open and in-progress tasks by due date, empty last,
+  then creation; done tasks by completion, newest first. A moved card may land anywhere in its lane; a completed one lands at the
+  top of Done.
+
+The change:
+- **The library says how a card was dropped, and nothing else.** `onMove(item, lane, source)`, `source: 'pointer' | 'keyboard'`
+  (new exported type `BoardMoveSource`), taken from the drag's `activatorEvent` by `moveSource` (a `KeyboardEvent` is
+  `'keyboard'`, anything else `'pointer'`). No new prop, element or class. A caller that takes two parameters is unchanged:
+  crm-ui's `PipelineBoard` passes the pipeline page's `move(deal, stage)` through, and it ignores a third argument (neither file
+  is edited). design.md D-11 names this argument as the one library addition the plan may need; it is needed, because `TaskBoard`
+  cannot tell the two drops apart from outside (`onMove` is called the same way for both).
+- **`TaskBoard` keeps one pending reveal**, on the project page only (`mode === 'project'`): `{ id, lane, focus, listsKey }`, held in a
+  ref, because it needs no render of its own (the re-read renders) and a state cleared from an effect is what
+  `eslint-plugin-react-hooks` 7 (`set-state-in-effect`) refuses. It is written in the callback that calls `lists.reload()`, when a
+  move is accepted:
+  - a board move: `focus` is `source === 'keyboard'`;
+  - the drawer's move action: `focus` is `false`; `TaskDrawer`'s `onWritten(message, movedTo)` now names the lane `run` moved the
+    task to, and the id is the drawer's task's;
+  - `listsKey` records the lists it was made for (Tickets only, Show older); a re-read of other lists is not the move's.
+  - **The latest move wins** (design.md F10 step 13), counted by a ref: a board move takes the next number when it starts and
+    drops any pending reveal; at its acceptance it writes its reveal only if no move started since. A drawer acceptance takes the
+    next number as it lands. Two writes answered out of order thus reveal the later move, and a refused move leaves nothing
+    pending, so neither a refusal nor its stale re-read scrolls or focuses anything (step 10).
+- **It is applied once, at the first commit after the write where both lists are settled** (`status === 'ready'` and not
+  `refreshing`), by a `useLayoutEffect` of `TaskBoard`, which runs after `Board` has drawn the new lanes and before paint, so the
+  list is never seen at its old position. It looks the card up in its new lane (the lane's `section` by
+  `${testIdBase}-lane-${lane}`, the card inside it by `${cardTestIdPrefix}-${id}`, comparing `dataset.testid` as `close()`
+  already does), reveals it, focuses it when asked, and drops the pending reveal whether it found the card or not. *Settled*
+  rather than *first drawn*: a lane is drawn from one list, but the Done de-duplication can still remove a card above the moved
+  one when the other list lands; once both have landed nothing above it moves. The cost: the reveal waits for the slower of two
+  parallel reads.
+- **Dropped with no effect at all:** a list in error (the board shows its failure; the read that Retry makes reveals nothing); the
+  lists changed (Tickets only, Show older); a newer move; the card not in its lane at that commit, because it is beyond the lane's
+  loaded pages or was deleted or moved elsewhere meanwhile. Nothing scrolls, nothing is focused, no message, no error (design.md
+  F10 step 11 and its Q5; § Proposed spec amendment).
+- **The reveal scrolls the card's list, nothing else** (`src/lib/revealCard.ts` `revealInList(card, lane)`; design.md S11: not the
+  page, not another lane's list, not the board sideways). The list is the card's nearest ancestor inside the lane's `section`
+  whose computed `overflow-y` is `auto` or `scroll`: the card list on a bounded board. The helper names no library class. The new
+  `scrollTop` comes from the pure `scrollTopToReveal`, over the two boxes and the list's computed `scroll-padding-top` and
+  `scroll-padding-bottom` (S11's `8px`, read, never repeated in TypeScript): the card wholly inside the padded box → no change;
+  above it → its top on the padded top; below it → its bottom on the padded bottom; taller than the box → its top on the padded
+  top (F10 step 7). The value is assigned to `scrollTop`, which is instant because nothing sets `scroll-behavior` (S11 checked
+  `auto`), so reduced motion needs nothing. A list at or under the bound has nothing to scroll. Against a shell that predates the
+  `.board-bounded` rules the list is not a scroll container: the helper finds none and does nothing (R25 still holds).
+- **The focus, after a keyboard drop only** (`focusMovedCard(card)`):
+  - It is given only while `document.activeElement` is `null` or the body, which is where the remount left it if the person did
+    nothing meanwhile. Anything else keeps it (the drawer opened with Enter before the re-read, a dialog, a field or another card
+    the person moved to), and the card is only revealed: design.md D-11's guard. The guard's other half, "still on the old card",
+    cannot occur at that commit, because the render that drew the card in its new lane unmounted the old element.
+  - `card.focus({ preventScroll: true, focusVisible: true })`, after the reveal, so the browser's own focus scroll never moves the
+    list away from the nearest edge.
+  - If the card is then not wholly inside the window (a list whose lower part is under the window's edge), the page moves the least
+    that shows it: `card.scrollIntoView({ block: 'nearest', inline: 'nearest' })`, which leaves the list, already right, as it is.
+    The focus is never off screen (WCAG 2.4.11). This is the one case where the page may move, and only after a keyboard drop;
+    design.md S11 says only the list moves, reasoning that the lane is on screen already (reported for design.md to align,
+    § Decisions).
+  - A pointer drop and the drawer set no focus. When the drawer closes, `close()` returns the focus to the card in its new lane, as
+    today.
+- **Nothing else changes.** My tasks: `TaskBoard` writes no reveal in `mode === 'my'`. The CRM pipeline: above. No string and no
+  live region (design.md F10 step 12): the drop's announcement, the polite confirmation and the focused card's name already speak.
+- *Rejected:*
+  - **`scrollIntoView({ block: 'nearest' })` as the reveal.** It scrolls every scrolling ancestor: the page (behind an open drawer
+    too, which locks the page against the wheel, not against a script) and the board sideways; S11 keeps them still. Its
+    `container: 'nearest'` option would keep it to the list, but not every browser the suite runs on has it as this is written,
+    and a browser ignores an option it does not know, so there it would quietly move the page.
+  - **A `reveal` prop on `Board`** (the board finds, scrolls and focuses a card the app names). Generic and testable in the
+    library, but a prop, a type, an effect and a story more than D37 needs, while only the app knows when a write was accepted and
+    its re-read has landed: the prop would move the timing away from the code that owns it. design.md D-11 places it in
+    `TaskBoard`. Revisit when a second board wants it; it then goes into the library (AGENTS.md: a pattern a second app needs).
+  - **Revealing at the drop or at the write's answer.** The card is still in its old lane then (no optimistic move, F10 step 7).
+  - **Revealing at the first commit that draws the card in its lane**: see *settled* above.
+  - **Reading more pages until the card is found** (a card beyond "Load more"): it changes how a lane loads, a non-goal (D35).
+  - **Focusing always**, without the guard: a slow re-read would take the focus from the drawer, a dialog or the next field.
+  - **`focus()` with the browser's own scroll**: Chromium centres an element it has to scroll to, a bigger jump than needed in the
+    list and on the page.
+  - **Dropping a pending reveal only when a later move is accepted** (step 13's literal "latest accepted"): the stale re-read of a
+    refused second move would then reveal the first card while the refusal banner shows, against step 10 (§ Decisions).
+  - **Revealing on My tasks too**: more than D37, which is the project page's board.
+
 ### ADRs cited
 
 - 20260703-jwt-resource-server-remote-jwks and 20260713-jwt-audience-claim-enforcement: the user-JWT routes are unchanged.
@@ -378,6 +483,8 @@ The change:
 - (R-D35) 20261031-shared-ui-library-consumed-as-source and 20261114-operai-ui-shared-singleton-provided-by-the-shell: the bound
   goes into the library, and its rules reach every remote through the live shell's sheet. 20261031-one-styling-dialect-token-utilities:
   no inline style and no colour for the bound; the rules are library classes in `tokens.css`.
+- (R-D37) 20261031-shared-ui-library-consumed-as-source: the library gains one argument, not the reveal; the reveal is one app's
+  behaviour until a second board needs it (P14).
 
 ### Predicted ADR paths (see § ADR candidates)
 
@@ -696,6 +803,74 @@ and the last sentence of the Keyboard bullet becomes "A narrow screen scrolls th
 board, Tab to a card scrolls its list to it." **README.md § Board**: "Its classes (`.board*`, `.board-bounded` included) are in
 `tokens.css`…" and "Today's consumers: crm-ui (the pipeline) and projects-ui (the tasks of a project, `bounded`; My tasks)."
 
+**(R-D37; P14) How a card was dropped.** Every other member is as above:
+
+```ts
+// operai-ui/src/board/Board.tsx
+/** How a card was dropped: dragged with the pointer, or with Space, the arrows and Space. */
+export type BoardMoveSource = 'pointer' | 'keyboard'
+
+// BoardProps<T, L>: `onMove` gains its third parameter (a two-parameter callback is still assignable)
+  /** A card was dropped in another lane that accepts it, and how. The board moves nothing itself: the app writes. */
+  onMove?: (item: T, lane: L, source: BoardMoveSource) => void
+
+/** The drag's activator event → how the card was dropped (`KeyboardEvent` → 'keyboard'; anything else, null included → 'pointer'). */
+export function moveSource(activatorEvent: Event | null): BoardMoveSource
+
+// in onDragEnd, unchanged but for the argument:
+//   onMove?.(item, target, moveSource(event.activatorEvent))
+```
+
+`BoardMoveSource` joins the type exports of `src/board.ts` (`@operai/ui/board`); `moveSource` is exported from `Board.tsx` for its
+test only, like `canAutoScroll`. design-system.md § Board, in the bullet that says the board only reports the drop: "`onMove` also
+says how the card was dropped (`'pointer'` or `'keyboard'`), so an app that brings the moved card into view after its write can
+focus it after a keyboard drop."
+
+### projects-ui: the moved card brought into view (R-D37; P14)
+
+Internal to projects-ui; no request, answer or string changes.
+
+```ts
+// src/components/TaskDrawer.tsx: the one changed prop
+  /** A move was accepted (Start, Stop, Mark done, Mark not done): confirm it here; the board reveals the card in `movedTo` and reads its lists again. */
+  onWritten: (message: string, movedTo: TaskLane) => void
+
+// src/components/TaskBoard.tsx (internal)
+type PendingReveal = {
+  id: string
+  lane: TaskLane
+  /** A keyboard drop: focus the card once revealed (AC-6.13). */
+  focus: boolean
+  /** The lists it was made for: `${ticketsOnly}/${lists.olderDone}`; other lists drop it. */
+  listsKey: string
+}
+// const pending = useRef<PendingReveal | null>(null); const moves = useRef(0)
+// move(task, lane, source): const n = ++moves.current; pending.current = null; moveTask(…).then(message => {
+//   if (mode === 'project' && n === moves.current) pending.current = { id: task.id, lane, focus: source === 'keyboard', listsKey }
+//   onSaved(message); lists.reload() }, …unchanged)
+// drawer onWritten(message, movedTo): moves.current += 1; pending.current = mode === 'project' ? { id: openTask.id, lane: movedTo, focus: false, listsKey } : null; …unchanged
+// useLayoutEffect (every commit): settled = both lists 'ready' and not refreshing
+//   pending null → nothing; a list failed, or `listsKey` differs → drop; not settled → wait;
+//   settled → card = lane section's card (dataset.testid) ; if card: revealInList(card, laneSection); if focus: focusMovedCard(card); drop.
+
+// src/lib/revealCard.ts (new)
+export type Box = { top: number; bottom: number }
+/** The list's new scrollTop so that `card` is wholly inside its visible box less the scroll padding, or null when it already is. Pure. */
+export function scrollTopToReveal(
+  list: { top: number; clientTop: number; clientHeight: number; scrollTop: number; paddingTop: number; paddingBottom: number },
+  card: Box,
+): number | null
+/** Scrolls the card's nearest vertically scrolling ancestor inside `within` (the lane) so the whole card shows; moves nothing else. */
+export function revealInList(card: HTMLElement, within: HTMLElement): void
+/** Focuses the card if the focus is nowhere (null or the body); if the card is then not wholly in the window, scrolls the page the least that shows it. */
+export function focusMovedCard(card: HTMLElement): void
+```
+
+`scrollTopToReveal`, with `viewTop = top + clientTop + paddingTop` and `viewBottom = top + clientTop + clientHeight - paddingBottom`:
+`null` when `card.top >= viewTop && card.bottom <= viewBottom`; `scrollTop + (card.top - viewTop)` when the card is above or taller
+than `viewBottom - viewTop`; otherwise `scrollTop + (card.bottom - viewBottom)`. The paddings are the list's computed
+`scroll-padding-top` and `scroll-padding-bottom` (`parseFloat`, `auto` read as 0).
+
 ### Environment (secrets only in each service's uncommitted dotenv file; `.envrc` holds `op read` references only)
 
 | Service | Variable | Rule |
@@ -745,6 +920,11 @@ board, Tab to a card scrolls its list to it." **README.md § Board**: "Its class
   note ("last 30 days") and footer ("Load more", "Show older") stay in view, and the page scrolls past the board to the Meetings
   card and what follows. My tasks keeps a board that grows with its cards. What a lane shows and how it loads are unchanged. No
   new copy.
+- **A moved card stays in sight (R-D37; AC-6.12, AC-6.13, P14; design.md F10 steps 7 to 13, S11, D-11):** after a move the server
+  accepted (a pointer drag, a keyboard drag or the drawer's Start, Stop, Mark done or Mark not done), once the re-read draws the card
+  in its new lane, that lane's list scrolls, instantly and only as far as needed, until the whole card is inside it; after a keyboard
+  drop the card then has the focus, unless the person has already moved it elsewhere. A refused move, a card the re-read does not
+  draw there and any other re-read do nothing. Project page only; no new copy, string or live region.
 
 ---
 
@@ -767,7 +947,7 @@ board, Tab to a card scrolls its list to it." **README.md § Board**: "Its class
 - **contract:** byte-identical shared copies through `scripts/check-shared-copies.ts`.
 - **component:** vitest + Testing Library in projects-ui.
 - **e2e:** `shell/e2e/service-desk.spec.ts` covers the Operai side, and (R-D35) the bounded board in a `test.describe` of its
-  own, on its own seeded project (§ Decisions).
+  own, on its own seeded project (§ Decisions); (R-D37) the moved card's reveal and focus are checks of the same block.
 
 | AC | Level | Test file : what proves it |
 |---|---|---|
@@ -795,8 +975,11 @@ board, Tab to a card scrolls its list to it." **README.md § Board**: "Its class
 | AC-6.9 | unit + component + e2e | (R-D35) `operai-ui/src/board/Board.test.tsx`: without `bounded` the board's root class is exactly `board` (what the CRM pipeline and My tasks get), with it `board board-bounded`; `tokens.css`, read as text as `src/foundations/paperTokens.test.ts` does, holds `.board-bounded .board-cards` with a `max-height`, `overflow-y: auto` and `scroll-padding-block`. `projects-ui/src/components/TasksCard.test.tsx`: the project page's board (`project-tasks-board`) carries `board-bounded`; `projects-ui/src/pages/MyTasksPage.test.tsx`: My tasks' board (`my-tasks-board`) does not. `shell/e2e/service-desk.spec.ts` › bounded task board, real browser: with 30 open and 30 done tasks seeded on one project, each lane's list has a computed `max-height` other than `none`, and the Open and Done lists overflow (`scrollHeight > clientHeight`, `clientHeight` equal to that `max-height` ± 1 px, so the bound is what limits them); the board's height is noted, 10 more open tasks are created through the API and the page reloaded → the board's height is the same ± 1 px (it does not grow with the cards); Show older → the board is not taller than before; the Tasks card (`project-tasks`) ends within 64 px of the board's bottom edge and the Meetings card (`project-meetings`) is the next card below it. On My tasks, the same person's lists compute `max-height: none` and no list scrolls |
 | AC-6.10 | unit + e2e | (R-D35) `Board.test.tsx` with `bounded`: every card of a lane is inside its `ul.board-cards`, while the lane's title, count, `header` node and `footer` node are children of the lane outside that list (`list.contains(node)` false), so the list is the only part that can scroll. e2e: the page scrolled so the board's top is at the window's top; a wheel over the Open list scrolls the list (`scrollTop > 0`) while the board's top stays where it was, and the lane's title, count, Done's "last 30 days" note and Show older stay `toBeInViewport()`; keyboard: focus the Open lane's first card and Tab to its last → that card is focused and lies at least 4 px inside the list's visible box on every side (its ring whole), the list's `scrollTop > 0`, and the next Tab leaves the lane (its footer when present, else the next lane's first card) with no stop in between |
 | AC-6.11 | unit + e2e | (R-D35) `Board.test.tsx` with `bounded` and `stubLayoutForBoard()`: the keyboard drag (Space, →, Space) reports `onMove` as on an unbounded board, and a refusing lane is still skipped; `canAutoScroll` refuses a `ul.board-cards` and accepts the board and any other element. The existing projects-ui keyboard drags (`dragCard`, e.g. `TaskBoard.ticket.test.tsx`) now run on the bounded project board and stay green. e2e: the Open list scrolled to its end, its topmost visible card dragged with the pointer (`page.mouse` down, moved in steps past 8 px, released over the In progress lane below its last card) → the card is in In progress after the re-read and the task is `in_progress` (`getTaskViaApi`), and the Open list's `scrollTop` is the same at the release as at the press (no list auto-scroll); a card reached by Tab in the scrolled Open list, then Space, →, Space → In progress; without dragging, the last card of the scrolled Done list opens on Enter and its drawer's Reopen puts it in Open |
+| AC-6.12 | unit + component + e2e | (R-D37) **Library**, `Board.test.tsx`: the keyboard move reports `onMove(ITEMS[0], 'doing', 'keyboard')` (the existing exact assertion takes the third argument); `moveSource` maps a `KeyboardEvent` to `'keyboard'`, and a `MouseEvent` (the class `PointerEvent` extends) and `null` to `'pointer'`. **projects-ui**, `src/lib/revealCard.test.ts`: `scrollTopToReveal` vectors (wholly inside, and exactly on the 8 px line → `null`; below → its bottom on the padded bottom; above → its top on the padded top; taller than the box → its top; a padding of `auto` read as 0; `clientTop` counted); `revealInList` on a `section` › `ul` (inline `overflow-y: auto; scroll-padding-block: 8px`) › `li` › card with stubbed boxes sets the `ul`'s `scrollTop` (a defined getter and setter: jsdom keeps 0) to the vector's value and calls no `scrollIntoView` and no `window.scrollTo`, and with `overflow-y: visible` sets nothing. `src/components/TasksCard.reveal.test.tsx` (new; `fakeApi`, `stubLayoutForBoard()`, `revealInList` a spy through a partial `vi.mock('../lib/revealCard')`, `focusMovedCard` real): (1) a keyboard drop Open → In progress whose `POST …/start` answer is held → no call while it is held, nor while only one of the two re-reads has answered; once both have → exactly one call, with the card `project-task-<id>` found inside `project-tasks-lane-in_progress`, and that lane; (2) the drawer's Start → one call with the card in In progress; (3) a refusal (409 `task_blocked`, then its stale re-read) → no call; (4) the re-read answers the open list without the task (its `total` above what is loaded) → no call and no error, and the "Load more" that later brings it → still none; (5) the re-read fails → the failure banner, and Retry answering the task in its lane → no call; (6) Show older pressed before the re-read lands → no call; (7) two keyboard drops whose writes are answered in the reverse order → one call, for the later drop's card. `src/pages/MyTasksPage.reveal.test.tsx` (new): the same keyboard drop on My tasks → no call. **e2e**, `service-desk.spec.ts` › bounded task board, Chromium at 1280 × 720, the page scrolled so the board's top is at the window's top (every list wholly in the window). The test turns the page's scroll anchoring off (`html { overflow-anchor: none }` through `page.addStyleTag`), so that a confirmation or refusal banner inserted above the board cannot move the page by itself. Before each move `window.scrollY`, the board's `scrollLeft` and the third list's `scrollTop` (the lane that is neither source nor destination; the source list may shorten by the card it lost) are noted, and "nothing else changed" means these three; "in the list's box" means the card's box lies at least 4 px inside the list's visible box (`getBoundingClientRect` with `clientTop`, `clientLeft`, `clientHeight`, `clientWidth`) on every side. Added seeds: 14 of the block's tasks put in progress through the API (a `startTaskViaApi` helper beside `completeTaskViaApi`, due dates set), and the cards to move created with no due date (they sort last in In progress). (a) Pointer, downwards: the In progress list at its top, an Open card with no due date (the Open list scrolled to show it) dragged and released over In progress's title → after the re-read (`getTaskViaApi`: `in_progress`) the card is in the list's box, the list's `scrollTop` grew, and nothing else noted changed; sampled on every animation frame for 100 ms from the card's appearance, the list's `scrollTop` takes only its old and its new value (no smooth scroll). (b) Pointer, upwards: the Done list scrolled to its end, an Open card dragged and released over the Done list → it lands at the top of Done, in the list's box, `scrollTop` shrank, nothing else changed. (c) Drawer: the In progress list at its top, an Open card opened and Started → the card is in the list's box behind the drawer (box geometry, not `toBeInViewport`: the drawer covers the board) and `window.scrollY` is unchanged; closing the drawer focuses the card with no further `scrollTop` change. (d) Refusal: after the page loaded, a blocker added to an Open card through the API (`PATCH /activities/{id}` with `blockedByIds`); that card dragged with the pointer onto In progress → `project-tasks-move-error` shows, the card is still in Open, and once the stale re-read has landed no list's `scrollTop`, nor `scrollLeft` or `scrollY`, changed. (e) After (a) to (c), Show older: no card takes the focus, the Open and In progress lists' `scrollTop` unchanged. A card beyond its lane's loaded pages is not seeded (it needs over 100 tasks in one lane); component case (4) covers it, as design.md S11 check 11 allows |
+| AC-6.13 | unit + component + e2e | (R-D37) `revealCard.test.ts`, `focusMovedCard`: the body focused → `document.activeElement` is the card; a button outside the board focused → the focus stays on it; a card wholly in the window → no `scrollIntoView`; a card whose box ends below `innerHeight` → `scrollIntoView` once, on the card, with exactly `{ block: 'nearest', inline: 'nearest' }` (no `behavior`). `TasksCard.reveal.test.tsx`: (1) after the keyboard drop and both re-reads `document.activeElement` is the card in In progress, a new element (until the re-read it was the card in Open; on today's code it ends on the body, so the case fails without the change); (2) after the drawer's Start the focus is still inside `task-drawer`; (8) a keyboard drop, then Enter on the still-focused card opens the drawer before the re-read lands → after it the focus is still in the drawer, and the card was revealed (one call); (9) a keyboard drop, then the focus moved to `project-tasks-add` before the re-read lands → it stays there, and the card was revealed; (3) a refused keyboard drop → the focus is on the same card element in Open as before the drop. `MyTasksPage.reveal.test.tsx`: after the re-read the focus is on the body (My tasks unchanged). **e2e**, same block: (f) the In progress list at its top, Tab to an Open card with no due date, Space, →, Space → after the re-read that card in In progress is `toBeFocused()`, matches `:focus-visible`, has a computed `outline-width` and `outline-offset` of 2px, lies in the list's box, the list's `scrollTop` grew and `window.scrollY` is unchanged; again with the Done list at its end, Space, →, →, Space → focused at the top of Done, `scrollTop` shrank; (g) a second Open card blocked through the API after the page loaded, reached by Tab, Space, →, Space → the refusal banner, the card in Open `toBeFocused()` (today's: its element is kept), no `scrollTop` changed. A pointer drop and the drawer assert no focus target (the AC sets none) beyond (c)'s "still in the drawer" |
 
-**Mapped: 24 / 24** (R-D32 adds AC-1.10 and AC-1.11; R-D35 adds AC-6.9 to AC-6.11). Every AC has at least one test that can fail.
+**Mapped: 26 / 26** (R-D32 adds AC-1.10 and AC-1.11; R-D35 adds AC-6.9 to AC-6.11; R-D37 adds AC-6.12 and AC-6.13). Every AC has
+at least one test that can fail.
 
 **What only a real browser proves (R-D35).** jsdom lays nothing out (`stubLayoutForBoard()` gives fixed boxes), so the unit and
 component rows prove the switch, the structure and the rules' presence, never their effect. The e2e rows prove: the computed
@@ -808,6 +991,13 @@ design.md S11's visible check, made repeatable. Seeding, in T14's fixture: `crea
 lane's 30 days), and later the 10 more open tasks; 30 cards are several times any bound a page can hold, and the test asserts the
 overflow instead of assuming it. The run uses Playwright's Chromium at its default window (1280 × 720, where `60vh` is the
 smaller term of the bound as S11 states it).
+
+**What only a real browser proves (R-D37).** jsdom lays nothing out and has no `scrollIntoView`, so the unit and component rows
+prove the decision (which card, in which lane, at which commit, whether to focus), the arithmetic and the guard, never the scroll
+itself. The e2e checks prove: the card ends inside its list's box in both directions with its ring's room; only that list moved
+(not the page, the board sideways or another list); the jump is instant; the ring is drawn after the keyboard drop; behind the
+drawer the list moved and the focus stayed; a refusal moves nothing. They are design.md S11's checks 7 to 10 and 12, made
+repeatable. Check 11's screen-reader half stays a person's check in QE (R34).
 
 Further checks:
 - `scripts/check-shared-copies.ts` adds the group `allowedDomain` (auth ↔ projects-api).
@@ -830,6 +1020,9 @@ Further checks:
   paragraph under the board), looked at by a person in both themes, with the pointer and the keyboard, in Chromium and Firefox
   (R26, R29). `mise run ui:check` is green: the library and every consumer build and test, crm-ui included, which compiles the
   new `Board` with `bounded` off.
+- **R-D37:** `mise run ui:check` also compiles crm-ui against the three-parameter `onMove` (its two-parameter `move` stays
+  assignable) and runs its tests unchanged. The `Bounded` story's `onMove` logs its `source` (Storybook actions), so the person
+  checking the story sees `keyboard` and `pointer`.
 
 ---
 
@@ -850,9 +1043,15 @@ Further checks:
 | R24 | (R-D35) On a short window the bound's `60vh` term shows few cards (three plain cards at 640 px high) | Accepted by design.md S11 (the page must stay reachable); the count in each lane's header says how many cards it holds. Not a plan decision: Q1 there |
 | R25 | (R-D35) The shell (the rules) and projects-ui (the class) go live at different times | The bound is a class with no inline style, so either one alone shows today's board (P13). Step 4 confirms the live sheet holds `board-bounded` before AC-6.9 to AC-6.11 are called live |
 | R26 | (R-D35) With overlay scrollbars (the macOS default) a list holding more cards than it shows looks complete until scrolled | design.md S11: the bound is not a multiple of a card's height, so part of the next card always shows, and the lane's count says how many cards it holds. The `Bounded` story is reviewed for it |
-| R27 | (R-D35) A card moved into a scrolled lane may land out of view there: the list keeps its scroll position and the server's order places the card | The move's confirmation above the board and the lane's count already say it moved; nothing scrolls on its own, as today, and AC-6.11 asks only that it lands. design.md G9 (its Q3) recommends scrolling the moved card into view and focusing it after a keyboard drop: more than the ACs ask, not in this plan unless the user decides it; if decided, it is a `TaskBoard` change after the re-read, not a library one |
+| R27 | (R-D35; closed by R-D37) A card moved into a scrolled lane may land out of view there: the list keeps its scroll position and the server's order places the card | The user decided it (D37, AC-6.12, AC-6.13): P14 brings the card into view after its re-read and focuses it after a keyboard drop, in `TaskBoard` as this row foresaw, with one argument added to the library's `onMove`. Rows AC-6.12 and AC-6.13 |
 | R28 | (R-D35) dnd-kit scrolls the source list under the card at the start of a pointer drag (before the first collision, the card's list is a scrollable ancestor) | `canAutoScroll` leaves every `.board-cards` out of auto-scroll (P13); the e2e drags the topmost visible card of a scrolled list and asserts the list's `scrollTop` is unchanged at the drop |
 | R29 | (R-D35) A browser makes the scrolled list a tab stop of its own (Chromium does so only for a scroller without focusable content; Firefox has done so more widely) | A list holds focusable cards, and design.md keeps it without `tabindex`. The e2e (Chromium) asserts no stop between a lane's last card and what follows; the Firefox pass on the `Bounded` story checks it there. One extra stop per lane would be harmless (it takes the arrow keys) and is recorded if seen, not worked around |
+| R30 | (R-D37) The focus is taken from the drawer, a dialog or a control the person moved to while the re-read ran | Focus is given only while it is nowhere (null or the body), and never for a pointer drop or the drawer (P14). Component cases (2), (8), (9) of AC-6.13 and e2e (c) assert it stays in the drawer or on the control |
+| R31 | (R-D37) Two moves, or a move and another re-read, race: the wrong card is revealed, or a reveal lands on a later, unrelated read | One pending reveal; the latest started move owns it (a counter), the first settled commit applies or drops it, and a failed read or other lists (Tickets only, Show older) drop it. Component cases (5) to (7) of AC-6.12. A re-read started by another write after the move (a second drawer write) still reads after the move, so applying the reveal when it lands is right. Residual, accepted: a drawer move answered after a board move started (the drawer closed and a card dragged within one request's latency) is counted at its answer and wins |
+| R32 | (R-D37) The card is not in its lane when the re-read lands: deleted or moved elsewhere by someone else, or beyond the lane's loaded pages | Looked up in its new lane at the settled commit; absent → nothing happens, the pending reveal is dropped, no error. Component case (4) of AC-6.12; the AC-6.12 annotation proposed below |
+| R33 | (R-D37) The lookup reads test ids at runtime (`dataset.testid`), as `close()` already does, so a renamed test id silently turns the reveal off | The ids reach the lookup as `TaskBoard`'s props (`testIdBase`, `cardTestIdPrefix`), the same ones `Board` draws, never literals in the helper; the component rows go through `TasksCard` with the real ids, so a rename fails them |
+| R34 | (R-D37) After a keyboard drop, the focus move cuts the polite confirmation ("Task started.") short for a screen reader | design.md F10 step 12 and S11 check 11: a person checks it with a real screen reader in QE. If it cuts, the remedy (order or delay) is a design decision, recorded then, not invented here |
+| R35 | (R-D37) The focus ring is not drawn after the script's focus, in a browser that does not count it as keyboard focus | The last input is a key in every case, and `focusVisible: true` asks for the ring where supported; the e2e asserts `:focus-visible` and the outline in Chromium; the Firefox pass on the `Bounded` story (R26, R29) looks at a keyboard drop too |
 
 ---
 
@@ -886,6 +1085,9 @@ the external principals, which are in the portal and webhook plans. Surfaces:
 (R-D35) The bounded board adds no surface: a layout rule in the library and one prop in projects-ui; no request, data, copy or
 permission changes. The flag stays YES for the plan as a whole.
 
+(R-D37) Bringing a moved card into view adds no surface either: a list's scroll position and a focus target, decided in the
+browser after a write the server already decides; no request, data, copy or permission changes.
+
 ---
 
 ## Delivery order
@@ -911,9 +1113,15 @@ Each step is green on its own.
      (§ API contracts);
    - projects-ui: `TaskBoard` passes `bounded={mode === 'project'}`, with the `TasksCard.test.tsx` and `MyTasksPage.test.tsx`
      cases;
+   - (R-D37) the library: `onMove`'s `source`, `moveSource` and the `BoardMoveSource` type export, the `Board.test.tsx` cases,
+     design-system.md § Board's sentence (§ API contracts); in the same commit as the library part above;
+   - (R-D37) projects-ui: `src/lib/revealCard.ts`, `TaskBoard`'s pending reveal, `TaskDrawer`'s `onWritten(message, movedTo)`, and
+     the tests of rows AC-6.12 and AC-6.13;
    - **a changeset** of its own, beside the three `service-desk-base-*.md`: `@operai/ui: minor` (a new `Board` prop and its
      rules; `operai-ui` is a Changesets package in `lerna.json`), `@operai/shell: patch` (it now carries the rules; no source
-     change) and `@operai/projects-ui: patch` (the project page's board is bounded);
+     change) and `@operai/projects-ui: patch` (the project page's board is bounded); (R-D37) the same changeset, its lines now
+     also saying `onMove` reports how a card was dropped (`@operai/ui`) and that a moved card is brought into view and, after a
+     keyboard drop, focused (`@operai/projects-ui`). No second changeset: one task, one release;
    - **`infra/README.md` § Service desk release**, which says today that the shell and `@operai/ui` do not change: a `shell` row
      ("no source change; built from the release commit, whose `tokens.css` holds the bounded board's rules"), the confirm check
      below, one "What a wrong order does" row (either one live alone shows today's board) and one rollback line (either one rolled
@@ -931,8 +1139,14 @@ Each step is green on its own.
    `0` means the live shell predates the rules: redeploy it from the release commit. crm-ui compiles the new `Board` at its next
    build and is unchanged in behaviour (`bounded` off; no list is ever a scroll container there).
 
+   (R-D37) The reveal and the focus need nothing more from the shell: no rule is added to `tokens.css`, and `Board` is compiled
+   into projects-ui (P13). With a shell that predates the R-D35 rules the lists do not scroll, so there is nothing to reveal, and the
+   focus after a keyboard drop works anyway (P14). The confirm check above is unchanged, and AC-6.12 is called live with AC-6.9 to
+   AC-6.11, after it: without the rules there is no list to scroll.
+
    The e2e rows go into T14, still open, which then also depends on this step. The task re-sync adds the step as a task and to
-   T16's dependencies.
+   T16's dependencies. (R-D37) It stays one task: AC-6.12 and AC-6.13 join this step's task and T14's bounded-board block, and no
+   dependency changes.
 
 Each app's changeset goes with its step.
 
@@ -972,7 +1186,24 @@ Each app's changeset goes with its step.
   specs/20261110-activities), T14 is still open, and the spec's QE gate runs that file.
 - **not decided here (R-D35):** design.md's open questions Q1 (the value), Q2 (`scrollbar-gutter`) and Q3 (G9, scroll a moved card
   into view) are the user's through the design; the plan copies whatever S11 states for Q1 and Q2 and adds nothing for Q3 (R27).
-  Q4 is the spec wording below.
+  Q4 is the spec wording below. *(R-D37: Q1 and Q2 were closed by D36 at gate 2, Q3 by D37 at gate 1, folded in as P14; Q4 is in
+  the spec. design.md S11 now says that no list scrolls during a pointer drag, so the R-D35 report above is closed.)*
+- **user (2026-12-22; R-D37):** a moved card is brought into view in its new lane and focused after a keyboard drop, in this spec
+  (gate 1 re-opened again, D37); the alternative, a follow-up after the desk, rejected.
+- **choice (R-D37):** the reveal and the focus are `TaskBoard`'s; the library gains only `onMove`'s `source` (P14; design.md
+  D-11). *Rejected:* a `reveal` prop on `Board`.
+- **choice (R-D37):** the reveal sets the list's `scrollTop` from its own arithmetic and the list's computed scroll padding, not
+  `scrollIntoView`, which would also move the page and the board (P14).
+- **reading (R-D37; reported for design.md to align):** "the latest move wins" (F10 step 13) is read as the latest *started*
+  move: a move drops any pending reveal when it starts. With "the latest accepted", a refused second move's stale re-read would
+  reveal the first card while the refusal shows, against step 10. The cost: a first move whose re-read had not landed when a
+  second, refused one started is not revealed.
+- **choice (R-D37; reported for design.md to align):** after a keyboard drop, a revealed card that is not wholly in the window
+  makes the page move the least that shows it (P14). S11 says only the list moves; this happens only when the list's lower part
+  is under the window's edge, which S11 reasons away, and leaving the focus off screen there would fail WCAG 2.4.11. The e2e runs
+  with every list in the window and asserts `scrollY` unchanged.
+- **choice (R-D37):** the real-browser checks of AC-6.12 and AC-6.13 are more checks of T14's bounded-board block, and the work
+  stays in delivery step 4's one task and changeset.
 
 ---
 
@@ -990,7 +1221,15 @@ Each app's changeset goes with its step.
   then the purchase order or terms card (`projects-ui/src/pages/ProjectDetailPage.tsx`, one column). Hours and Desk are above the
   Tasks card; the sections below it are Meetings and the purchase order or terms card. The criterion's rule does not depend on
   the list, so the plan tests the sections actually below (the Meetings card, AC-6.9 row) and does not plan around the AC.
-  *Proposed wording:* "(Meetings, and the purchase order or terms card)". *Not applied:* the spec is the user's.
+  *Proposed wording:* "(Meetings, and the purchase order or terms card)". *Applied (R-D37):* the spec's correction of 2026-12-22,
+  re-approved with D37, uses this wording.
+- **AC-6.12 (annotation, R-D37; design.md F10 step 11 and its Q5).** *The AC says:* "the moved card is fully visible inside its new
+  lane's scrolling area". *What the code shows:* a lane draws only the pages it has loaded (100 cards each, then "Load more"), and
+  the server's order can place the moved card beyond them, for example a reopened task whose due date sorts it after the hundredth
+  open task. No card is drawn then, so none can be shown; reading pages until it is found would change how a lane loads, a D35
+  non-goal. *Proposed annotation:* "*(When the server's order puts the moved card beyond the cards its lane has loaded, it is
+  reached with "Load more", as today.)*" The plan tests that nothing happens then (row AC-6.12, component case 4) and does not
+  plan around the AC. *Not applied:* the spec is the user's.
 
 ---
 
@@ -1017,11 +1256,15 @@ R-D35 adds no candidate. The bounded board is a variant of a library component, 
 delivery through the shell) and 20261031 (one styling dialect); it constrains nothing beyond one optional prop, which a later
 board may use or not. A second bound, or a board that must scroll as a whole, would be a library decision then, not an ADR now.
 
+R-D37 adds none either: one optional argument of a library callback and one app's behaviour after its own write. A second board that
+reveals its moved cards would move the behaviour into the library (P14), a library decision then.
+
 ## Glossary candidates
 
 - **list entry**: one address on one desk's list, with an optional name per desk; removed, never deleted (A6, A8).
 
-R-D35 adds none: "bounded" names a component variant, not a domain term.
+R-D35 adds none: "bounded" names a component variant, not a domain term. R-D37 adds none: "reveal" is a UI behaviour, not a domain
+term.
 
 ## Self-critique
 
@@ -1071,3 +1314,24 @@ Amendment pass (R-D35 and the correction, 2026-12-22), one pass over the changed
 - Kept deliberately: no value is chosen here (design.md S11's, with its Q1 and Q2 open), and the plan departs from S11 in one
   place, the list's auto-scroll during a drag, stated in § Decisions for design.md to align.
 - Kept deliberately: security NO for this amendment (no request, data or permission changes); the plan's flag stays YES.
+
+Amendment pass (R-D37, 2026-12-22), one pass over the changed sections:
+- Fixed: the first shape revealed the card with `scrollIntoView({ block: 'nearest' })`. It moves every scrolling ancestor, the
+  page behind the drawer and the board sideways included, which design.md S11 forbids; the list's `scrollTop` is now set from the
+  list's own boxes and computed scroll padding, and `scrollIntoView` is kept only for the keyboard case where the focused card is
+  off the window.
+- Fixed: the pending reveal was a state cleared from an effect, which `eslint-plugin-react-hooks` 7 refuses (`set-state-in-effect`);
+  it is a ref, applied in a layout effect.
+- Fixed: `Board.test.tsx` asserts `onMove` with `toHaveBeenCalledExactlyOnceWith(ITEMS[0], 'doing')`, which fails once a third
+  argument is passed; the row now says the assertion takes it, and that crm-ui's two-parameter `move` stays assignable.
+- Fixed: the reveal first ran at the first commit that drew the card in its lane; the Done de-duplication can still shift that lane
+  when the second list lands, so it now waits until both lists are settled.
+- Fixed: the AC-6.13 component case could have passed on today's code had it only checked "a card is focused"; it asserts the card
+  in In progress, a new element, where today's code leaves the body.
+- Fixed: the e2e first asserted `window.scrollY` and every other list unchanged. A confirmation or refusal banner inserted above the
+  board moves the page through the browser's scroll anchoring, and the source list shortens by the card it lost, neither of them
+  the reveal; the test turns the page's anchoring off and asserts the page, the board sideways and the third list.
+- Kept deliberately: two departures from design.md, reported for it to align (§ Decisions): "latest move" read as latest started,
+  and the page moved after a keyboard drop when the focused card is off the window.
+- Kept deliberately: the runtime lookup by test id (R33), the pattern `close()` already uses, instead of a library prop.
+- Kept deliberately: security NO for this amendment; the plan's flag stays YES.
