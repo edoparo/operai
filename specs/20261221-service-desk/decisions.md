@@ -30,3 +30,8 @@ It is drift: amend the spec/plan and re-sync tasks — do not quietly edit the c
 - default: `tasks.routes.test.ts` is a new file, as the done-when names it; `tasks.test.ts` untouched — where: `activities-api/src/tasks/tasks.routes.test.ts`
 - default: routine — `ticket` query is `z.enum(["only"])` (any other value 422); test fixture shapes (2)
 - reinterpretation: plan R-D34 and the AC-6.3 row name `GET /activities/{id}`, which activities-api does not have; the "other reads still carry both" check uses the `PATCH /activities/{id}` answer (default `full` mode) instead — plan wording to be corrected (drift, batched) — where: `activities-api/src/activities/view.ticket.test.ts`
+
+## T4 · backend-dev · 2026-12-22
+- default: the guest check runs after the create-right and writable checks, not before — why: a caller who may not create learns nothing about a guest — where: `activities-api/src/activities/activities.routes.ts`
+- default: a non-task on a project is first refused by the existing 422 `type_not_allowed` (a project takes tasks only) rather than `field_not_allowed`; the test accepts either, and nothing is written in both — where: `activities-api/src/activities/activities.ticketOwner.test.ts`
+- default: routine — `ticketOwnerGuestId` validated as 1 to 64 characters with `noNul`, a fixture helper per test file, the matrix personas (3)
