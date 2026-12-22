@@ -1,0 +1,55 @@
+{
+ "schema": "wellforge-run/v3",
+ "plugin_version": "2.83.0",
+ "run_id": "2026-12-22T15-05-00Z-implement-20261006-hardware-inventory",
+ "command": "implement",
+ "feature": "20261006-hardware-inventory",
+ "rigor": "production",
+ "rigor_recorded": null,
+ "started": "2026-12-22T14:42:00Z",
+ "finished": "2026-12-22T15:05:00Z",
+ "agents": [
+  {
+   "agent": "quality-engineer",
+   "task": "full QE round (first qe-report.md)",
+   "outcome": "PASS"
+  }
+ ],
+ "drift_events": [],
+ "collision_events": [],
+ "env_faults": [
+  "fresh MinIO lacked the inventory-test bucket (3 failures until created)",
+  "notify-api tests need the service env exported",
+  "shell integration test needs pnpm install in every remote"
+ ],
+ "verdicts": {
+  "qe": "PASS"
+ },
+ "fix_rounds": {
+  "used": 0,
+  "cap": 2
+ },
+ "revisions": {
+  "qe": "e3f9269fd29b3fe1ad98175365211d5c717f794f"
+ },
+ "evidence": {
+  "qe": {
+   "revision": "e3f9269fd29b3fe1ad98175365211d5c717f794f",
+   "environment": "2.83.0",
+   "policy": "evidence-v1",
+   "scope": "full"
+  }
+ },
+ "isolation": "own containers hw-qe-pg (:15440) and hw-qe-minio (:19100), own databases, buckets and ports (13001, 18181, 18183, 15273, 15278-15282), direnv stub, throwaway secrets, git archive of the revision; developer tree untouched except the new report and offices.qe.test.ts; all removed",
+ "result": "QE PASS at e3f9269f: 98/102 ACs pass, 4 pending-owner (AC-12.1-12.4, legacy import), 0 fail; T45 done-when passes 6/6; no defect",
+ "notes": [
+  "CI changeset-check red on e3f9269f (crm-ui test-only commit without a changeset), outside the feature",
+  "QE added inventory-api/src/offices/offices.qe.test.ts (AC-14.3, AC-14.4), uncommitted",
+  "F1 cross-spawn in inventory-api/notify-api lockfiles; F2 unused exceljs; F3 four spec questions (closing current year, future dates, self-assignment); F4 TRUNCATE not blocked on Tier 1 tables; F5 synthetic history secret hits",
+  "Security review not run this round (last: FAIL 2026-10-08)"
+ ],
+ "tokens": null,
+ "cost_usd": null,
+ "terse": false,
+ "control_run_id": null
+}

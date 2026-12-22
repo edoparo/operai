@@ -1,0 +1,186 @@
+---
+spec: 20261006
+stage: qe
+date: 2026-12-22
+revision: e3f9269fd29b3fe1ad98175365211d5c717f794f
+scope: full
+verdict: PASS
+---
+
+# QE report: hardware inventory (`specs/20261006-hardware-inventory`), rigor production
+
+## QE verdict: PASS (scope: full, measured at e3f9269f)
+
+Two caveats decide how to read it. Read them before relying on the PASS.
+
+1. **A red CI run exists on this exact revision, and it is not this feature's.** `changeset-check` (run 51084599387) failed on
+   `e3f9269f`: "App code changed under crm-ui without an accompanying changeset" (the commit is a crm-ui test-only change,
+   `test(crm-ui): wait for the hours panel instead of reading it at once`). I reproduced it locally
+   (`node scripts/check-changeset.mjs --base=5f8cab92 --head=e3f9269f`). Nothing in inventory-api, inventory-ui, auth, notify-api,
+   notify-ui or shell is waiting for a changeset (every inventory change is already in a cut release: inventory 0.3.0 / 0.3.1). If the
+   done gate counts the repository-wide CI state, that row is red and needs crm-ui's owner to add a changeset (or an empty one).
+   I did not downgrade it: it is listed as a row, and kept out of the feature verdict only because it is not caused by, and not
+   fixable in, this feature.
+2. **Four ACs are pending-owner** (the real-register import, AC-12.1 to AC-12.4), not failed. See the AC mapping.
+
+Everything else that can run here ran, on a clean `git archive` / clone of the revision, against my own Postgres 17, MinIO, auth,
+notify-api and inventory-api.
+
+## Gate table
+
+| Check | Threshold | Actual | Result |
+|---|---|---|---|
+| inventory-api typecheck | 0 errors | 0 errors | ✓ |
+| inventory-api `bun test` (own DB `inventory_test`, own MinIO bucket) | all green | 914 pass / 0 fail (39 files); 916 with my 2 new tests | ✓ |
+| auth typecheck + `bun test` (own DB) | green | typecheck 0; 1779 pass / 36 skip / 0 fail (100 files) | ✓ |
+| notify-api typecheck + `bun test` (own DB, env supplied) | green | typecheck 0; 731 pass / 0 fail (41 files) | ✓ |
+| inventory-ui lint + build + test | green | lint 0, build 0, 1099 pass (62 files) | ✓ |
+| notify-ui lint + build + test | green | lint 0, build 0, 53 pass (9 files) | ✓ |
+| shell lint + build + test | green | lint 0, build 0, 777 pass (48 files) | ✓ |
+| env-doctor (`bun tools/env-doctor/index.ts`) + its tests | pass | all 12 services pass; 310 tests pass | ✓ |
+| Changeset check, feature-owned apps | no unreleased app code | none pending (inventory-api/ui already released) | ✓ |
+| Changeset check, whole revision (CI run 51084599387, local repro) | pass | FAIL, crm-ui only (caveat 1) | ✗ (outside the feature) |
+| Dependency audit, 0 critical reachable at runtime | 0 critical at runtime | inventory-api: 1 critical = cross-spawn 7.0.6 via `prisma > @prisma/dev` (Windows-only advisory, dev CLI, not on the service's runtime path); notify-api: same; auth: 0 critical. `pnpm audit --prod` inventory-ui, shell, notify-ui: 0 critical | ✓ (findings F1, F2) |
+| Secret scan (betterleaks, plugin 2.83.0 config + repo `.betterleaksignore`, git history of inventory-api, inventory-ui, the spec, infra, tools, shell, auth, notify-*) | 0 | 0 in inventory-api, inventory-ui and the spec. 5 historic findings in other features' test files (synthetic `user:pw@fcm.googleapis.com`, `secretuser:secretpass@x.railway.internal`, a synthetic GCP key), none allowlisted (F5) | ✓ |
+| SAST (semgrep, plugin gate rules `wellforge.yml`, 3 ERROR rules) over inventory-api, inventory-ui, notify-api, auth, shell sources | 0 | 0 findings, 0 errors | ✓ |
+| Tier 1 immutability on real Postgres (`depreciation_rule`, `fiscal_year`, `asset_year_figure`, `asset_event`) | UPDATE and DELETE refused | all 8 statements refused by the trigger, run directly in SQL against my DB (plus `immutability.test.ts`) | ✓ (F4: TRUNCATE not trapped) |
+| EU-region bucket check at startup | non-EU refuses to start | region `us-east-1`: exit 1; unlisted non-AWS host: exit 1; `s3.eu-central-1` + `eu-central-1`: starts | ✓ |
+| AC coverage | 102/102 with an executed check | 98 pass, 4 pending-owner, 0 fail; 2 clauses had no test, I wrote them | ✓ |
+| T45 e2e journeys through the shell | pass | 6/6 pass (T45 section) | ✓ |
+| Mutation (changed lines) | production gate threshold | ADVISORY, not run: Stryker 10.1.1 dry run fails in its sandbox (`Failed to resolve import "@operai/ui"`: the `link:../operai-ui` devDependency does not resolve once the package is copied). inventory-api runs `bun test`, which the runner does not support | ADVISORY |
+| Exploratory UI pass (design.md) | every designed flow and state | walked on the live assembled shell, below | ✓ |
+| Design states (design.md) | all present | filtered-empty; 503 "Authorization service unavailable" + Retry; devices empty state; devices 500 + Retry; scope-empty copy in strings | ✓ |
+| Accessibility (design.md) | keyboard + ARIA + axe | axe wcag2a/2aa/21aa: 0 violations on 9 live pages and 2 dialogs; dialog tab trap holds, Escape returns focus to the trigger, 0 nested forms | ✓ |
+| CI on the revision | recorded | runs for `e3f9269f`: `letterhead-api` success (51084599647), `changeset-check` failure (51084599387). No workflow of this repo runs service tests, secret scan or SAST; both scanners were run locally with the plugin's configs | n/a |
+
+## Scope, revision, how it was run
+
+- Revision `e3f9269fd29b3fe1ad98175365211d5c717f794f` (= origin/main at launch). Scope **full**. Mode: production (not advisory).
+- Run from a `git archive` of the revision (scratchpad `wt`) and a clean clone (scratchpad `clone`, used only for the mutation attempt).
+  Nothing was run in the developer's working tree.
+- inventory-api tests: `DATABASE_URL` on my Postgres (`hw-qe-pg`, port 15440, database `inventory_test`), `INVENTORY_S3_ENDPOINT` on my
+  MinIO (`hw-qe-minio`, port 19100, bucket `inventory-test` that I created).
+- e2e stack (own ports): auth 13001 (db `auth_qe`, seeded with `db:release`, `ENABLE_TEST_AUTH=true`, throwaway RS256 key and
+  `SERVICE_CLIENTS` generated for the run), notify-api 18181 (db `notify_qe`, email and push off), inventory-api 18183 (db `inventory`, bucket
+  `inventory-e2e`), shell 15273, inventory-ui 15280, notify-ui 15278, estimai-ui 15281, refund-ui 15282. A `direnv` stub first on `PATH`
+  ran the fixture scripts with the QE environment.
+- The e2e used a **reduced copy** of `shell/playwright.config.ts` (`playwright.qe.config.ts`, scratch only): it serves only the remotes these
+  specs mount and has no `globalSetup` (the original's setup seeds accounting, refund and the legal-entity registry, none of which this
+  feature touches). The three specs and their helpers are unmodified.
+
+## T45 (e2e journeys through the shell)
+
+"Done when": `cd shell && pnpm e2e inventory-assignment.spec.ts inventory-ledger.spec.ts mf-singleton.spec.ts` passes. **It passes: 6 of 6.**
+
+| Spec | Test | Result |
+|---|---|---|
+| inventory-assignment | Journey 1: manager registers and assigns, an employee with zero grants confirms on `/devices` (AC-2.3, 4.1, 9.6) | ✓ |
+| inventory-assignment | Journey 3: decline, asset back in stock, nobody else can answer (AC-2.4, 2.7) | ✓ |
+| inventory-assignment | Journey 2: bell notification, link to `/devices`, manager told of confirm and of decline (AC-2.8, 2.9, 2.4) | ✓ |
+| inventory-ledger | accountant sees schedule, disposes, exports the open year, closes it, exports the closed year (AC-8.4, 8.8, 8.9) | ✓ |
+| mf-singleton | EstimAI, Refund, EstimAI again: no hook duplication | ✓ (needs estimai-ui and refund-ui served; the first run without them failed on that, an environment gap I closed) |
+| mf-singleton | `/inventory`, `/devices`, `/notify`, `/devices` again | ✓ |
+
+AC-2.8 and AC-2.9 (the assignment and decision push through auth's service token to notify-api) were the rows blocked in October; they
+pass now, end to end. T46 also lists the whole-suite `cd shell && pnpm e2e`; that was **not run**: it needs the entire stack (refund,
+accounting, letterhead, crm, meetings, projects, activities, hours), which this feature does not touch.
+
+## AC mapping and tally
+
+102 distinct ACs in `spec.md` (US-1 to US-12, US-14, US-15). Mapping by test file (AC ids in the tests of inventory-api, inventory-ui,
+the e2e specs, shell, auth, notify), checked by hand where an id is absent.
+
+- **Pass: 98.** Each has an executed test, all green above. Groups: US-1 registration (AC-1.1 to 1.9), US-2 assignment (2.1 to 2.10; 2.3,
+  2.4, 2.8, 2.9 also end to end), US-3 transitions, US-4 My devices (no money, 404 on a stranger's asset), US-5 depreciation vectors
+  (`schedule-vectors.json`), US-6 rules (append-only), US-7 disposal, US-8 fiscal years (close, no reopen, export, `previous_year_open`),
+  US-9 capability by route (`matrix.test.ts` generated from the mounted routes; every 2xx mutation writes one event; `auth` unreachable
+  gives 503 on every non-`/me` route), US-10 invoice files and suppliers, US-11 history, US-14 offices, US-15 reminders.
+  AC-5.5, 5.6, 7.7, 14.1, 14.2, 14.5, 14.6 and 15.1 to 15.4 do not name their id in a test but are covered by a named one
+  (`schedule.test.ts` and its vectors, `read.test.ts` "disposals line of its year only (AC-7.2, 7.7)", `offices.test.ts`, `reminders.test.ts`).
+- **No test existed for two clauses; I wrote them** (`inventory-api/src/offices/offices.qe.test.ts`, 2 tests): AC-14.3 (dispose clears the
+  office, history names it as it was) and AC-14.4 (the fiscal-year table shows the office as holder). Both were seen to fail when the behavior is
+  broken (`holderOfficeId: cur.holderOfficeId` in `dispose.repo.ts`; `office: null` in `fiscal-years/read.routes.ts`), then restored:
+  0 pass / 2 fail on the mutant, 2 pass / 0 fail on the revision.
+- **Pending-owner: 4.** AC-12.1, 12.2, 12.3, 12.4: the one-off import against the **real** register. The importer's logic is tested on a
+  synthetic fixture (green), but only the real run proves them, and AC-12.4 ("the sum of book values at 2025-12-31 equals the opening balance
+  accounting confirmed") cannot be decided until accounting answers spec **O3**, still open. AC-12.5 to 12.10 pass on the fixture.
+- **Fail: 0.**
+
+Spec questions (not defects): O1 (the wellD IT rule behind AC-5.4 to 5.6 was never confirmed by the Italian accountant), O2, O4
+(AC-5.3's memo value), O5 and O6 are still unchecked in `spec.md`. The tests verify the rules as written.
+
+## Defects
+
+None. No acceptance criterion fails and no designed state or accessibility requirement is missing.
+
+## Non-blocking findings
+
+- **F1** inventory-api and notify-api lockfiles still resolve `cross-spawn@7.0.6` (critical, GHSA-ghv9-86vm-4v8m, Windows-only) through
+  `prisma > @prisma/dev > foreground-child`. Dev CLI only, never loaded by the service. The pending changeset
+  `.changeset/bun-services-cross-spawn-d13.md` selects only `@operai/auth` and `@operai/crm-api`; inventory-api and notify-api are not in it.
+- **F2** inventory-api declares `exceljs` but nothing in `inventory-api/src` imports it (the XLSX export is built in the browser, T39). It
+  brings `unzipper` (high, zip slip) and `uuid` (moderate) into the image for nothing. `effect@3.22.2` carries a high ReDoS in
+  `Schema.TemplateLiteral`; the service does not use it (grep), so it is not reachable. The other highs (`fast-uri`, `mysql2`, `valibot`,
+  `deepmerge-ts`) are Prisma dev tooling.
+- **F3** Decisions the October security run left open, probed live against the current build: closing the **current** year is allowed (only
+  years after the current one answer 409 `year_in_future`; M1 partly fixed); a disposal dated in the future is accepted (200) (L4); a
+  manager can assign an asset to themselves (201) (L5); a purchase dated in the future is accepted (201). The spec is silent on all of
+  these: spec questions for the owner, not defects.
+- **F4** The four append-only tables are protected against UPDATE and DELETE, not TRUNCATE (`TRUNCATE fiscal_year CASCADE` succeeded inside a
+  rolled-back transaction as the table owner). The application never issues it and the ADR names UPDATE and DELETE, but auth's legal-entity
+  registry also traps TRUNCATE; worth deciding whether inventory follows.
+- **F5** Five placeholder-shaped betterleaks findings in git history are not allowlisted: `auth/src/legalEntities/write.routes.test.ts:1098`,
+  `notify-api/src/push/devices.routes.test.ts:267`, `notify-api/src/push/pushEndpoint.test.ts:30`, `tools/env-doctor/check.test.ts:530` and
+  `:1876`. All synthetic, none in this feature. A plain `betterleaks dir` scan of the tree (which the allowlist's commit-bound fingerprints do
+  not match) reports 7 more on test setup lines such as `postgresql://test:test@localhost:5435/inventory`.
+- Exploratory notes: `/inventory` for a user without the grant lands on `/meetings` (the first tool they hold), as the header of
+  `inventory-assignment.spec.ts` says; the ERR_CONNECTION_REFUSED console lines in the walk come from the remotes the reduced stack does not serve.
+
+## The October failures: do they still stand?
+
+From `.forge/runs/2026-10-08T11-40-00Z-orchestrate-015-hardware-inventory.json` (QE FAIL, security FAIL, result partial):
+
+| Then | Now |
+|---|---|
+| T45 incomplete: AC-2.8/2.9 blocked on env (`SERVICE_AUDIENCE`, `SERVICE_CLIENTS`) | Does not stand. With the service client wired, the notification journeys pass (Journey 2). |
+| One shell e2e spec stale (Refund label) | Not one of this feature's three specs; the `mf-singleton` Refund step passes. |
+| React version skew broke every remote | Does not stand: `react-skew.yml` CI exists and the singleton specs pass. |
+| notify-api full suite fails by test-order pollution of `DATABASE_URL` | Not reproduced: 731 pass in one run with the environment the service needs. (Without `SERVICE_AUDIENCE` and the `AUTH_*` variables exported, `jwt.middleware.test.ts` and `index.test.ts` fail at env validation: an environment fault.) |
+| auth typecheck error in `test-auth.routes.ts` | Does not stand: typecheck 0. |
+| Security M1 unbounded close | Partly fixed (future years refused, 409 `year_in_future`); the current year is still closable (F3). |
+| Security M2 soft-deleted user keeps permissions via `/authz/resolve` | Fixed in code and covered by auth tests (green); not re-attacked by me. |
+| Security L4 future dates, L5 self-assignment | Still open, probed (F3). |
+| Security L6 X-Forwarded-For rate-limit key | Reworked since (auth `/system` limits keyed per verified service, ADR 20261112; `clientAddress.ts`); not re-exploited. |
+
+The security verdict is the owasp-reviewer's, not mine. A fresh `owasp-reviewer` pass on this revision is recommended (auth, financial data,
+file upload, service-to-service): the last one is two months old and was FAIL, and the feature gained offices, reminders and an email path since.
+
+## Environment faults (not defects)
+
+- First `bun test` of inventory-api: 3 failures in the MinIO-backed invoice tests, because my fresh MinIO had no `inventory-test` bucket.
+  Created it, re-ran: 0 failures.
+- notify-api tests exit at env validation unless `SERVICE_AUDIENCE`, `AUTH_*` and `SERVICE_CLIENT_*` are exported (the developer's direnv
+  provides them). I supplied throwaway values.
+- Shell vitest `remoteVersionExposes.integration.test.ts` builds every remote and failed until I ran `pnpm install` in the other remotes of my
+  copy; green afterwards.
+- Running `qe-exploratory.spec.ts` by name also matched two other features' `*-qe-exploratory.spec.ts` files, which failed for want of their
+  services; unrelated, ignored.
+
+## Tests added
+
+- `inventory-api/src/offices/offices.qe.test.ts` (new, untracked, not committed): AC-14.3 and AC-14.4. Run with
+  `cd inventory-api && bun test src/offices/offices.qe.test.ts`.
+- Scratch only (not in the repo): `playwright.qe.config.ts`, `qe-exploratory.spec.ts`, `qe-dialogs.spec.ts`, a probe script.
+
+## Isolation and cleanup
+
+Own containers `hw-qe-pg` (Postgres 17, :15440) and `hw-qe-minio` (:19100); own databases `inventory_test`, `inventory`, `auth_qe`,
+`notify_qe`; own ports 13001, 18181, 18183, 15273, 15278 to 15282, 18193 (startup probe); `direnv` stub first on `PATH`; throwaway secrets and
+RS256 key generated in the scratch directory and deleted with it. The developer's databases, the compose Postgres (:5435), the compose MinIO
+(:9000), the ports 3001, 8080 to 8090, 5173 to 5185 and production were not touched. No dotenv file was read (only `.env.example` templates).
+Processes I started were stopped by pid; containers and scratch copies were removed at the end. The only changes in the developer's tree are
+this report and the one new untracked test file named above.
+
+## Blocked
+
+Nothing. Not run, by scope: the whole-suite `pnpm e2e` of T46; mutation (ADVISORY above).
