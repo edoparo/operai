@@ -116,3 +116,12 @@ It is drift: amend the spec/plan and re-sync tasks — do not quietly edit the c
 - default: the pointer-source library test drives dnd-kit with synthetic `MouseEvent`s carrying `isPrimary` (jsdom has no `PointerEvent`), the card focused first so the stubbed overlay sits over it — where: `operai-ui/src/board/Board.test.tsx`
 - scope: the reveal test fixtures live in the test file itself, since a new `projects-ui/src/test-support/` file was not needed — where: `projects-ui/src/components/TasksCard.reveal.test.tsx`
 - default: routine — names, story fixtures, test wording (3)
+
+## T14 · quality-engineer · 2026-12-22
+- reinterpretation: the page scroller is the shell's `<main>` (the frame is `h-screen overflow-hidden`, so `window.scrollY` is always 0); "page scrolled" and "in the window" are measured on `main`, the scroll-anchoring override is `html, body, main, main * { overflow-anchor: none }` (not inherited, so `html` alone would not reach the scroller), and pointer drops are released over the middle of the destination list, away from `main`'s top edge where dnd-kit's existing page auto-scroll would move it — where: `shell/e2e/service-desk.spec.ts`
+- reinterpretation: AC-6.12 (e) runs after a pointer drop and a drawer move inside its own test, since every test seeds its own cards — where: `shell/e2e/service-desk.spec.ts`
+- assumption: the 4 px ring margin of design S11 is asserted as at least 3.5 px (0.5 px of rounding) — where: `shell/e2e/service-desk.spec.ts`
+- assumption: the client project is type `saas` with a company and no terms — where: `shell/e2e/helpers/serviceDeskFixtures.ts`
+- default: each reveal test creates its own no-due-date cards and blockers through the API, so the serial tests do not depend on each other's board state; AC-6.1's My tasks check uses a seeded team member, not the shared admin, whose My tasks holds hundreds of earlier tasks; the keyboard drop waits 150 ms between keys so the sensor is listening — where: `shell/e2e/service-desk.spec.ts`
+- scope: not automated — the screen-reader half of design check 11 (a person's check, R34), a card beyond "Load more" (covered by component case 4), the Firefox pass, design checks 4 and 6 (not T14 rows) — where: T14
+- default: routine — persona sessions through the existing helpers with `cleanupPeople(runId)` in `afterAll`, fixture names, the Meetings card found by its region name (2)
