@@ -720,11 +720,9 @@ describe("a guest's address and name are in no log line and no refusal body (ADR
     expect(res.status).toBe(500);
     expect(await entryCount()).toBe(0);
     expect(lines.some((line) => line.includes("A desk guest write failed"))).toBe(true); // the failure is logged, without the row
-    // Prisma's own client log ("prisma:error", configured in lib/db.ts, outside this route) quotes the database's text for any failed
-    // query. Validation keeps every CHECK and unique index from firing on an address or a name, so only this injected fault reaches
-    // it; the report of T8 names it as a finding. What the route itself and the service's handler write is asserted here.
-    const ours = lines.filter((line) => !line.startsWith("prisma:error"));
-    const all = [JSON.stringify(res.json), ...ours].join("\n").toLowerCase();
+    // No exclusion: lib/db.ts logs a failed query by its code only (T17), so Prisma's own line cannot quote the row either.
+    expect(lines.some((line) => line.includes("prisma:error"))).toBe(true); // the operator still gets a signal
+    const all = [JSON.stringify(res.json), ...lines].join("\n").toLowerCase();
     for (const secret of SECRETS) expect({ secret, leaked: all.includes(secret.toLowerCase()) }).toEqual({ secret, leaked: false });
   });
 });
