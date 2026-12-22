@@ -290,6 +290,16 @@ const SPECS: Record<string, RouteSpec> = {
       body: { defaultAssigneeId: "user-pm-ch" },
     }),
   },
+  // T7: deactivate, reactivate or reassign a desk: `project:manage` for the PROJECT's entity, `If-Match` required.
+  "PATCH /projects/:id/desk": {
+    need: "manage",
+    ok: 200,
+    prepare: async (entity) => {
+      const id = await withProject(entity);
+      await db.serviceDesk.create({ data: { projectId: id, defaultAssigneeId: "user-pm-ch", createdById: "user-pm-ch" } });
+      return { method: "PATCH", path: `/projects/${id}/desk`, body: { active: false }, ifMatch: 1 };
+    },
+  },
   "PUT /projects/:id/purchase-order/bexio-order": {
     need: "bexio",
     ok: 200,
