@@ -150,7 +150,9 @@ describe('DealDetailPage', () => {
     await renderDeal(['welld_ch'])
     const hours = await screen.findByTestId('crm-deal-hours')
     expect(within(hours).getByRole('heading', { level: 3, name: 'Hours' })).not.toBeNull()
-    expect(within(hours).getByTestId('host-hours-panel')).not.toBeNull()
+    // The card is drawn at once with a loading line; the panel comes when the seam's dynamic import settles, which on a
+    // loaded machine takes longer than one render, so wait for it.
+    expect(await within(hours).findByTestId('host-hours-panel')).not.toBeNull()
     expect(hoursPanelProps).toContainEqual({ on: 'deal', targetId: 'd1' })
     expect(screen.getAllByRole('heading', { name: 'Hours' })).toHaveLength(1)
 

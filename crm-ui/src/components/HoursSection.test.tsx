@@ -66,7 +66,8 @@ describe('HoursSection', () => {
     render(<HoursSection dealId="d1" />)
 
     const card = await screen.findByTestId('crm-deal-hours')
-    expect(within(card).getByTestId('host-extension')).not.toBeNull()
+    // The card is drawn at once, loading; the panel comes once the seam's dynamic import settles.
+    expect(await within(card).findByTestId('host-extension')).not.toBeNull()
     expect(within(card).getAllByRole('heading')).toHaveLength(1)
     expect(card.querySelector('[data-testid="crm-deal-hours"]')).toBeNull()
   })
