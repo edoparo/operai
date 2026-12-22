@@ -73,6 +73,7 @@ import { behindWhere, reviseWizardSeeds } from "./wizardSeeds/revise";
 import { upgradeWizardSeeds } from "./wizardSeeds/upgrade";
 import { WELLD_CH_IT_V1 } from "./wizardSeeds/welldChIt";
 import { WELLD_IT_IT_V1 } from "./wizardSeeds/welldItIt";
+import { PRODUCT_SEEDS } from "./wizardSeeds/products";
 import {
   assertNotLastActive,
   inTemplateTransaction,
@@ -335,6 +336,11 @@ export async function seedTemplatesIfEmpty(entity: Entity): Promise<void> {
  * archived unless at least one seed goes in, so an (entity, language) never ends with no active template.
  */
 export async function seedWizardTemplates(entity: Entity): Promise<void> {
+  await seedGeneralWizardTemplates(entity);
+  await seedProductTemplates(entity);
+}
+
+async function seedGeneralWizardTemplates(entity: Entity): Promise<void> {
   if (entity === "welld_it") return seedItalianWizardTemplates();
   if (entity !== "welld_ch") return;
   const total = WELLD_CH_IT_V1.length;
@@ -421,6 +427,50 @@ async function seedItalianWizardTemplates(): Promise<void> {
       data: insertable.map((seed) => ({
         entity,
         ...wizardDataOf({ name: seed.name, language: "it", description: seed.description, uses: [...seed.uses], source: seed.source }),
+        seedKey: seed.seedKey,
+        seedRevision: 1,
+        createdBy: SEED_AUTHOR,
+        updatedBy: SEED_AUTHOR,
+      })),
+    });
+  });
+}
+
+/**
+ * The product order forms of an entity (owner, 2026-12-22; `wizardSeeds/products.ts`): Koordy for welld_ch, Sparkle for
+ * welld_it. Same rules as the general seeds: only a key with no row at all is inserted (an archived one is never
+ * re-created), a name an active template already holds waits, and the Italian legacy templates are archived first.
+ */
+async function seedProductTemplates(entity: Entity): Promise<void> {
+  const seeds = PRODUCT_SEEDS.filter((seed) => seed.entity === entity);
+  const keys = seeds.map((seed) => seed.seedKey);
+  if (keys.length === 0 || (await db.offerTemplate.count({ where: { entity, seedKey: { in: keys } } })) >= keys.length) return;
+  await inTemplateTransaction(entity, async (tx) => {
+    const have = new Set(
+      (await tx.offerTemplate.findMany({ where: { entity, seedKey: { in: keys } }, select: { seedKey: true } })).map((row) => row.seedKey),
+    );
+    const staying = new Set(
+      (
+        await tx.offerTemplate.findMany({
+          where: { entity, archivedAt: null, NOT: { format: "sections", language: "it" } },
+          select: { name: true },
+        })
+      ).map((row) => row.name.toLowerCase()),
+    );
+    const insertable = seeds.filter((seed) => !have.has(seed.seedKey) && !staying.has(seed.name.toLowerCase()));
+    if (insertable.length === 0) return;
+    await supersedeLegacy(tx, entity, "it", SEED_AUTHOR);
+    await tx.offerTemplate.createMany({
+      data: insertable.map((seed) => ({
+        entity,
+        ...wizardDataOf({
+          name: seed.name,
+          language: "it",
+          description: seed.description,
+          uses: [...seed.uses],
+          source: seed.source,
+          documentTitle: { it: seed.documentTitle, en: null },
+        }),
         seedKey: seed.seedKey,
         seedRevision: 1,
         createdBy: SEED_AUTHOR,

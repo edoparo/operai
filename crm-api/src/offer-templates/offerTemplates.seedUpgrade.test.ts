@@ -13,13 +13,15 @@ import { inTemplateTransaction } from "./supersession";
 import { upgradeWizardSeeds } from "./wizardSeeds/upgrade";
 import { toV1 } from "./wizardSeeds/toV1";
 import { V1_DIGESTS } from "./wizardSeeds/v1Digests";
+import { PRODUCT_SEEDS } from "./wizardSeeds/products";
 import { WELLD_CH_IT_V1, type WizardSeed } from "./wizardSeeds/welldChIt";
 
 const SYSTEM = "system:crm-api";
 const read = () => call("GET", "/offer-templates?entity=welld_ch&formats=wizard&includeArchived=true", { as: "admin" });
 const seedOf = (code: string): WizardSeed => WELLD_CH_IT_V1.find((seed) => seed.code === code)!;
+/** The entity's wizard rows but its product order forms (products.ts), which this file is not about. */
 const rowsOf = (entity: "welld_ch" | "welld_it" = "welld_ch") =>
-  db.offerTemplate.findMany({ where: { entity, format: "wizard" }, orderBy: { name: "asc" } });
+  db.offerTemplate.findMany({ where: { entity, format: "wizard", OR: [{ seedKey: null }, { NOT: { seedKey: { in: PRODUCT_SEEDS.map((seed) => seed.seedKey) } } }] }, orderBy: { name: "asc" } });
 const byCode = async (code: string) => (await db.offerTemplate.findMany({ where: { entity: "welld_ch", seedKey: { in: [`welld-ch-it-v2:${code}`, `welld-ch-it-v1:${code}`, `welld-ch-it-v1-kept:${code}`] } } }))[0]!;
 
 /** A row as the first release stored it: the v1 text, the v1 key, written by the system. */

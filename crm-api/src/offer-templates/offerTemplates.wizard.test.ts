@@ -30,7 +30,7 @@ describe("wizard templates: the formats filter (AC-1.1)", () => {
     expect(plain.every((t) => t.format === "sections")).toBe(true);
     expect(plain.some((t) => t.id === wizard.id)).toBe(false);
 
-    // welld_it's seven seeds (owner 2026-12-17) are listed too; the hand-made one is the only unseeded row
+    // welld_it's seven seeds (owner 2026-12-17) and its product order form (Sparkle) are listed too; the hand-made one is the only unseeded row
     const only = ((await list("entity=welld_it&formats=wizard")).json.items as { seeded: boolean }[]).filter((t) => !t.seeded);
     expect(only).toHaveLength(1);
     expect(only[0]).toMatchObject({
@@ -52,7 +52,7 @@ describe("wizard templates: the formats filter (AC-1.1)", () => {
     expect(new Set(both.map((t) => t.format))).toEqual(new Set(["sections", "wizard"]));
     // the wizard read archived the Italian legacy rows (supersession), so the legacy count is taken after it
     const sections = (await list("entity=welld_it&formats=sections")).json.items as unknown[];
-    expect(both).toHaveLength(sections.length + 8);
+    expect(both).toHaveLength(sections.length + 9);
   });
 
   it("a legacy row carries the new members as nothing: no description, no uses, no source, not seeded", async () => {

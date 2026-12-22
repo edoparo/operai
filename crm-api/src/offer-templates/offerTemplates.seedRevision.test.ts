@@ -9,6 +9,7 @@ import { call, db, resetWorld } from "../test-support/world";
 import { firstV2Text } from "./wizardSeeds/revisions";
 import { welldChItT1TextR2 } from "./wizardSeeds/revisions/welldChIt.T1.r2";
 import { welldChItT1TextR3 } from "./wizardSeeds/revisions/welldChIt.T1.r3";
+import { PRODUCT_SEEDS } from "./wizardSeeds/products";
 import { WELLD_CH_IT_V1, type WizardSeed } from "./wizardSeeds/welldChIt";
 
 const SYSTEM = "system:crm-api";
@@ -71,7 +72,7 @@ describe("revision 2 of T1 and T1+T3", () => {
     const t1 = await rowOf(seedOf("T1"));
     await read();
     expect((await rowOf(seedOf("T1"))).version).toBe(t1.version);
-    expect(await db.offerTemplate.count({ where: { entity: "welld_ch", format: "wizard" } })).toBe(7);
+    expect(await db.offerTemplate.count({ where: { entity: "welld_ch", format: "wizard", OR: [{ seedKey: null }, { NOT: { seedKey: { in: PRODUCT_SEEDS.map((seed) => seed.seedKey) } } }] } })).toBe(7);
   });
 
   it("an edited row keeps its text, version and timestamp, is marked once and never replaced afterwards", async () => {

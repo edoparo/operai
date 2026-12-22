@@ -76,10 +76,14 @@ describe("offer templates carry the words of the document title", () => {
     expect(await db.offerTemplate.findUniqueOrThrow({ where: { id: made.id } })).toMatchObject({ documentTitleIt: null, documentTitleEn: null });
   });
 
-  it("a legacy template and every seeded one read as none", async () => {
-    const items = (await call("GET", "/offer-templates?entity=welld_ch&formats=sections,wizard")).json.items as { documentTitle: unknown }[];
+  it("a legacy template and every general seed read as none; a product order form sets its own Italian words", async () => {
+    const items = (await call("GET", "/offer-templates?entity=welld_ch&formats=sections,wizard")).json.items as { name: string; documentTitle: unknown }[];
     expect(items.length).toBeGreaterThan(1);
-    for (const item of items) expect(item.documentTitle).toEqual({ it: null, en: null });
+    for (const item of items) {
+      const expected = item.name === "Koordy — Modulo d'ordine SaaS" ? { it: "MODULO D'ORDINE SAAS KOORDY", en: null } : { it: null, en: null };
+      expect(item.documentTitle, item.name).toEqual(expected);
+    }
+    expect(items.some((item) => item.name === "Koordy — Modulo d'ordine SaaS")).toBe(true);
   });
 
   it("creates with a title per language, trimmed, and reads it back", async () => {

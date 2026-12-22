@@ -9,6 +9,9 @@ import { parseTemplate } from "../offers/engine/syntax";
 import { call, db, makeWizardTemplate, resetWorld } from "../test-support/world";
 import { WELLD_CH_IT_V1, WELLD_CH_IT_V1_RENAMES } from "./wizardSeeds/welldChIt";
 import { SWISS, WELLD_IT_IT_V1 } from "./wizardSeeds/welldItIt";
+import { PRODUCT_SEEDS } from "./wizardSeeds/products";
+
+const product = (entity: "welld_ch" | "welld_it") => PRODUCT_SEEDS.filter((seed) => seed.entity === entity);
 
 /** Name, description and uses as the mockup's `window.__WIZ__.templates` carries them (the mockup is not imported). */
 const EXPECTED = [
@@ -27,18 +30,19 @@ const read = (query: string) => call("GET", `/offer-templates?${query}`, { as: "
 describe("the wizard seeds (AC-9.1, AC-9.2)", () => {
   beforeEach(resetWorld);
 
-  it("the first wizard read of welld_ch creates exactly seven active Italian wizard templates, named and described as the mockup", async () => {
+  it("the first wizard read of welld_ch creates exactly seven active Italian wizard templates, named and described as the mockup, and the Koordy order form", async () => {
     const res = await read("entity=welld_ch&formats=wizard");
     expect(res.status).toBe(200);
     const items = res.json.items as { name: string; description: string; uses: string[]; language: string; format: string; seeded: boolean; archived: boolean; source: string }[];
-    expect(items).toHaveLength(7);
+    expect(items).toHaveLength(8);
     for (const [code, name, description, uses] of EXPECTED) {
       const found = items.find((item) => item.name === name);
       expect(found, code).toBeDefined();
       expect(found).toMatchObject({ description, uses, language: "it", format: "wizard", seeded: true, archived: false });
     }
     const rows = await wizardRows();
-    expect(rows.map((row) => row.seedKey).sort()).toEqual(EXPECTED.map(([code]) => `welld-ch-it-v2:${code}`).sort());
+    expect(rows.map((row) => row.seedKey).sort()).toEqual([...EXPECTED.map(([code]) => `welld-ch-it-v2:${code}`), "welld_ch-product-v1:koordy"].sort());
+    expect(items.find((item) => item.name === "Koordy — Modulo d'ordine SaaS")).toMatchObject({ language: "it", format: "wizard", seeded: true, archived: false });
     expect(rows.every((row) => row.createdBy === "system:crm-api" && row.updatedBy === "system:crm-api")).toBe(true);
   });
 
@@ -50,12 +54,12 @@ describe("the wizard seeds (AC-9.1, AC-9.2)", () => {
     expect(legacy.some((row) => row.language === "en" && row.archivedAt === null)).toBe(true);
   });
 
-  it("five concurrent first reads still yield seven", async () => {
+  it("five concurrent first reads still yield seven, and one Koordy", async () => {
     const results = await Promise.all(Array.from({ length: 5 }, () => read("entity=welld_ch&formats=wizard")));
     for (const res of results) expect(res.status).toBe(200);
-    expect(await wizardRows()).toHaveLength(7);
+    expect(await wizardRows()).toHaveLength(8);
     const active = await db.offerTemplate.count({ where: { entity: "welld_ch", archivedAt: null, language: "it" } });
-    expect(active).toBe(7);
+    expect(active).toBe(8);
   });
 
   it("is idempotent: a second read changes nothing", async () => {
@@ -72,9 +76,9 @@ describe("the wizard seeds (AC-9.1, AC-9.2)", () => {
     const archived = await call("POST", `/offer-templates/${target.id}/archive`, { as: "admin", ifMatch: target.version });
     expect(archived.status).toBe(200);
     const again = (await read("entity=welld_ch&formats=wizard")).json.items as { name: string }[];
-    expect(again).toHaveLength(6);
+    expect(again).toHaveLength(7);
     expect(again.some((item) => item.name === "Formazione")).toBe(false);
-    expect(await wizardRows()).toHaveLength(7);
+    expect(await wizardRows()).toHaveLength(8);
   });
 
   it("a read without `formats` seeds nothing and archives nothing", async () => {
@@ -90,14 +94,15 @@ describe("the wizard seeds (AC-9.1, AC-9.2)", () => {
     const res = await read("entity=welld_it&formats=wizard");
     expect(res.status).toBe(200);
     const items = res.json.items as { name: string; description: string; uses: string[]; language: string; seeded: boolean }[];
-    expect(items).toHaveLength(7);
+    expect(items).toHaveLength(8);
     for (const [code, name, description, uses] of EXPECTED) {
       expect(items.find((item) => item.name === name), code).toMatchObject({ description, uses, language: "it", seeded: true });
     }
     const rows = await wizardRows("welld_it");
-    expect(rows.map((row) => row.seedKey).sort()).toEqual(EXPECTED.map(([code]) => `welld-it-it-v1:${code}`).sort());
+    expect(rows.map((row) => row.seedKey).sort()).toEqual([...EXPECTED.map(([code]) => `welld-it-it-v1:${code}`), "welld_it-product-v1:sparkle"].sort());
     for (const row of rows) {
-      expect(row.source, row.name).not.toMatch(SWISS);
+      // The Sparkle contract is the owner's text as written (its DPA names Swiss law next to the GDPR); only the general seeds are made Italian.
+      if (!row.seedKey!.includes("-product-")) expect(row.source, row.name).not.toMatch(SWISS);
       expect(parseTemplate(row.source ?? "").problems.filter((problem) => problem.severity === "error"), row.name).toEqual([]);
     }
     const legacy = await db.offerTemplate.findMany({ where: { entity: "welld_it", format: "sections" } });
@@ -132,7 +137,7 @@ describe("the wizard seeds (AC-9.1, AC-9.2)", () => {
     const res = await read("entity=welld_ch&formats=wizard");
     expect(res.status).toBe(200);
     const names = (res.json.items as { name: string }[]).map((item) => item.name).sort();
-    expect(names).toHaveLength(7);
+    expect(names).toHaveLength(8);
     expect(names.filter((name) => name === "Formazione")).toHaveLength(1);
     expect(await db.offerTemplate.count({ where: { entity: "welld_ch", seedKey: "welld-ch-it-v2:T4" } })).toBe(0);
   });
@@ -169,5 +174,60 @@ describe("the catalog", () => {
         expect(table?.columns).not.toContain(rename.from);
       }
     }
+  });
+});
+
+describe("the product order forms (owner 2026-12-22)", () => {
+  beforeEach(resetWorld);
+
+  it("one per entity: Koordy for welld_ch, Sparkle for welld_it, each parsing with zero errors and fitting the template columns", () => {
+    expect(PRODUCT_SEEDS.map((seed) => [seed.code, seed.entity, seed.seedKey])).toEqual([
+      ["koordy", "welld_ch", "welld_ch-product-v1:koordy"],
+      ["sparkle", "welld_it", "welld_it-product-v1:sparkle"],
+    ]);
+    for (const seed of PRODUCT_SEEDS) {
+      const { ast, problems } = parseTemplate(seed.source);
+      expect(problems, seed.code).toEqual([]);
+      expect(seed.source.length, seed.code).toBeLessThanOrEqual(150_000);
+      expect(seed.name.length).toBeLessThanOrEqual(80);
+      expect(seed.description.length).toBeLessThanOrEqual(160);
+      expect(seed.uses.length).toBeLessThanOrEqual(6);
+      expect(seed.documentTitle.length).toBeLessThanOrEqual(60);
+      // the order form, then the licence contract and its DPA, as the CRM's annexes
+      expect(ast.annexes.map((annex) => annex.designation)).toEqual(["CG", "A"]);
+      // "sezione 7" of the contract is its support section: the CRM numbers the annex's sections itself
+      expect(ast.annexes[0]!.sections[6]!.heading).toBe("Supporto e livelli di servizio");
+      // the issuer is the entity profile, never a written legal name (DD-59)
+      expect(ast.fields.find((field) => field.name === "EMITTENTE")?.source).toBe("issuer");
+      expect(seed.source).not.toContain("WellD Sagl");
+      expect(seed.source).not.toContain("Via Pessina");
+    }
+  });
+
+  it("each product's law and currency: Koordy Swiss, in francs, at Lugano; Sparkle Italian, in euro, at Genova", () => {
+    const [koordy, sparkle] = PRODUCT_SEEDS;
+    expect(koordy!.source).toContain("I canoni sono IVA esclusa e fatturati in franchi svizzeri.");
+    expect(koordy!.source).toContain("Il presente Contratto è regolato dal diritto svizzero. Ogni controversia è soggetta alla giurisdizione esclusiva dei tribunali competenti di Lugano, Svizzera.");
+    expect(sparkle!.source).toContain("I canoni sono IVA esclusa e fatturati in euro.");
+    expect(sparkle!.source).toContain("Il presente Contratto è regolato dal diritto italiano. Ogni controversia è soggetta alla giurisdizione esclusiva dei tribunali competenti di Genova, Italia.");
+    expect(sparkle!.source).toContain("Il presente DPA è regolato dal diritto italiano. Le controversie sono soggette alla giurisdizione esclusiva del tribunale di Genova, Italia.");
+    expect(sparkle!.source).not.toContain("Lugano, Svizzera");
+  });
+
+  it("is seeded once per entity with its document title, never into the other entity, and an archived one is not re-created", async () => {
+    await read("entity=welld_ch&formats=wizard");
+    await read("entity=welld_it&formats=wizard");
+    const koordy = await db.offerTemplate.findMany({ where: { seedKey: "welld_ch-product-v1:koordy" } });
+    const sparkle = await db.offerTemplate.findMany({ where: { seedKey: "welld_it-product-v1:sparkle" } });
+    expect(koordy.map((row) => row.entity)).toEqual(["welld_ch"]);
+    expect(sparkle.map((row) => row.entity)).toEqual(["welld_it"]);
+    expect(koordy[0]).toMatchObject({ format: "wizard", language: "it", documentTitleIt: "MODULO D'ORDINE SAAS KOORDY", documentTitleEn: null, seedRevision: 1, createdBy: "system:crm-api" });
+    expect(sparkle[0]).toMatchObject({ documentTitleIt: "MODULO D'ORDINE SAAS SPARKLE" });
+    expect(koordy[0]!.source).toBe(product("welld_ch")[0]!.source);
+
+    const archived = await call("POST", `/offer-templates/${koordy[0]!.id}/archive`, { as: "admin", ifMatch: koordy[0]!.version });
+    expect(archived.status).toBe(200);
+    await read("entity=welld_ch&formats=wizard");
+    expect(await db.offerTemplate.count({ where: { seedKey: "welld_ch-product-v1:koordy" } })).toBe(1);
   });
 });
