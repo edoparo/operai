@@ -125,3 +125,15 @@ It is drift: amend the spec/plan and re-sync tasks — do not quietly edit the c
 - default: each reveal test creates its own no-due-date cards and blockers through the API, so the serial tests do not depend on each other's board state; AC-6.1's My tasks check uses a seeded team member, not the shared admin, whose My tasks holds hundreds of earlier tasks; the keyboard drop waits 150 ms between keys so the sensor is listening — where: `shell/e2e/service-desk.spec.ts`
 - scope: not automated — the screen-reader half of design check 11 (a person's check, R34), a card beyond "Load more" (covered by component case 4), the Firefox pass, design checks 4 and 6 (not T14 rows) — where: T14
 - default: routine — persona sessions through the existing helpers with `cleanupPeople(runId)` in `afterAll`, fixture names, the Meetings card found by its region name (2)
+
+## QE round 1 · orchestrator rulings · 2026-12-22
+- scope: QE defect 5 (`projects-api/src/desk/allowedDomains.ts` 66.7% line coverage, the reserved-test-TLD helpers) accepted, no test added — why: the file is a byte-identical copy of auth's `src/signup/allowedDomains.ts` (shared-copy group `allowedDomain`), whose tests live in auth; projects-api's line coverage is 96.5% — where: `projects-api/src/desk/allowedDomains.ts`
+- scope: QE defect 6 (`shell/e2e/activities-projects.spec.ts:165`, a reader's card is `aria-disabled`, so `openTaskCard`'s click waits) attributed to code before this feature and left out of it — why: the diff c3186cb1..6700bfbc changes neither `Board`'s `useDraggable({ disabled: !draggable })` and `{...attributes}`, nor any draggable or move condition in `TaskBoard.tsx` or `TaskCard.tsx`, nor the helper; to be proposed as a separate bugfix — where: `shell/e2e/helpers/taskBoard.ts`, `operai-ui/src/board/Board.tsx`
+- reinterpretation: QE defect 8, `Board.stories.tsx` is out of the mutation scope (not shipped code, not a test); the `Board.tsx` survivors are in scope — where: operai-ui mutation row
+- reinterpretation: QE defect 7 is resolved by making `mise run ui:check` match the plan and AGENTS.md (crm-ui and projects-ui added), not by amending the plan — where: `mise.toml`
+
+## QE round 1 · devops · 2026-12-22
+- scope: allowlisted a fifth hit (`specs/20261221-service-desk/qe-report.md:76`) beyond the four the QE listed — why: it quotes the same local compose placeholder and the range scan fails without it — where: `.betterleaksignore`
+- reinterpretation: path-scoped `path:rule:line` entries instead of commit-scoped fingerprints — why: the file's own convention survives a rebase or squash — where: `.betterleaksignore`
+- assumption: the 102 full-history hits in commits older than `c3186cb1` are out of scope and left alone — why: none touch the service desk and the base range is clean — where: `.betterleaksignore`
+- default: no changeset added — why: an ignore list, an example env file and a mise task; `changeset:check` OK — where: `.changeset/`
