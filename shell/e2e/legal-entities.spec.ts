@@ -207,7 +207,7 @@ test.describe('specs/20261117-legal-entities T42: reach, edit, refusal (AC-1.1 t
     await toolNav(page).getByRole('link', { name: 'Admin', exact: true }).click({ timeout: 30_000 })
     await expect(page).toHaveURL(/\/admin\/roles/, { timeout: 30_000 })
     // The new section is in the strip, between Users and Audit, for an administrator too.
-    await expect(adminSections(page).getByRole('link')).toHaveText(['Roles', 'Departments', 'Users', 'Legal entities', 'Audit'])
+    await expect(adminSections(page).getByRole('link')).toHaveText(['Roles', 'Departments', 'Teams', 'Users', 'Legal entities', 'Audit'])
     await adminSections(page).getByRole('link', { name: 'Legal entities', exact: true }).click()
     await expect(page).toHaveURL(/\/admin\/legal-entities$/)
     await expect(page.getByRole('heading', { name: 'Legal entities', level: 2 })).toBeVisible({ timeout: 30_000 })
