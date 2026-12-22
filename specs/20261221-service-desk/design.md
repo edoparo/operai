@@ -5,7 +5,8 @@ status: draft
 
 # Design: Service desk (base): the Desk card, the ticket mark and the ticket owner
 
-Spec: `specs/20261221-service-desk/spec.md` (approved, 19 ACs). Plan: `plan.md` § UI surface and § API contracts (approved).
+Spec: `specs/20261221-service-desk/spec.md` (approved, 21 ACs, with AC-1.10 and AC-1.11). Plan: `plan.md` § UI surface and § API contracts (approved; the architect is amending it for D32 and D33, so this design reads the two as a `409 project_not_open` on the refused writes and a `version` in the guest write answers).
+Ledger decisions applied: D32 (a desk on a closed or cancelled project is read-only except Deactivate) and D33 (guest writes answer the desk's new version).
 Scope: the base's surfaces in **projects-ui** only. The guest's portal, access emails, the webhook key panel and the guests
 erasure page are other specs' designs and are not drawn here. Where this design leaves a seam for them it says so (§ Seams).
 
@@ -13,8 +14,8 @@ Read first, as `AGENTS.md` requires: `operai-ui/docs/building-pages.md`, `operai
 `operai-ui/src/index.ts`. Existing screens read: `ProjectDetailPage`, `TeamCard` / `AttachedTeams`, `TasksCard`, `TaskBoard`,
 `TaskCard`, `TaskDrawer`, `TaskFormDialog`, `StateActions`, `LoadState`, `Badges`, `TaskModel`.
 
-> **Live audit not done.** The only dev server answering on `:5173` was another application's login page (title "MARIMI 10",
-> redirected to `/login`), not Operai's shell, so no screen of projects-ui could be inspected first-hand. The design is derived
+> **Live audit not done.** The only dev server answering on `:5173` was another application's login page (redirected
+> to `/login`), not Operai's shell, so no screen of projects-ui could be inspected first-hand. The design is derived
 > from the source. No service was started.
 
 ---
@@ -31,7 +32,7 @@ Read first, as `AGENTS.md` requires: `operai-ui/docs/building-pages.md`, `operai
 | D-6 | **Deactivate is a `danger` confirmation, Reactivate a `primary` one.** | Meaning first: Deactivate stops the desk for people other than the person clicking; it is reversible, but not a positive act. |
 | D-7 | **Remove (a guest) is a `danger` confirmation.** | The guest loses their place on the list; it is reversible by adding the address again, but the confirmation names what stays (their tickets). |
 | D-8 | **Success feedback is local to the Desk card** (`Saved`, compact, auto-dismiss), not the page-level banner `TeamCard` uses. | INC-19: feedback where the person acted. The page banner is far above a card at the page's middle. |
-
+| D-9 | **On a closed or cancelled project the desk's refused controls are `aria-disabled` when they are card-level (Reactivate, Change, Add guest) and absent when they repeat per row (Remove, the banner's Choose another person).** One shared reason, the closed note, describes the disabled ones. Deactivate stays an ordinary button. | design-system § Buttons rule 5: `aria-disabled` when the person must reach the control to learn why. The tabs rule ("left out, never disabled") is about *permission*; here the manager has the permission and the *project's state* removes the action, and the reason is the one thing worth reading. The readers' no-button rule stays (permission, absent). Per-row Remove would add N dead tab stops all saying the same sentence, so it is absent, and the note above the list says why. Nothing in this card can ever enable them (a cancelled project never reopens), so there is no "fix it and retry" path to design. **Strike it** and all four are absent. |
 ---
 
 ## Flows
@@ -52,7 +53,8 @@ Each flow names its user story and ACs. "Manager" = holder of `project:manage` f
 4. Error exits (dialog stays open, typed value kept):
    - `422 assignee_not_on_project` → under the select (the person left meanwhile).
    - `503 teams_unavailable` → dialog alert: the people on the project could not be checked; nothing was activated.
-   - `409 project_closed` → dialog alert, no retry offered (the card's closed note is stale until reload).
+   - `409 project_not_open` → dialog alert, no retry offered; when the dialog is closed the page reads the project and the desk
+     again (F9 step 4), so the card catches up.
    - `409 desk_exists` → dialog closes, the desk is read again and shown, info line "The service desk was already activated."
    - `403 forbidden | out_of_scope` → dialog alert: "You can no longer manage this project."
    - `422 internal_project` cannot happen from this UI (no card); if it does, the generic alert.
@@ -65,8 +67,11 @@ Each flow names its user story and ACs. "Manager" = holder of `project:manage` f
 3. `PATCH {active}` with `If-Match` = the desk's `version`. Success: status badge and sentence change, `Saved`
    "Service desk deactivated." / "reactivated.", focus back on the button.
 4. Errors: `409 version_conflict | 428` → the confirmation closes, the card shows `StaleWriteBanner` (Reload re-reads the desk in
-   place); `403` → dialog alert; `503` → dialog alert. Deactivating and reactivating are allowed on a closed or cancelled
-   project (plan: "whatever the project's state").
+   place); `403` → dialog alert; `503` → dialog alert.
+5. On a closed or cancelled project (D32): **Deactivate** of an active desk stays a normal button and works (AC-1.11); its
+   confirmation adds one sentence saying the desk cannot be reactivated while the project is closed or cancelled (S3). **Reactivate**
+   of a deactivated desk is `aria-disabled`, described by the closed note (AC-1.10). A stale page whose Reactivate still
+   fires gets `409 project_not_open` → dialog alert (F9 step 4), nothing changed.
 
 ### F3. Change the default assignee (AC-1.5, AC-1.6)
 
@@ -76,38 +81,46 @@ Each flow names its user story and ACs. "Manager" = holder of `project:manage` f
    preselected (Save disabled until a person is chosen).
 3. `PATCH {defaultAssigneeId}` with `If-Match`. Success: name updates, the warning (if any) disappears, `Saved`
    "Default assignee changed.", focus on **Change**.
-4. Errors: `422 assignee_not_on_project` → under the select; `503 teams_unavailable` → alert; stale → as F2.
+4. Errors: `422 assignee_not_on_project` → under the select; `503 teams_unavailable` → alert; stale → as F2;
+   `409 project_not_open` → alert, F9 step 4.
+   On a closed or cancelled project **Change** is `aria-disabled` and the F4 banner has no action (AC-1.10, F9).
 5. Tickets already open keep their assignee (AC-1.5): the dialog hint says so. That tickets opened *afterwards* go to the new
    one is not observable in the base (spec annotation); the card records and shows the assignee, nothing more.
 
 ### F4. The default assignee is no longer on the project (AC-1.6)
 
 The desk view reports `defaultAssignee.onProject`. `false` → a warning banner in the card (persistent, polite, not an alert)
-naming them and saying the desk keeps them until another person is picked; the name stays shown. `null` (could not be read)
+naming them and saying the desk keeps them until another person is picked; the name stays shown. On a closed or cancelled
+project nobody can pick another (AC-1.6 note, AC-1.10): the banner's body says the assignee cannot be changed there and its
+action is absent for everyone. `null` (could not be read)
 → a *different*, neutral warning with Retry: it never says "no longer on the project", because unknown is not nobody
 (ADR 20261126-teams). `true` → nothing.
 
 ### F5. Add a guest (US-2: AC-2.1, AC-2.2, AC-2.3, AC-2.9)
 
-1. Entry: **Add guest** in the Guests section (manager, active desk). On a deactivated desk the button is `aria-disabled`,
-   described by "Reactivate the service desk to add guests." (reachable, so the person learns why).
+1. Entry: **Add guest** in the Guests section (manager, active desk, project open). On a deactivated desk the button is
+   `aria-disabled`, described by "Reactivate the service desk to add guests." (reachable, so the person learns why). On a
+   closed or cancelled project it is `aria-disabled` and described by the closed note instead (the closed reason wins: reactivating
+   would not help).
 2. **Add a guest** dialog: **Email address** (required), **Name** (optional, at most 120). Enter submits.
-3. Success: dialog closes, the desk is read again (the response of `POST …/guests` carries no version; see gap G2), `Saved`
-   "Guest added.", focus on the new entry's label.
+3. Success: dialog closes; the card adds the returned entry to its list and takes the answer's `version` as the desk's new
+   one (D33, see § Data flow: the desk's version), `Saved` "Guest added.", focus on the new entry's label. No second read.
 4. Refusals, all inline on the field they concern, dialog open, values kept:
    - invalid address (client check, then `400 validation_failed`) → email field;
    - `422 domain_not_allowed` (AC-2.2) → email field;
    - `409 already_listed` (AC-2.3, case-insensitive) → email field;
    - name over 120 → name field;
-   - `409 desk_inactive` → dialog alert "The service desk is deactivated…"; the desk is read again so the card catches up.
+   - `409 desk_inactive` → dialog alert "The service desk is deactivated…"; the desk is read again so the card catches up;
+   - `409 project_not_open` (AC-1.10, the project was closed since the page loaded) → dialog alert, no retry, F9 step 4.
 5. A removed entry re-added "opens in place" on the server; the UI sees an ordinary success.
 
 ### F6. Remove a guest (AC-2.7)
 
 **Remove** on an entry → confirmation "Remove {label}?" stating their tickets stay and the address can be added again.
-Success: row disappears, `Saved` "Guest removed.", focus on the **Guests** heading. `404 guest_not_listed` (a colleague removed
-them first) is the wanted outcome: the dialog closes, the list is read again, same confirmation. Allowed on a deactivated
-desk.
+Success: row disappears, the answer's `version` becomes the desk's (D33), `Saved` "Guest removed.", focus on the **Guests**
+heading. `404 guest_not_listed` (a colleague removed them first) is the wanted outcome: the dialog closes, the desk is read
+again (this answer carries no version), same confirmation. `409 project_not_open` → dialog alert, F9 step 4. Allowed on a
+deactivated desk of an open project; on a closed or cancelled one **Remove** is absent (AC-1.10, D-9).
 
 ### F7. See and narrow tickets (US-6: AC-6.1, AC-6.2, AC-6.3)
 
@@ -131,13 +144,43 @@ desk.
 5. Editing a **ticket** shows its owner read-only; editing an **internal task** shows no owner field and offers no way to make
    it a ticket (AC-6.6: the absence of a control is the UI half of the rule; the trigger is the server's).
 
+### F9. A desk on a closed or cancelled project (AC-1.10, AC-1.11, AC-1.6 note)
+
+1. Entry: a manager (or a reader) opens a project whose `state` is `closed` or `cancelled` and which has a desk. The card
+   shows a closed note in the Status section (S1) and is read-only except one action.
+2. **Active desk:** the one thing offered is **Deactivate** (AC-1.11), the F2 flow plus the confirmation's extra sentence.
+   Change, Add guest are `aria-disabled` (described by the note); Remove and the banner's Choose another person are absent.
+3. **Deactivated desk:** nothing is offered: Reactivate, Change and Add guest are `aria-disabled`, Remove is absent. The card
+   still reads fully (status, assignee, list, tickets by the board).
+4. **Stale page** (the project was closed after the page loaded, so the card still offers a control): the write answers
+   `409 project_not_open`. The dialog (`FormDialog` or `ConfirmDialog`) stays open with a `role="alert"` message
+   (`desk.errors.projectClosedChange`), its submit is disabled (nothing the person can retry), Cancel/Escape closes it. On close the
+   page re-reads the **project** and the **desk** in place; the card re-renders read-only, a polite `VisuallyHidden` line says so
+   (`desk.closed.announce`), and focus goes to the **Status** heading (the trigger may have just disappeared, F9 a11y row).
+5. Nothing on this surface can reopen a project; reopening is the project's own transition (outside this design), after which
+   the same re-read restores the controls.
+6. Activation on a closed or cancelled project stays as F1 and S1 (no desk row, no button).
+
+### Data flow: the desk's version (D33, replaces gap G2)
+
+The page's `useDesk` holds the `DeskView` and its `version`. Every desk write sends `If-Match: "<version>"` and takes the new
+version from its answer: `PATCH` answers the view; `POST …/guests` answers `{entry, version}` and `DELETE …/guests/{id}`
+answers `{version}` (D33). The card applies the answer **locally** (append the entry, drop the entry, replace the view) and stores
+the version, so a second write from the same page (for example Add guest, then Change default assignee) carries a current
+`If-Match` without an extra `GET`. A `409 version_conflict | 428` still means someone else wrote in between: `StaleWriteBanner`,
+Reload re-reads in place. Only two answers still force a read: `404 guest_not_listed` (no version in it) and
+`409 desk_inactive`. If the hosting plan ships without the version in the guest answers, the fallback is one `GET` after
+each guest write; no screen changes.
+
 ### AC with no UI surface, and UI no AC asks for
 
 - **No UI surface in the base:** AC-1.5's "tickets opened afterwards go to the new one" and AC-1.9's "guests can sign in again"
   (portal criteria, spec annotations); AC-6.4 (no new UI: the existing `may` flags); AC-2.2 / AC-2.3 / AC-1.3 / AC-1.4 are
-  server refusals whose only UI is the message (and, for AC-1.3/1.4, the controls being absent).
+  server refusals whose only UI is the message (and, for AC-1.3/1.4, the controls being absent). AC-1.10's refusal likewise has
+  UI only on a stale page (F9 step 4); the surface a fresh page shows is the read-only card.
 - **UI added that no AC literally asks for** (reported, kept because each is needed to make an AC usable): the local `Saved`
-  confirmations (INC-19); the email shown under a named list entry (D-1); the "no longer on the list" marker in the form
+  confirmations (INC-19); the closed note and the extra Deactivate sentence on a closed project (AC-1.10 and AC-1.11 are
+  unusable if a manager cannot see why the controls are off or that deactivation is one-way there); the email shown under a named list entry (D-1); the "no longer on the list" marker in the form
   (protects AC-6.5 from a silent downgrade); the "Task added. It is not shown while Tickets only is on." sentence; the
   `onProject === null` warning (ADR 20261126-teams rule, the contract carries `null`).
 - **Not designed, by scope:** the access email's outcome in the add dialog, the key panel, anything a guest sees.
@@ -161,9 +204,12 @@ the desk resource (D-3); the card gets `desk`, `project`, `canManage`.
 | **Load failed** | `403` → `StatePanel role="alert"` (permission denied, as the board's); `503` → warning `Banner` "Authorization service unavailable" + Retry; other → warning `Banner` "Could not load" with the Problem detail + Retry. The same shape as `TaskListFailure`. The Tasks card and its filter stay usable (the filter is offered while the desk state is unknown). |
 | **No desk, manager, project open** | `StatePanel` "No service desk yet" + body + action **Activate service desk** (`secondary`, `aria-haspopup="dialog"`). |
 | **No desk, reader** | Same panel, body names who can ("Ask someone who manages this project to activate one."), no action. The page's "You can read this project but not change it." banner already appears; the card does not repeat it. |
-| **No desk, project closed or cancelled** | Panel with the closed body ("This project is closed or cancelled, so a service desk cannot be activated."), no action, even for a manager (server `409 project_closed`). |
+| **No desk, project closed or cancelled** | Panel with the closed body ("This project is closed or cancelled, so a service desk cannot be activated."), no action, even for a manager (server `409 project_not_open`). |
 | **Active** | Sections below. |
-| **Deactivated** | Same sections; status badge "Deactivated"; the sentence says tickets stay and the list is kept; **Add guest** `aria-disabled` with its reason; **Remove** still offered; the assignee can still be changed. |
+| **Deactivated** (project open) | Same sections; status badge "Deactivated"; the sentence says tickets stay and the list is kept; **Add guest** `aria-disabled` with its reason; **Remove** still offered; the assignee can still be changed. |
+| **Closed or cancelled project, desk active** (D32, AC-1.10, AC-1.11) | Closed note in Status (`info` `Banner`, static, not live). **Deactivate** is the only enabled action. **Change**, **Add guest** `aria-disabled`, described by the note; **Remove** and the off-project banner's action absent. List, assignee and tickets stay readable. |
+| **Closed or cancelled project, desk deactivated** | Same note (inactive wording). **No enabled action**: Reactivate, Change, Add guest `aria-disabled`, Remove absent. |
+| **Closed meanwhile** (stale page, `409 project_not_open` on a write) | The write's dialog shows the refusal and stays open without a retry; after it closes the card is re-read into one of the two rows above and announces it (F9 step 4). |
 | **Stale write** | `StaleWriteBanner` (danger, Reload) above the sections; Reload reads the desk **in place** (cards stay on screen, as `AttachedTeams`). |
 | **Saved** | compact `Saved` banner at the top of the card, 3 s, `role="status"`. |
 
@@ -181,12 +227,19 @@ the desk resource (D-3); the card gets `desk`, `project`, `canManage`.
    (`aria-expanded`, `aria-controls`), the `AttachedTeams` pattern. Empty: "No guests yet. Add the email addresses of the
    client's people."
 
-**Closed or cancelled project, existing desk.** The plan lets the server accept every write on such a project except
-activation (gap G1), so the controls follow the server: Deactivate/Reactivate, Change, Add guest and Remove stay. The status
-sentence gets one extra line: "This project is closed or cancelled: the desk takes no new tickets." (A7). Nothing else changes.
+**Closed or cancelled project, existing desk (D32).** The card is read-only except Deactivate. The server refuses Reactivate,
+Change default assignee, Add entry and Remove entry there (AC-1.10) and accepts Deactivate (AC-1.11), so the controls follow
+it. Why **`aria-disabled`** for Reactivate, Change and Add guest and **absent** for Remove and the banner action (D-9):
+a manager has the permission and should learn why a card-level control is off, from one note, rather than see it vanish; a
+button repeated on every list row would add dead tab stops with the same reason, and nothing in the card can ever enable it
+(a cancelled project never reopens). The closed note replaces the earlier "takes no new tickets" line (no AC says that). Its
+wording depends on the desk: active ("can only be deactivated: its guests and default assignee cannot be changed") or
+deactivated ("cannot be changed or reactivated"). It is the `aria-describedby` target of the disabled controls. The guest list
+gets no extra caption; an empty list reads "No guests on the list." instead of inviting the reader to add some.
 
 **Reader (no `project:manage` for the entity).** Same content, **no buttons at all** (Activate, Deactivate, Change, Add, Remove,
-Choose another person all absent, never disabled): the page's read-only banner says why (AC-1.3).
+Choose another person all absent, never disabled): the page's read-only banner says why (AC-1.3). A reader still sees the closed
+note on a closed project (a fact about the project, not about them) and no disabled controls.
 
 ### S2. Activate dialog (`FormDialog`, `size` default)
 
@@ -204,28 +257,35 @@ opens is assigned to." Submit **Activate** (busy "Activating…"). Same people r
 
 ### S3. Deactivate / Reactivate confirmations (`ConfirmDialog`)
 
-Deactivate: `tone="danger"`, title "Deactivate the service desk?", body: tickets stay unchanged, list kept, reactivate any time;
+Deactivate: `tone="danger"`, title "Deactivate the service desk?", body: tickets stay unchanged, list kept, reactivate any time; on a
+closed or cancelled project the "reactivate any time" sentence is replaced by "While the project is closed or cancelled you cannot
+reactivate it." (`desk.deactivateDialog.closedBody`), so the person knows what they are choosing;
 buttons **Deactivate** / **Keep it active**. Reactivate: `tone="primary"`, "Reactivate the service desk?", "The same list of
 guests applies again."; **Reactivate** / **Keep it deactivated**. Initial focus on the cancel button (library default). Errors
-inline (`role="alert"`), stale closes the dialog and shows the banner.
+inline (`role="alert"`), stale closes the dialog and shows the banner. A `409 project_not_open` on Reactivate (stale page) is an inline
+alert, `desk.errors.projectClosedChange`; the confirm button is then disabled and Cancel closes (F9 step 4). Deactivate cannot
+receive it (AC-1.11).
 
 ### S4. Change default assignee (`FormDialog`)
 
 Title "Change default assignee". One `Field` (select) as S2, hint "Tickets already open keep their assignee." Submit **Save**.
 States as S2 (nobody on the project, incomplete, busy, refused). Current assignee off the project is not an option and is
-named in the hint line "Currently {name}, who is no longer on the project." so the person sees what they are replacing.
+named in the hint line "Currently {name}, who is no longer on the project." so the person sees what they are replacing. A `409 project_not_open` is a dialog
+alert (`desk.errors.projectClosedChange`), Save disabled, F9 step 4.
 
 ### S5. Add a guest (`FormDialog`)
 
 Fields in order: **Email address** (`required`, `type="email"`, `autoComplete="off"`, `inputMode="email"`, `spellCheck` off,
 hint "The address of someone at the client, outside wellD."), **Name** (hint "Optional. Shown to your colleagues instead of
-the address."). Validation on submit and blur; first invalid field focused; server refusals map to the field (F5). The dialog
+the address."). Validation on submit and blur; first invalid field focused; server refusals map to the field (F5). A `409 project_not_open` is a dialog alert (`desk.errors.projectClosedChange`) with the values kept and
+submit disabled. The dialog
 makes no promise about emails (the portal spec adds the access email's outcome here, § Seams).
 
 ### S6. Remove a guest (`ConfirmDialog`, `danger`)
 
 Title "Remove {label}?" (label = name, else email). Body: "Their tickets stay on the project, unchanged. You can add the address
-again." Buttons **Remove guest** / **Keep on the list**. The row is identified by `guestId`, never by position.
+again." Buttons **Remove guest** / **Keep on the list**. The row is identified by `guestId`, never by position. A `409 project_not_open` is an inline alert in the dialog, the confirm button
+disabled, Cancel closes (F9 step 4).
 
 ### S7. Ticket mark on a card (`TaskCard`, board, project page and My tasks)
 
@@ -302,6 +362,8 @@ Library in use: **`@operai/ui`** (`operai-ui/`, consumed as a Module Federation 
 | Activate, change assignee, add guest | `FormDialog` + `Field` + native `select` / `input` |
 | Deactivate, reactivate, remove | `ConfirmDialog` (`danger`, `primary`) |
 | No desk / denied | `StatePanel` |
+| Closed-project note | `Banner tone="info"` (static, no `live`), inside the Status section |
+| Refused card-level controls on a closed project | `Button` with `aria-disabled="true"` and `aria-describedby` on the note (design-system § Buttons rule 5), handler ignores the click |
 | Off-project, unknown, load failed, stale | `Banner` (`warning`, `live="polite"`); `StaleWriteBanner` (`components/LoadState.tsx`, gains an optional test-id base so two banners can coexist) |
 | Loading | `Loading` (`components/LoadState.tsx`: `SkeletonRows` + polite line) |
 | Local confirmations | `Saved` (`components/LoadState.tsx`, `Banner success compact autoDismiss`) |
@@ -338,9 +400,12 @@ Italian uses the suite's own words (task = attività, guest = ospite, ticket sta
 | `desk.status.active` / `inactive` | Active / Deactivated | Attivo / Disattivato |
 | `desk.status.activeNote(date)` | Active since {date}. | Attivo dal {date}. |
 | `desk.status.inactiveNote(date)` | Deactivated on {date}. Its tickets stay on the project and its list is kept. Guests cannot be added until it is reactivated. | Disattivato il {date}. I suoi ticket restano sul progetto e la sua lista è conservata. Non si possono aggiungere ospiti finché non viene riattivato. |
-| `desk.status.closedNote` | This project is closed or cancelled: the desk takes no new tickets. | Questo progetto è chiuso o annullato: il desk non riceve nuovi ticket. |
+| `desk.status.closedActiveNote` | This project is closed or cancelled. The desk can only be deactivated: its guests and default assignee cannot be changed. | Questo progetto è chiuso o annullato. Il desk può solo essere disattivato: gli ospiti e l’assegnatario predefinito non si possono modificare. |
+| `desk.status.closedInactiveNote` | This project is closed or cancelled. The desk cannot be changed or reactivated. | Questo progetto è chiuso o annullato. Il desk non si può modificare né riattivare. |
+| `desk.closed.announce` | This project is closed or cancelled. The desk is now read-only, except for deactivating it. | Questo progetto è chiuso o annullato. Il desk ora è in sola lettura, tranne la disattivazione. |
 | `desk.deactivate` / `reactivate` | Deactivate / Reactivate | Disattiva / Riattiva |
 | `desk.deactivateDialog.*` | Deactivate the service desk? · Its tickets stay on the project, unchanged, and its list of guests is kept. You can reactivate it at any time. · Deactivate · Keep it active · Deactivating… | Disattivare il service desk? · I suoi ticket restano sul progetto, invariati, e la lista degli ospiti è conservata. Puoi riattivarlo in qualsiasi momento. · Disattiva · Lascia attivo · Disattivazione… |
+| `desk.deactivateDialog.closedBody` | Its tickets stay on the project, unchanged, and its list of guests is kept. While the project is closed or cancelled you cannot reactivate it. | I suoi ticket restano sul progetto, invariati, e la lista degli ospiti è conservata. Finché il progetto è chiuso o annullato non potrai riattivarlo. |
 | `desk.reactivateDialog.*` | Reactivate the service desk? · The same list of guests applies again. · Reactivate · Keep it deactivated · Reactivating… | Riattivare il service desk? · Si applica di nuovo la stessa lista di ospiti. · Riattiva · Lascia disattivato · Riattivazione… |
 | `desk.assignee.title` | Default assignee | Assegnatario predefinito |
 | `desk.assignee.hint` | Every ticket a guest or an application opens is assigned to this person. | Ogni ticket aperto da un ospite o da un'applicazione è assegnato a questa persona. |
@@ -348,6 +413,7 @@ Italian uses the suite's own words (task = attività, guest = ospite, ticket sta
 | `desk.assignee.changeFor` (aria) | Change default assignee | Cambia l’assegnatario predefinito |
 | `desk.assignee.off.title(name)` | {name} is no longer on the project | {name} non è più sul progetto |
 | `desk.assignee.off.body` / `bodyReader` | The desk keeps them as its default assignee until you choose another person. / …until someone who manages the project chooses another person. | Il desk li mantiene come assegnatario predefinito finché non scegli un’altra persona. / …finché chi gestisce il progetto non sceglie un’altra persona. |
+| `desk.assignee.off.bodyClosed` | The desk keeps them as its default assignee. It cannot be changed while the project is closed or cancelled. | Il desk li mantiene come assegnatario predefinito. Non si può cambiare finché il progetto è chiuso o annullato. |
 | `desk.assignee.off.action` | Choose another person | Scegli un’altra persona |
 | `desk.assignee.unknown.title(name)` | Could not check whether {name} is on the project | Impossibile verificare se {name} è sul progetto |
 | `desk.assignee.unknown.body` | The people on the project could not be read just now. Nothing was changed. | Le persone del progetto non si sono potute leggere in questo momento. Non è stato modificato nulla. |
@@ -359,6 +425,7 @@ Italian uses the suite's own words (task = attività, guest = ospite, ticket sta
 | `desk.picker.nobody` | Nobody is on this project yet. Add the project manager or team members first. | Nessuno è ancora sul progetto. Aggiungi prima il project manager o i membri del team. |
 | `desk.guests.title / count(n)` | Guests / 1 guest · {n} guests | Ospiti / 1 ospite · {n} ospiti |
 | `desk.guests.empty` | No guests yet. Add the email addresses of the client's people. | Ancora nessun ospite. Aggiungi gli indirizzi email delle persone del cliente. |
+| `desk.guests.emptyClosed` | No guests on the list. | Nessun ospite nella lista. |
 | `desk.guests.add` / `addInactive` | Add guest / Reactivate the service desk to add guests. | Aggiungi ospite / Riattiva il service desk per aggiungere ospiti. |
 | `desk.guests.remove(label)` | Remove {label} | Rimuovi {label} |
 | `desk.guests.showAll(n)` / `showFewer` | Show all ({n}) / Show fewer | Mostra tutti ({n}) / Mostra meno |
@@ -373,7 +440,8 @@ Italian uses the suite's own words (task = attività, guest = ospite, ticket sta
 | `desk.removeDialog.*` | Remove {label}? · Their tickets stay on the project, unchanged. You can add the address again. · Remove guest · Keep on the list · Removing… | Rimuovere {label}? · I loro ticket restano sul progetto, invariati. Puoi aggiungere di nuovo l’indirizzo. · Rimuovi ospite · Lascia nella lista · Rimozione… |
 | `desk.errors.teamsUnavailable` | The people on the project could not be checked right now. Nothing was changed. Try again in a moment. | Le persone del progetto non si possono verificare in questo momento. Non è stato modificato nulla. Riprova tra poco. |
 | `desk.errors.notOnProject` | This person is not on the project. | Questa persona non è sul progetto. |
-| `desk.errors.projectClosed` | This project is closed or cancelled, so a service desk cannot be activated. | Questo progetto è chiuso o annullato: non si può attivare un service desk. |
+| `desk.errors.projectClosed` (activation only) | This project is closed or cancelled, so a service desk cannot be activated. | Questo progetto è chiuso o annullato: non si può attivare un service desk. |
+| `desk.errors.projectClosedChange` | This project was closed or cancelled, so this change was not made. The desk can now only be deactivated. | Questo progetto è stato chiuso o annullato, quindi la modifica non è stata fatta. Il desk ora può solo essere disattivato. |
 | `desk.errors.forbidden` | You can no longer manage this project. Reload to see what you may do. | Non puoi più gestire questo progetto. Ricarica per vedere cosa puoi fare. |
 | `desk.errors.exists` | The service desk was already activated. It is shown now. | Il service desk era già stato attivato. Ora è mostrato. |
 | `desk.saved.activated / deactivated / reactivated / assignee / guestAdded / guestRemoved` | Service desk activated. / …deactivated. / …reactivated. / Default assignee changed. / Guest added. / Guest removed. | Service desk attivato. / …disattivato. / …riattivato. / Assegnatario predefinito cambiato. / Ospite aggiunto. / Ospite rimosso. |
@@ -403,6 +471,7 @@ while busy, backdrop ignored while a form holds input).
 | Screen | Keyboard path and focus | ARIA and announcements |
 |---|---|---|
 | **Desk card** | Tab order = visual order: Deactivate/Reactivate, Change, Add guest, then each entry's Remove, then Show all. Buttons that open a dialog carry `aria-haspopup="dialog"`, never a toggle. After a write whose trigger disappears (a removed entry, the Activate button after activation) focus goes to a named target: **Guests** heading (`tabIndex={-1}`) after Remove and after Activate; the new entry's label (`tabIndex={-1}`) after Add. After Deactivate/Reactivate/Change the same button keeps focus. | The card is a `section` labelled by its h3 (library). `Saved` is `role="status"`. The off-project banner and the unknown banner are `live="polite"` (persistent notices, not alerts). The guest list is a `ul` with an `aria-label` carrying the count. A deactivated desk's Add guest is `aria-disabled="true"` with `aria-describedby` on its reason (reachable, ignores the click). The status badge carries a glyph and text, not colour alone. |
+| **Desk card, closed or cancelled project** (AC-1.10, AC-1.11) | Tab order: only what is enabled and reachable. Active desk: Deactivate, then the disabled Change and Add guest (still tab stops, so the reason is reachable), then Show all. Deactivated desk: the three disabled controls only. Remove is absent: no dead stops per row. A click or Enter on a disabled one does nothing and moves no focus. After a stale `409 project_not_open` the dialog closes with focus returning to its trigger when it is still rendered, else to the **Status** heading (`tabIndex={-1}`); the Reactivate/Change/Add trigger exists in the new state (disabled) so focus normally returns to it, and only Remove's trigger needs the heading fallback. | The closed note has an `id` that each disabled control names in `aria-describedby`, so a screen reader reads "Change, dimmed, This project is closed or cancelled…". The note is a static `info` banner, **not** `live` (present on load, nothing to interrupt); the *change* into read-only after a stale refusal is announced once through a `VisuallyHidden live="polite"` line (`desk.closed.announce`). The refusal inside a dialog is `role="alert"`, so it is read when it appears, and the disabled submit is `aria-disabled` described by that alert. Read-only state is never colour alone: the note is text, the disabled style is the library's. |
 | **Activate / Change dialogs** | Focus on the select (first field). Enter submits. Escape cancels. A refusal under the select takes focus (`focusFirstInvalid`); a dialog-level refusal is `role="alert"` above the footer. | Select inside `Field` (label, `aria-required`, hint, error id). People who left or are deactivated are not options. The incomplete-list hint is the field's description. |
 | **Add guest** | Focus on Email. On a refused submit focus moves to the first invalid field (Email, then Name). Enter submits. | `type="email"`, `autoComplete="off"`; each refusal is the field's `aria-invalid` + described error, never a toast. The domain refusal says what to do, not only that it failed. |
 | **Confirmations** | Focus on the cancel button (library default for `alertdialog`); Escape = keep. | `alertdialog`; the guest's label is in the title, so the dialog names what it acts on. Remove's trigger is named "Remove {label}", unique per row. |
@@ -430,15 +499,12 @@ added. Check both themes in the Storybook page stories the project already uses 
 
 ## Gaps found in the spec and plan (for the caller; none edited)
 
-- **G1. Read-only on a closed or cancelled project.** The brief asks for the card to be read-only on a closed or cancelled
-  project. The spec only refuses *activation* there (AC-1.1), and the plan's routes allow every other desk write whatever the
-  project's state (deactivate and reactivate explicitly; add and remove entries are not refused either). This design follows the
-  server (S1 "Closed or cancelled project, existing desk"). If read-only is wanted, the plan needs `409 project_closed` on
-  `POST …/guests`, on `DELETE …/guests/{id}` and on `PATCH defaultAssigneeId`, and the UI then hides those controls and keeps
-  Deactivate/Reactivate. Decide before tasks.
-- **G2. Version after a guest write.** `POST …/guests` and `DELETE …/guests/{id}` bump the desk's `version` but their answers
-  (`{entry}`, 204) do not carry it, so the card must re-read the desk after each (an extra `GET`), else the very next `PATCH`
-  from the same page is a `409 version_conflict` against itself. Recommend: answer with `{entry, version}` and `{version}`.
+- **G1. Resolved (D32, user 2026-12-22).** Read-only on a closed or cancelled project except Deactivate. Designed in F9, S1,
+  S3 to S6, D-9. Residual for the plan, not a design gap: the four refusals must carry the code `project_not_open` (the design keys
+  its alert on the code, not on the status alone) and Deactivate must never answer it.
+- **G2. Resolved (D33, user 2026-12-22).** Guest add and remove answer the desk's new version; the card uses it for its next
+  `If-Match` write (§ Data flow: the desk's version). Residual: `404 guest_not_listed` and `409 desk_inactive` carry no
+  version, so those two still re-read the desk.
 - **G3. Unbounded guest list.** `DeskView.guests` returns every current entry and the plan has no cap or paging. The card shows
   10 and "Show all", and the owner select lists them all. A cap on entries (as the 100-member team cap) would bound both.
 - **G4. `removed` means two things.** The resolve answers `removed` for a removed entry *and* for any entry of a deactivated
@@ -462,8 +528,13 @@ added. Check both themes in the Storybook page stories the project already uses 
 - **Unjustified or duplicate NEW components:** none; the one addition to a shared file (`TicketBadge`) sits where the app's
   other domain badges are, and the shared `assignable` rule is extracted rather than copied.
 - **Flow / AC mismatches:** each flow cites its ACs; AC-1.5's and AC-1.9's portal halves, AC-6.4, and the refusal-only ACs are
-  listed as having no surface of their own. The brief's "read-only when closed" is a plan gap (G1), not designed silently.
+  listed as having no surface of their own. AC-1.10 and AC-1.11 are now flows (F9, F2 step 5, F3) and screen states (S1), not a
+  gap; the only AC-1.10 UI on a fresh page is the absence or disabling of controls, and the stale-page refusal has its own path.
 - **Accessibility as prose only:** the table gives the keyboard path, the focus target after each write whose trigger
   disappears, and the ARIA per screen. Fixed in the pass: a silent downgrade of a ticket to an internal task after a refused
   guest (now blocked until the person chooses).
-- **Scope creep:** five additions no AC asks for are named in § Flows and kept because the ACs are unusable without them.
+- **Scope creep:** six additions no AC asks for are named in § Flows and kept because the ACs are unusable without them.
+- **Pass for D32/D33 (this revision):** checked that every enabled/disabled/absent control of a closed project is stated once
+  (S1 rows, D-9) and none is both; added the missing deactivated-and-closed state (no enabled action), the stale-page recovery
+  and focus target, the Deactivate dialog's one-way sentence, and the focus fallback for the absent Remove trigger; fixed the stale
+  "takes no new tickets" claim (no AC says it) and the `desk.errors.projectClosed` key now says it is for activation only.
