@@ -46,8 +46,8 @@ projects-api exits at start naming the variable.
 
 ## projects-api
 
-- [ ] T5: [BE] projects-api desk tables: `service_desk`, `desk_guest`, `service_desk_entry` — refs: AC-1.1, AC-2.1, AC-2.3 — deps: none
-  - touch: `projects-api/prisma/schema.prisma`, `projects-api/prisma/migrations/*`, `projects-api/src/migration.serviceDesk.test.ts`, `projects-api/src/test-support/world.ts`
+- [x] T5: [BE] projects-api desk tables: `service_desk`, `desk_guest`, `service_desk_entry` — refs: AC-1.1, AC-2.1, AC-2.3 — deps: none
+  - touch: `projects-api/prisma/schema.prisma`, `projects-api/prisma/migrations/*`, `projects-api/src/migration.serviceDesk.test.ts`, `projects-api/src/test-support/world.ts`, `projects-api/src/migration.purchaseOrder.test.ts`
   - done when: migration `20261221120000_service_desk` (plan § Data model) applies to `projects_test`; `cd projects-api && bun run typecheck && bun test src/migration.serviceDesk.test.ts` passes: a second desk for one project is refused (unique `projectId`); two non-null equal emails are refused while two erased rows (NULL) coexist (partial unique index); `desk_guest_erased_shape` and `desk_guest_email_shape` refuse a mixed or non-normalised row; an entry is keyed `(deskId, guestId)`; every FK is `ON DELETE RESTRICT`; `resetWorld()` in `src/test-support/world.ts` deletes `service_desk_entry`, then `service_desk`, then `desk_guest` before `project`, so a test that leaves a desk behind does not turn later files red (a test proves a reset after a desk with an entry succeeds); the full suite green
 - [ ] T6: [BE] projects-api desk read and activation: `GET` and `POST /projects/{id}/desk`, `DeskView` with `defaultAssignee.onProject`, `assertProjectOpen` moved to `src/projects/projectState.ts` — refs: AC-1.1, AC-1.3, AC-1.4, AC-1.6 — deps: T5
   - touch: `projects-api/src/desk/desk.routes.ts`, `projects-api/src/desk/desk.routes.test.ts`, `projects-api/src/desk/deskView.ts`, `projects-api/src/projects/projectState.ts`, `projects-api/src/terms/create.ts`, `projects-api/src/terms/terms.routes.ts`, `projects-api/src/index.ts`, `projects-api/src/openapi/*`, `projects-api/src/matrix.test.ts`
