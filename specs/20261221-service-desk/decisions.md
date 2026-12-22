@@ -97,3 +97,14 @@ It is drift: amend the spec/plan and re-sync tasks — do not quietly edit the c
 - reinterpretation: `related` is absent when no project is asked (empty `ids`) and for a non-reader; present, possibly `[]`, for a reader with asked projects — why: an existing test pins the old `{reader, items}` shape, and activities-api reads an absent `related` as none — where: `projects-api/src/activity-host/activity-host.routes.ts`
 - default: a removed-and-erased entry reports `erased` (erased wins, per the plan), and `email === null` is read as erased, matching the database CHECK — where: `projects-api/src/desk/ownerLabel.ts`
 - default: routine — empty label fallback for a non-erased guest with neither name nor email (unreachable under the CHECK), `related` optional in the response schema, more than 100 guest ids is a 400 (3)
+
+## T15 · devops · 2026-12-22
+- assumption: the infra note mentions Railway `variables --kv` with a caution that it prints every variable; the dashboard is the primary way to confirm the variable — why: avoid leaking secrets while confirming one — where: `infra/README.md`
+- scope: `projects-api/.env.example` was not edited and has no `ALLOWED_SIGNUP_DOMAINS` line, so a copy of it as it is leaves projects-api unable to start; the infra note says so — routed as a finding to the QE stage — where: `infra/README.md`
+- default: routine — section placement and wording of the infra release note, changeset file names (3)
+
+## T17 · backend-dev · 2026-12-22
+- default: the log line is `prisma:error code=<c> target=<t>`, keeping the `prisma:error` prefix operators grep today, so the sentinel can assert the signal still exists — where: `projects-api/src/lib/db.ts`
+- assumption: the code is taken by pattern from the event message (SQLSTATE, else a `P\\d{4}` code, else `unknown`) because Prisma's log event has no code field (verified by a probe: message, target, timestamp only); the message itself is never printed — where: `projects-api/src/lib/db.ts`
+- scope: `projects-api/src/index.ts` global `onError` prints `console.error("[uncaught]", err)`, which reprints a raw Prisma message for any route that lets one escape; the desk routes rethrow a generic error (sentinel proves it) and no other route writes guest data today, so it is not a current leak; left for the security review to rule on — where: `projects-api/src/index.ts:106`
+- default: routine — `$on` typing cast, test fixtures (2)
