@@ -3998,6 +3998,79 @@ Nothing in this release has a migration, so no database step undoes it; each pie
   every project filter and project summary 503 (the first row above): roll `hours-api` back first, or accept the refusal. Rolling `projects-api` back hides an hour
   package's consumption block and, on every project, the time elapsed and the date lines (no `asOf`); rolling `crm-api` back hides a deal owner's per-person hours.
 
+## Service desk release (specs/20261221-service-desk, ADR 20261221-a-guests-identity-lives-only-in-projects-api-and-other-services-hold-an-opaque-guest-id; plan § Delivery order, § Environment, R11-R13)
+
+A project with a client company can have a **service desk**: a Desk card on its page holds the list of client email addresses (guests) let in and the default assignee, and
+the project's tasks can be **tickets** (an owner among the listed guests, a **Ticket** badge, a **Tickets only** filter). This is the base of the service desk: no guest
+signs in yet and no application opens tickets (those are later specs, each with its own migrations and release). The release adds **two migrations** and **one required
+variable**, no service, no bucket, no scope and no secret.
+
+| Piece | Where | What this release changes |
+|---|---|---|
+| `activities-api` | Railway | migration `20261221120000_desk_tickets`: `activity."ticketGuestId"` (nullable), the check `activity_ticket_shape` (`NOT VALID`, then validated), the partial index `activity_ticket_list` and the trigger `activity_ticket_mark_immutable`; `POST /activities` takes `ticketOwnerGuestId`, `GET /tasks` and `GET /activities` take `ticket=only`, `ActivityView` carries `ticket`; the host contract reads a `guest` kind of related item |
+| `projects-api` | Railway | migration `20261221120000_service_desk`: tables `service_desk`, `desk_guest`, `service_desk_entry` (additive; no existing table changes); the desk routes (`/projects/{id}/desk`, `…/desk/guests`); the resolve answers a desk's guests as `related`; **`ALLOWED_SIGNUP_DOMAINS` is now required** |
+| `projects-ui` | Vercel | the Desk card, the Ticket badge, the Tickets only filter and the Ticket for field (code only) |
+
+`auth`, `notify-api`, `crm-api`, `hours-api`, `meetings-api`, the `shell` and `@operai/ui` do not change. No service JWT scope is added.
+
+**Order: `activities-api`, then `projects-api`, then `projects-ui`.**
+
+1. **`activities-api`**: migration and code. Additive: every existing row has no mark, and a `projects-api` that does not answer `related` yet makes every guest `unknown`, so
+   `POST /activities` with an owner is a 422 and nothing else is disturbed.
+2. **`projects-api`**: migration, the routes and the resolve's `related`. It **exits 1 at start** without `ALLOWED_SIGNUP_DOMAINS` (or with a malformed one), so set it first
+   (below). Nothing is backfilled.
+3. **`projects-ui`**: the card and the ticket surfaces. After step 2, so a card never meets a route that is not there (the guest removal answers `200 {version}`, never `204`).
+
+A push to `main` redeploys every connected Railway service and builds every Vercel project at once, in no fixed order, so this is the order to **confirm live**, and to promote
+in if a build has to be redone: `railway deployment list --service <svc>` shows the newest row `SUCCESS` with the release's commit, and a Vercel project's newest production
+deployment is `Ready`.
+
+### What a person does in each environment
+
+- **Production, `projects-api`, before step 2 (a Railway variable, by hand; variables are unmanaged in `.railway/railway.ts`):** set `ALLOWED_SIGNUP_DOMAINS` to the **same
+  literal as `auth`'s**, `welld.ch,welld.it`: comma-separated, lower-case domain names. Not a secret. The service refuses an address on one of these domains as a guest (a
+  colleague signs in to Operai and is not a guest), so it exits 1 naming the variable rather than start without the rule. Confirm it is set before the deploy in the Railway
+  dashboard's Variables tab for `projects-api` (`railway variables --service projects-api --kv` prints every variable of the service: run it only where that is acceptable).
+- **Every other environment (local, staging, e2e):** add the same variable to `projects-api`'s own uncommitted per-service dotenv file, with the value `auth` uses there
+  (`projects-api/README.md` lists it, `welld.ch,welld.it`; not a secret, but never in a committed `.envrc`). `mise run dev` stops `projects-api` at start naming it when it is
+  absent; the rest of the stack keeps running. The example dotenv file does not list it yet, so copying that file as it is leaves the variable missing.
+- **`tools/env-doctor`** holds the contract: `ALLOWED_SIGNUP_DOMAINS` is required on `projects-api`, its production template carries auth's literal, and the two services must
+  carry equal values (`mise run env:doctor`; CI runs it). Change the value in both services or in neither.
+- Nothing to run by hand after the deploy: no script, no seed, no backfill, no grant. No desk exists until a person who manages a project activates one.
+
+### What a wrong order does
+
+| Live before the piece it needs | What the person sees |
+|---|---|
+| `projects-ui` (3) before `projects-api` (2) | the Desk card cannot read its desk and shows its own warning with Retry; the project page and its other cards load. It clears when `projects-api` is live |
+| `projects-api` (2) before `activities-api` (1) | the desk works (activate, list, add, remove), but a ticket cannot be made yet (the old `activities-api` refuses `ticketOwnerGuestId`, a 422) and the Tickets only filter has no effect. Never a wrong figure; clears with step 1 |
+| `projects-api` (2) without `ALLOWED_SIGNUP_DOMAINS` | the new deployment exits 1 at start and Railway keeps the previous one serving; set the variable and redeploy |
+| `activities-api` (1) before `projects-api` (2) | the intended order: every guest reads `unknown` until `projects-api` answers `related`, and no ticket can be made |
+
+### Verify
+
+Once the pieces are live. The OpenAPI documents are public, like `/health`:
+
+```bash
+curl -s https://projects-api.operai.welld.io/openapi.json | jq -e '.paths | has("/projects/{id}/desk/guests")'                              # true: projects-api is on the release
+curl -s https://activities-api.operai.welld.io/openapi.json | jq -e '[.paths["/tasks"].get.parameters[].name] | index("ticket") != null'   # true: activities-api is on the release
+./infra/check.sh                                                                                                                            # health, remoteEntry.js + CORS and the CSP pins, unchanged
+```
+
+Then by hand, as a holder of `project:manage` for a project of a client company: its page has a **Service desk** card ("No service desk yet", **Activate**); activating it with
+a default assignee shows a **Guests** list; adding an address on `welld.ch` is refused; adding a client address lists it; adding a task with **Ticket for** that guest shows a
+**Ticket** badge, the owner in the task's drawer, and **Tickets only** lists it.
+
+### Rollback by step
+
+Both migrations are additive and a rollback does not undo them.
+
+- **`projects-ui` (step 3):** redeploy the previous Vercel deployment; the card, the badge and the filter go, the data stays.
+- **`projects-api` (step 2):** redeploy the previous Railway deployment. The desk routes go and the resolve stops answering `related`, so every ticket owner reads `unknown`
+  (the tickets stay tasks). The variable may stay set. The tables stay and nothing reads them.
+- **`activities-api` (step 1):** redeploy the previous Railway deployment. A ticket's mark stays in its row and the previous code ignores the column. Roll `projects-api` back
+  first: while it still serves desks, creating a ticket against the previous `activities-api` fails (422).
+
 ## Rollback & operations
 
 - **Rollback:** each Railway service and each Vercel project keeps its own
