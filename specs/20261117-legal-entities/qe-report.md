@@ -1,3 +1,10 @@
+---
+revision: 88a6348dfc4ae5befd896f9bc182f38924b10e59
+scope: full
+verdict: FAIL
+date: 2026-12-22
+---
+
 # QE report: legal-entities (T45)
 
 Feature `specs/20261117-legal-entities` · QE of 2026-11-18 · branch `le/T45` (head `95ebd129`, plus the four test fixes listed in § 11) ·
@@ -632,3 +639,120 @@ The first run of the spec on the head: 8 pass, **6 fail**, 1 did not run.
 - Every server I started was stopped (auth, notify-api, the fake Resend; the three previews by Playwright); the two temporary worktrees (`../le-T85-old`, `../le-T85-main`) and the scratch Playwright config were removed. No real email was sent, nothing remote was touched.
 - Files changed by QE: `shell/e2e/protected-legal-details.spec.ts` (§ 16.6), this report.
 - `owasp-reviewer`: not needed again: T86 reviewed D9 and T88/T89 closed its lows; this delta found no new input, auth or dependency surface.
+
+## 17. Full QE round — 2026-12-22, at 88a6348d
+
+Scope: **full**, revision `88a6348dfc4ae5befd896f9bc182f38924b10e59` (= origin/main when the run started). The sources were taken with
+`git archive` of that commit into a scratch copy, so nothing that landed on main or in the developer's working tree during the run was
+measured; two later commits (`11491439`, `7bdcff82`) and uncommitted crm-api edits exist and are NOT judged. Agent: quality-engineer.
+This supersedes §1–§16 as the done-gate evidence (they were measured on the branch `le/T45`).
+
+### 17.1 Verdict
+
+## QE verdict: FAIL (scope: full, measured at 88a6348d). One ✗ row, administrative (secret-scan placeholders); all 52 ACs pass
+
+| Check | Threshold | Actual | Result |
+|---|---|---|---|
+| AC coverage (52 ACs, recounted from spec.md) | 52/52, each with an executed check | 52/52 pass; 0 fail; production-only confirmations pending-owner (§ 17.5) | ✓ |
+| auth `bun test` + `tsc --noEmit` (real PG 17, `CRM_TEST_DATABASE_URL` set, Tier 1 contract tests included) | 0 fail | 1813 pass, 0 fail, 0 skip (100 files); tsc 0 | ✓ |
+| crm-api `bun test` + `tsc` | 0 fail | 2405 pass, 3 skip, 0 fail in the scratch copy; its one "error between tests" is `v1Digests.test.ts` needing `.git` (absent from `git archive`): run in a real clone at 88a6348d: 6 pass, 1 skip, 0 fail. tsc 0 | ✓ |
+| notify-api `bun test` + `tsc` | 0 fail | 731 pass, 0 fail (41 files); tsc 0 | ✓ |
+| letterhead-api: fmt, clippy `-D warnings`, `cargo test --workspace` (DB + MinIO required, real `pg_dump` 17, pinned pdfium), pool, conformance | all green | fmt 0, clippy 0, 753 pass / 0 fail / 1 ignored (api 152, preview 21, read 15, registry 52, render 41, render_migrate 5, residue 4 (+1 ignored), write 25, engine 414, corpus 24), pool 39 pass, conformance 2 pass | ✓ |
+| operai-ui, admin-ui, crm-ui, letterheads-ui, shell: tsc/typecheck, lint, tests | 0 fail | operai-ui 35 files / 431 tests; admin-ui 65 / 1184; crm-ui 101 / 1876; letterheads-ui 25 / 566; shell 48 / 770; tsc 0 and lint 0 each | ✓ |
+| `react:skew`, `shared:check`, `env:doctor`, env-doctor tests | pass | 13 frontends one React; 38 shared groups in sync; "all checks passed"; env-doctor tests 310 pass / 0 fail (the §1 `push.test.ts` failure is gone) | ✓ |
+| e2e of the feature through the shell, own stack (§ 17.3) | green | service stack: 50 pass (legal-entities 10, legal-entities-access 5, protected-legal-details 15, crm-legal-entities 11, letterheads 9); classic stack (switch off): crm-legal-entities 10 pass + 1 skip (the service-only FU-1 journey, green on the service stack); 0 fail | ✓ (after one stale assertion, D1) |
+| Tier 1 immutability on real Postgres | UPDATE / DELETE / TRUNCATE refused | auth `immutability.contract.test.ts` inside the 1813; live on the e2e database: UPDATE and DELETE raise `legal_entity_version_immutable`; TRUNCATE refused (FK from `legal_entity_notice`; the BEFORE TRUNCATE trigger is in the contract test); a third entity refused by the CHECK | ✓ |
+| Dependency audit, this feature's services | 0 critical | `bun audit`: auth 18 (0 critical, 12 high), crm-api 6 (0 critical), **notify-api 21 (1 critical: `cross-spawn` 7.0.6 via `prisma > @prisma/dev > foreground-child`, GHSA-ghv9-86vm-4v8m, Windows-only, dev CLI)**; `pnpm audit --prod`: admin-ui 3, crm-ui 1, shell 3 (high/moderate, via test tooling), letterheads-ui 0, operai-ui 0; `cargo audit` with the CI ignores: exit 0, 7 allowed warnings | finding F2 (pre-existing and known, pending changeset `.changeset/bun-services-cross-spawn-d13.md`; not introduced by this feature; reported as a finding as instructed, not counted ✗) |
+| CI on this revision (`gh run list --commit 88a6348d`) | green | one run, `letterhead-api` 51031811822: `changed paths` success, the test and audit jobs **skipped** (docs-only change). The last run whose jobs executed, 50918378067 at `e50f1ec7`, was green on all jobs and `git diff e50f1ec7 88a6348d -- letterhead-api .github/workflows/letterhead-api.yml` is empty, so its result applies byte for byte. The repo has no CI workflow for the secret scan or SAST | ✓ (letterhead-api) |
+| Secret scan (betterleaks, the gates' `config/gates/betterleaks.toml`, the repo's `.betterleaksignore`) over the feature's code | 0 findings | **6 findings** in the feature's directories at 88a6348d, all synthetic test placeholders: `auth/src/legalEntities/import.test.ts:765` (`postgresql://u:…@h/d`), `auth/src/legalEntities/write.routes.test.ts:1170` (`postgresql://secretuser:…@x.railway.internal/proddb`, a leak sentinel for a log test), `letterhead-api/api/src/env.rs:573,1004` (test URLs), `notify-api/src/system/serviceJwt.isolation.test.ts:24` and `notify-api/src/auth/jwt.middleware.test.ts:78` (compose-default test URL). None is real; none is in `.betterleaksignore` (it has no `legalEntities` entry). The same class is repo-wide (21 hits over the feature's whole history range, the rest in other features' tests). A hit I judge harmless is not mine to downgrade, so the row stays ✗ and goes to a person | ✗ (D2) |
+| SAST (semgrep with the gates' rules) | CI run on this commit | not run: the repo has no semgrep workflow, and I did not choose a ruleset on my own | ADVISORY, not run |
+| Mutation (Stryker, admin-ui model files `legalEntityModel.ts`, `legalEntityMappings.ts`, `ProtectedChangeModel.ts`, 355 mutants) | gate threshold at production (none configured in this repo: no `quality-mutation.yml`, no `quality.yml`) | not run: Stryker 10.1.1 copies the package into a sandbox where the `link:../operai-ui` devDependency no longer resolves (`Failed to resolve import "@operai/ui"`), so its initial test run fails. auth, notify-api and crm-api test with `bun test` (no supported mutation tool); for letterhead-api `cargo mutants` is not installed | ADVISORY, not run |
+| Design states / a11y (design.md S1–S12, N1) | present | re-executed by the e2e: axe on every screen in light and dark, keyboard-only path, focus on the first refused control, Italian twin of every word, dialog focus in/back and announcement (`legal-entities.spec.ts` AC-8.1/8.2, `protected-legal-details.spec.ts` AC-9.6): all pass. The 320 px and contrast measurements of §8 were not re-measured | ✓ |
+
+### 17.2 Defects and findings
+
+Defects (blocking):
+
+- **D2 (administrative, blocks the row; not a code defect).** Six betterleaks hits of synthetic placeholder URLs in test code (list in the table).
+  Repro: in a checkout of 88a6348d, `betterleaks dir --config <plugin>/config/gates/betterleaks.toml --gitleaks-ignore-path .betterleaksignore
+  auth/src/legalEntities admin-ui/src crm-ui/src letterheads-ui/src letterhead-api/api letterhead-api/engine/src notify-api/src`. Fix by a person:
+  review and fingerprint the six in `.betterleaksignore` (repo convention), or widen the gates' placeholder allowlist; then a targeted QE re-run
+  of this one row. **Missed earlier**: §1–§16 did not run this scan.
+
+Defect fixed in test code during the run (a test file, mine to change; uncommitted, left in the working tree):
+
+- **D1 (stale e2e assertion; went stale when specs/20261126-teams added the Teams section; missed earlier).** `shell/e2e/legal-entities.spec.ts:210`
+  expected the Admin section strip `Roles, Departments, Users, Legal entities, Audit`; Admin now shows `Teams` between Departments and Users, so the
+  journey "an administrator reaches the page from the Admin tool" failed on correct product behaviour. Root cause: the assertion hard-codes the
+  strip and no CI job runs the e2e. Changed to `['Roles', 'Departments', 'Teams', 'Users', 'Legal entities', 'Audit']` (one line, in
+  `/Users/matteocodogno/LAB/aiscream/operai/shell/e2e/legal-entities.spec.ts`; **not committed**). Seen to fail before (first run) and pass after.
+
+Findings (non-blocking):
+
+- **F1 (environment, not a defect): the registry write limit appears in a second e2e pass.** `LEGAL_ENTITY_WRITE_RATE_LIMIT` defaults to 10 saves per
+  person per 10 minutes (429 `too_many_requests`, by design). Two e2e passes of the feature's specs inside 10 minutes by the same admin fixture hit it
+  (`crm-legal-entities` FU-1 and `legal-entities` AC-2.6 failed with 429). I then ran auth with `LEGAL_ENTITY_WRITE_RATE_LIMIT=1000` and
+  `LEGAL_ENTITY_CHECK_RATE_LIMIT=1000` and everything passed. Worth a line in the specs' prerequisites.
+- **F2: notify-api `bun audit` reports one critical** (`cross-spawn`, through Prisma's dev CLI, Windows only). Pre-existing and known; the changeset
+  `.changeset/bun-services-cross-spawn-d13.md` is pending. auth and crm-api have none.
+- **F3: the live rehearsals were not repeated.** The §4 MIG rehearsal (5 rounds, 10 cases), the §6 US-9 rehearsal (notify-api down, +1/+3 min
+  retries, give-up at +25 h, `kill -9` durability) and the §7 skew pairings are those of 2026-11-18. At this revision the same behaviour is covered by
+  auth's `import.test.ts` (against a scratch CRM database, 0 skips), `le/notices/dispatcher.test.ts` and `duty.test.ts` (injected clock), and one live
+  observation after the e2e: the outbox held 368 `delivered` notices (the email rows' `authorEmail` is null once delivered: the T88 clearing works)
+  and 102 `pending` email rows with 5 attempts each, from the stretches in which the fake Resend was not listening (retry with back-off, AC-9.14).
+  `auth/src/legalEntities` changed in 9 files since `95ebd129` (the T45 branch head).
+- **F4:** `v1Digests.test.ts` needs a git history; from a `git archive` it errors. Not a defect.
+- **F5: the shared working tree moved during the run** (two crm commits and uncommitted crm-api edits by someone else). The Rust runs used the
+  developer's checkout, whose letterhead-api files are byte-identical between 88a6348d and HEAD; the crm-api, auth, notify-api and UI sources came
+  from the commit. Re-read before relying on "HEAD".
+- **F6 (setup, no product change):** the e2e's crm-api pointed at letterhead-api directly (the relay of `crm-offer-wizard-service.spec.ts` is not
+  needed by this feature's journeys), and the e2e CRM database was given two complete `entity_profile` rows so the global setup's import (T9) had
+  something to copy.
+
+### 17.3 How it was run (isolation)
+
+Own containers `le-qe-pg` (postgres:17, host port 56432) and `le-qe-minio` (port 19100), both removed at the end; databases `auth_t`, `crm_t`,
+`notify_t`, `letterhead_test` (unit) and `auth_e`, `crm_e`, `notify_e`, `act_e`, `lh_e` (e2e); buckets `letterhead`, `letterhead-test-qe22`, `crm-qe`.
+Throwaway secrets and an RSA pair generated for the run. Services: auth 23001, notify-api 28081 (`EMAIL_ENABLED=true` against the fake Resend that the
+spec runs itself on 28999, so no real email), activities-api 28087, crm-api 28084 (switch on, then off), letterhead-api 28088; shell 25173, admin-ui
+25179, crm-ui 25181, letterheads-ui 25186, notify-ui 25178 (`vite preview` of builds, through a scratch Playwright config that only drops the web
+servers of unrelated remotes). A `direnv` stub first on `PATH` ran the command without loading any envrc and chose `DATABASE_URL` by service directory
+from my own databases. No dotenv file was read. The sources were a `git archive` of the commit, so no developer-local file could leak into a spawned
+script: a first auth run in the developer's checkout failed one import-script test because a local env file there turns on query logging (an
+environment fault of that checkout, not a defect). Nothing ran on the developer's databases, the compose Postgres (:5435), the compose MinIO (:9000)
+or anything remote. The only developer-tree writes: letterhead-api's ignored `target/` (cargo output) and the one test line of D1. Every process I
+started was stopped by pid; the scratch directory holds only throwaway material.
+
+### 17.4 AC tally and where each is proven
+
+52 ACs recounted from spec.md (1.1–1.5, 2.1–2.7, 3.1–3.4, 4.1–4.3, 5.1–5.5, 6.1–6.4, 7.1–7.5, 8.1–8.2, 9.1–9.17).
+
+**Pass 52, fail 0.** The mapping of §9 stands (the test files named there ran green in the suites of § 17.1 and the e2e journeys re-ran at this
+revision). Of note: AC-1.x, 2.x, 4.x `legal-entities.spec.ts` (10) and `legal-entities-access.spec.ts` (5); AC-9.1–9.9, 9.11–9.13, 9.17
+`protected-legal-details.spec.ts` (15, with the fake Resend: the email's subject and body read, the renamed persona's retry); AC-6.1–6.4, FU-1, FU-2
+`crm-legal-entities.spec.ts` on both stacks; AC-5.4 `letterheads.spec.ts` (9); AC-3.x, 5.1–5.3, 5.5, 7.x, 9.14–9.16 by the suites of § 17.1 (cargo
+`registry` / `render`, crm-api `legalEntities` / `issuerGolden`, auth `import` / `notices`).
+
+### 17.5 Pending-owner (release steps; each AC is already proven locally, only its production confirmation waits)
+
+- AC-7.1, AC-7.4 (the real CRM data copied into the production registry, a second `--apply` changing nothing): T15–T18, T48, T49.
+- AC-9.10 (the outside mailbox is `LEGAL_ENTITY_NOTICE_EMAIL`, a production setting) and AC-9.13's push channel (off on any local stack): release
+  step 7, T71, T87.
+- AC-3.3 / AC-5.5 against the production service credentials (`SERVICE_CLIENTS` holding `legal-entities:read` for crm-api and letterhead-api): T15–T18.
+
+### 17.6 T44 (the push-2 changesets)
+
+Already consumed. The push-2 changesets landed with the switch (`8048f959`) and were applied by the release cut `e7dbcc97` ("operai 0.7.0: auth 0.7.0,
+crm-api 0.6.0, crm-ui 0.6.0, letterhead-api 0.2.0, letterheads-ui 0.3.0, admin-ui 0.3.0"); the later notice changesets (T82, T83, T88, T89) were
+applied by `f041b73a` ("operai 0.16.0: auth 0.11.0, admin-ui 0.4.0, …"). `auth/CHANGELOG.md` carries the entries (US-9 notices, author email, registry
+hardening). `.changeset/` holds none for this feature now (only `bun-services-cross-spawn-d13.md`, `frontends-vite-cross-spawn-d8.md`,
+`letterhead-api-rustsec-d7.md`, `letterhead-eval3-test-fixes.md`, unrelated). `tasks.md` still shows T44 `[ ]`: bookkeeping for the closing task, not a
+missing release.
+
+### 17.7 Recommendations
+
+1. A person reviews and fingerprints the six placeholder hits (or widens the gates' allowlist), then a targeted QE re-run of the secret-scan row
+   closes the only ✗; no product code changes.
+2. Commit the one-line D1 fix to `shell/e2e/legal-entities.spec.ts` (in the working tree); consider asserting "Legal entities sits between Users and
+   Audit" so the next Admin section does not break it again.
+3. `owasp-reviewer`: done twice already (security-review.md, security-review-2.md); no new input handling since. Not needed again.
