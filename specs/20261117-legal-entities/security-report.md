@@ -2,11 +2,12 @@
 spec: 20261117
 stage: security
 date: 2026-12-22
-revision: 88a6348dfc4ae5befd896f9bc182f38924b10e59
+revision: f93e14d36d93584ea540d3be5656a423b20358a9
 scope: full
 verdict: PASS WITH NOTES
 trace_verdict: PASS
 supersedes: security-review.md and security-review-2.md
+rounds: round 1 at 88a6348d (PASS WITH NOTES), round 2 at f93e14d3 (PASS WITH NOTES, last section)
 ---
 
 # Security report: legal-entities (OWASP Top 10, 2021), full scope, production rigor
@@ -156,3 +157,69 @@ Considered and not raised: the `bun audit` critical in notify-api (dev tooling o
 ## Summary
 
 0 critical · 0 high · 0 medium · 1 low · 12 info.
+
+## Round 2 — 2026-12-22, at f93e14d3 (diff 88a6348d..f93e14d3)
+
+Revision `f93e14d36d93584ea540d3be5656a423b20358a9` (= origin/main). Read-only static review plus dependency audits, on committed
+revisions (`git show`, `git diff`, a `git archive` for the audits). Read: round 1 above, `b1c077ba` (`.betterleaksignore`), `f93e14d3`,
+and `git diff 88a6348d f93e14d3 -- crm-api crm-ui` (the owner's five CRM commits).
+
+**Verdict: PASS WITH NOTES. `trace_verdict`: `"PASS"`.** Nothing new at medium or above; S1 unchanged, its one critical dev tooling only.
+
+**Counts:** 0 critical · 0 high · 0 medium · 1 low (S1) · 14 info (round 1's 12, plus O4 and O5).
+
+### Round-1 findings at this revision
+
+No code under `auth/`, `letterhead-api/`, `notify-api/`, `admin-ui/` or `shell/src` changed since `88a6348d` (`git diff --stat` empty);
+the one `shell/` change is the e2e spec. Lockfiles of auth, notify-api, crm-api, crm-ui, admin-ui, shell and letterhead-api are
+byte-identical. Every status is unchanged: F1–F3, F5–F7, N1, N2, T76-1, T76-2, D9-1 to D9-3 fixed; F4 fixed with residual N3; F8, F10,
+F12, F13, N5, N6, N7, T76-3, D3-1, D3-2, D9-4 to D9-9 open or accepted info; F9 sound; F11 accepted by ADR; F14 superseded by S1; F15
+open, latent; N4 = C1; S1 low, open; O1 open info; O3 open info (C7: none of the five CRM commits reads or writes the legacy columns).
+**O2 is closed for the committed tree:** the offer-template work uncommitted at round 1 is now committed and reviewed here.
+
+### `b1c077ba`: the six allowlisted placeholder URLs
+
+Exact `file:rule:line` fingerprints for rule `generic-credential-uri`, not patterns; each line checked at `f93e14d3` and matching.
+All six values are synthetic: `postgresql://u:s3cr3tpw@h/d` (import.test.ts:765), a name-shaped sentinel on host `x.railway.internal`
+(write.routes.test.ts:1170), the compose-host redaction sentinel `SECRET_DB` and its wrong-scheme variant (env.rs:573, :1004), and the
+compose test default `postgresql://test:test@localhost:5435/test` (serviceJwt.isolation.test.ts:24, jwt.middleware.test.ts:78). No real
+host or credential. A line-keyed entry stops matching when the line moves, which fails safe (the scan flags it again). Info only.
+
+### `f93e14d3`
+
+A one-line e2e spec change (the Admin strip includes Teams) and an empty changeset. No runtime code, no finding.
+
+### The owner's CRM commits against the feature
+
+- **Feature surfaces untouched.** No added line mentions `iban`, `vatNumber`, `legalName`, `addressLines`, `legal-entit` or
+  `entityProfile`; the registry client, the `legalEntityVersion` pin and retry, and the entity-profile routes are not in the diff; the
+  issuer is still read only through the registry (the one match is a test call of the existing pinned `draftToBlocks` path).
+- **Authorization:** `category` goes through the existing create, update and list routes, so `deal:manage` entity scope and the
+  `If-Match` CAS apply; the query value is a zod enum (unknown = 422).
+- **Injection and mass assignment:** a Prisma enum with typed filters, no raw SQL; migration `20261222100000_deal_category` is one
+  additive enum and column with a default; the update schema is still strict.
+- **Value leaks:** `category` only in the deal view; the seeds hold template text, no secret or personal value.
+- **Seeding:** `seedProductTemplates` inserts only a `seedKey` with no row, under the template transaction lock, with `SEED_AUTHOR`,
+  never overwriting an edit.
+- **O4 (info, A04): `category` softens the estimate gate.** Setting `training` or `licence` removes the estimate gate and the override
+  requirement, for any `deal:manage` holder of the deal's entity, while the override itself is restricted (ADR 20261105
+  estimai-closes). Refused while an estimate is linked (409 `estimate_linked`), under the CAS. An owner-decided business rule with no
+  effect on this feature; revisit if the override restriction is meant to bind.
+- **O5 (info, A04):** `wordSafeColumns` is a bounded loop (each pass fixes at least one column) over cell text already capped by the
+  offer-body limits. No finding.
+
+### Dependencies (re-run at f93e14d3)
+
+Same as round 1: auth 18 (12 high), notify-api 21 (**1 critical**, `cross-spawn` GHSA-ghv9-86vm-4v8m, Windows-only, Prisma dev server),
+crm-api 6 (4 high) — none reachable at runtime; `pnpm audit --prod`: crm-ui 1 high, admin-ui and shell 2 high / 1 moderate, all via
+`better-auth > vitest` test tooling; letterheads-ui and operai-ui none; `cargo audit` 0.23.0 with the CI ignores: 0 vulnerabilities, 7
+allowed unmaintained (run with `--no-fetch`, the locally cached advisory database; `Cargo.lock` identical to round 1). S1 stays low.
+
+### Release conditions still standing
+
+C1 to C7 as in round 1, all open.
+
+### Not checked
+
+No server, database, test or e2e run; production configuration; Resend's residency; the two large seed files line by line (template
+data, no legal-entity key); osv-scanner; modules unrelated to the feature.
