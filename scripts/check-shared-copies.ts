@@ -146,6 +146,23 @@ export const SHARED_COPIES: readonly SharedGroup[] = [
     files: ["hours-api/src/lib/meetingHoursWire.ts", "meetings-api/src/lib/meetingHoursWire.ts"],
     why: "the producer/consumer wire schema of the meeting-hours notice (ADR 20261124-meeting-hours-facts-pushed-by-their-owner-…, plan R2/R7); change both files in one commit",
   },
+  // The browser event a save made with Record hours broadcasts (specs/20261112-project-hours T10, plan § Browser event, D84, D-P6): its name
+  // and the guard of its detail are the contract between hours-ui (dispatches it, and listens in `HostHours`) and projects-ui (listens in
+  // `ConsumptionBlock`), two apps installed and deployed on their own. Whole file: a small module with no markers, and its header is
+  // part of what must match.
+  {
+    name: "timeEntryRecordedEvent",
+    files: ["hours-ui/src/lib/timeEntryRecordedEvent.ts", "projects-ui/src/lib/timeEntryRecordedEvent.ts"],
+    why: "the content-free `operai:time-entry-recorded` event's name and detail guard (ADR 20261116-record-hours-widget-through-the-host-extension-seam, amended 2026-11-26; plan D-P6); change both copies in one commit",
+    mode: "whole",
+  },
+  // The Europe/Zurich business day: hours-api records hours on it and projects-api derives an hour package's current period on
+  // it (specs/20261112-project-hours AC-1.1, AC-1.9), so the two must agree around midnight UTC.
+  {
+    name: "zurichDay",
+    files: ["hours-api/src/entries/today.ts", "projects-api/src/lib/businessDay.ts"],
+    why: "what \"today\" is in the business's calendar (Europe/Zurich, never UTC); a package's period and the entries in it must fall on the same day",
+  },
   {
     name: "manDays",
     files: ["crm-api/src/offers/scope.ts", "estimai-api/src/system/manDays.ts"],
