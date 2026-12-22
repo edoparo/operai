@@ -15,14 +15,15 @@ import {
 } from '@operai/ui'
 import { useCurrentUserId } from '../hooks/useCurrentUserId'
 import { useDeskResource } from '../hooks/useDesk'
-import { ApiError, isStaleWrite } from '../lib/api'
-import { activateDesk, deskRefusalOf, updateDesk } from '../lib/deskApi'
+import { isStaleWrite } from '../lib/api'
+import { activateDesk, commonRefusal, deskRefusalOf, updateDesk } from '../lib/deskApi'
 import type { DeskView } from '../lib/deskApi'
 import { errorMessage, statusOf } from '../lib/errors'
 import { personName } from '../lib/people'
 import { peopleOnProject } from '../lib/recordHours'
 import type { Person, Project } from '../lib/types'
 import { strings } from '../strings'
+import DeskGuests from './DeskGuests'
 
 /**
  * The people a desk's default assignee may be chosen among: the people on the project, minus deactivated accounts —
@@ -43,16 +44,6 @@ function DeskStatusBadge({ active }: { active: boolean }) {
 /** A project in one of the two final states takes no desk write but deactivation (D32, AC-1.10, AC-1.11). */
 const isClosedProject = (project: Pick<Project, 'state'>): boolean =>
   project.state === 'closed' || project.state === 'cancelled'
-
-/** The wording of a refused write that is the same for every dialog of the card. */
-function commonRefusal(failure: unknown): string | null {
-  const refusal = deskRefusalOf(failure)
-  if (refusal === 'forbidden' || refusal === 'out_of_scope') return strings.desk.errors.forbidden
-  if (failure instanceof ApiError && failure.status === 503 && failure.code !== 'teams_unavailable') {
-    return `${strings.common.authUnavailable.heading}. ${strings.common.authUnavailable.body}`
-  }
-  return null
-}
 
 type DialogHandlers = {
   /** A write that was refused because the project is closed or cancelled (409 `project_not_open`): the card reads again when the dialog closes. */
@@ -248,7 +239,7 @@ type Dialog = 'activate' | 'toggle' | 'change' | null
  * Deactivate; Reactivate and Change are `aria-disabled` and described by the closed note, so a manager learns why. A
  * project closed after the page loaded is learned from a 409 `project_not_open`: the dialog says so, and when it closes
  * the project and the desk are read again. The dialogs are siblings of the card, never inside a form (ADR 20261118).
- * The list of guests is the next task's (T11).
+ * The Guests section below them is `DeskGuests` (T11): the list, Add guest and Remove.
  */
 export default function DeskCard({
   project,
@@ -271,6 +262,7 @@ export default function DeskCard({
   const [closedRefused, setClosedRefused] = useState(false)
   const [announce, setAnnounce] = useState(false)
   const [refocus, setRefocus] = useState(0)
+  const [guestsFocus, setGuestsFocus] = useState(0)
   const statusHeadingRef = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
     if (refocus > 0) statusHeadingRef.current?.focus()
@@ -279,8 +271,7 @@ export default function DeskCard({
   const view = desk.data
   const closed = isClosedProject(project)
 
-  const closeDialog = () => {
-    setDialog(null)
+  const dialogClosed = () => {
     if (!closedRefused) return
     // A write was refused because the project closed meanwhile: read what changed, and say so (F9 step 4).
     setClosedRefused(false)
@@ -289,13 +280,23 @@ export default function DeskCard({
     desk.retry()
     onProjectChanged()
   }
+  const closeDialog = () => {
+    setDialog(null)
+    dialogClosed()
+  }
   const written = (next: DeskView, message: string, focus = false) => {
     desk.replace(next)
     setDialog(null)
     setSaved(message)
     setNotice(null)
     setStale(false)
-    if (focus) setRefocus((count) => count + 1)
+    // After Activate the trigger is gone and the next thing to do is the list: focus the Guests heading (design § focus).
+    if (focus) setGuestsFocus((count) => count + 1)
+  }
+  const savedGuests = (message: string) => {
+    setSaved(message)
+    setNotice(null)
+    setStale(false)
   }
   const handlers: DialogHandlers = {
     onClosedRefused: () => setClosedRefused(true),
@@ -469,6 +470,18 @@ export default function DeskCard({
             </Banner>
           )}
         </div>
+        <DeskGuests
+          projectId={project.id}
+          desk={view}
+          replace={desk.replace}
+          retry={desk.retry}
+          closed={closed}
+          closedNoteId={noteId}
+          focusToken={guestsFocus}
+          onSaved={savedGuests}
+          onClosedRefused={() => setClosedRefused(true)}
+          onDialogClosed={dialogClosed}
+        />
       </div>
     )
   }
