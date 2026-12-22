@@ -20,7 +20,7 @@ describe("toV1 is the inverse of the issuer conversion (DD-63)", () => {
       expect(v1, seed.code).toContain("WellD Sagl");
       expect(v1, seed.code).not.toContain("EMITTENTE");
     }
-    expect(toV1(WELLD_CH_IT_V1.find((seed) => seed.code === "T3")!.source)).toContain("| **Fornitore** | WellD Sagl, Via Pessina 9, CP 1920, CH-6901 Lugano | — |");
+    expect(toV1(firstV2Text(WELLD_CH_IT_V1.find((seed) => seed.code === "T3")!))).toContain("| **Fornitore** | WellD Sagl, Via Pessina 9, CP 1920, CH-6901 Lugano | — |");
   });
 
   it("refuses a text that does not have the shape v2 gave it (an edited seed is not silently converted)", () => {

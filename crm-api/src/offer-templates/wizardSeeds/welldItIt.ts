@@ -8,9 +8,15 @@
  * The texts are derived, not copied: each replacement names the exact CH wording it replaces and must be found, and the
  * result must hold no Swiss reference (`SWISS`), else this module throws at import. A later revision of a CH text
  * therefore reaches a NEW welld_it row only through a new key prefix here; a row already seeded is never rewritten.
+ *
+ * WellD's SLA model (2026-12-22, slaModel.ts) is WellD CH's: its profiles, fees in francs and Swiss calendar are not
+ * welld_it's. T3 and T1+T3 are therefore derived from the CH texts as they were before it (`BEFORE_SLA_MODEL`), so a
+ * welld_it row seeded now holds what one seeded before it holds.
  */
 
 import { WELLD_CH_IT_V1, type WizardSeedCode } from "./welldChIt";
+import { welldChItT1T3TextR2 } from "./revisions/welldChIt.T1T3.r2";
+import { welldChItT3TextR1 } from "./revisions/welldChIt.T3.r1";
 
 export interface ItalianWizardSeed {
   readonly code: WizardSeedCode;
@@ -67,7 +73,10 @@ function italianise(texts: readonly string[]): string[] {
   return out;
 }
 
-const SOURCES = italianise(WELLD_CH_IT_V1.map((seed) => seed.source));
+/** The CH texts welld_it derives from where they are not the current ones (see above). */
+export const BEFORE_SLA_MODEL: Partial<Record<WizardSeedCode, string>> = { T3: welldChItT3TextR1, "T1+T3": welldChItT1T3TextR2 };
+
+const SOURCES = italianise(WELLD_CH_IT_V1.map((seed) => BEFORE_SLA_MODEL[seed.code] ?? seed.source));
 
 /** The seven seeds, in the CH order, with the same names, descriptions and uses. */
 export const WELLD_IT_IT_V1: readonly ItalianWizardSeed[] = WELLD_CH_IT_V1.map((seed, i) => ({

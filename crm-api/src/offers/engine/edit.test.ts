@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { initialAnswers, type WizardAnswers, type WizardContext } from "./answers";
 import { findTokens, resolveSectionForEdit } from "./edit";
 import { resolveOffer, resolveSectionText } from "./resolve";
-import { welldChItT3Text } from "../../offer-templates/wizardSeeds/welldChIt.T3";
+import { welldChItT3TextR1 as welldChItT3Text } from "../../offer-templates/wizardSeeds/revisions/welldChIt.T3.r1";
 import { parseTemplate } from "./syntax";
 import answerVectors from "./vectors/answers.json";
 import vectors from "./vectors/edit.json";

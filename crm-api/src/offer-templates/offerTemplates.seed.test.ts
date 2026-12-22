@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it } from "bun:test";
 import { parseTemplate } from "../offers/engine/syntax";
 import { call, db, makeWizardTemplate, resetWorld } from "../test-support/world";
 import { WELLD_CH_IT_V1, WELLD_CH_IT_V1_RENAMES } from "./wizardSeeds/welldChIt";
-import { SWISS, WELLD_IT_IT_V1 } from "./wizardSeeds/welldItIt";
+import { BEFORE_SLA_MODEL, SWISS, WELLD_IT_IT_V1 } from "./wizardSeeds/welldItIt";
 import { PRODUCT_SEEDS } from "./wizardSeeds/products";
 
 const product = (entity: "welld_ch" | "welld_it") => PRODUCT_SEEDS.filter((seed) => seed.entity === entity);
@@ -17,7 +17,7 @@ const product = (entity: "welld_ch" | "welld_it") => PRODUCT_SEEDS.filter((seed)
 const EXPECTED = [
   ["T1", "Progetto a corpo", "Progetti, MVP, PoC ed evolutive a prezzo fisso, con collaudo e garanzia di 6 mesi.", ["Sviluppo", "MVP e PoC", "Evolutive"]],
   ["T2", "Risorse a tempo", "Consulenza tecnica a giornate: T&M con tetto, accordo annuale FTE o pacchetto giornate prepagato.", ["T&M", "FTE", "Pacchetto giornate"]],
-  ["T3", "Manutenzione e SLA", "Canone annuale con pacchetto ore e Allegato SLA completo, nei profili Base, Standard e Premium.", ["Canone", "Pacchetto ore", "Allegato SLA"]],
+  ["T3", "Manutenzione e SLA", "Contratto di supporto e manutenzione secondo il modello SLA WellD: profili Micro, Base, Standard e Premium, ore a regia o in pacchetto.", ["Canone", "Pacchetto ore", "Allegato SLA"]],
   ["T4", "Formazione", "Corsi, masterclass e workshop, a corpo o per partecipante, con il programma in allegato.", ["Corsi", "Workshop"]],
   ["T5", "Consulenza e assessment", "Analisi, audit e design review a corpo, con un deliverable documentale.", ["Assessment", "Analisi"]],
   ["T6", "Servizi a canone", "SaaS, infrastruttura gestita e rivendita di licenze, con Allegato DPA facoltativo.", ["SaaS", "Hosting", "Licenze"]],
@@ -126,7 +126,8 @@ describe("the wizard seeds (AC-9.1, AC-9.2)", () => {
     expect(all).toContain("140 [VALUTA]/ora + IVA");
     expect(all).not.toMatch(SWISS);
     for (const [i, seed] of WELLD_IT_IT_V1.entries()) {
-      expect(seed.source.split("\n").length, seed.code).toBe(WELLD_CH_IT_V1[i]!.source.split("\n").length);
+      const ch = BEFORE_SLA_MODEL[seed.code] ?? WELLD_CH_IT_V1[i]!.source;
+      expect(seed.source.split("\n").length, seed.code).toBe(ch.split("\n").length);
     }
   });
 

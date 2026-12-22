@@ -16,7 +16,7 @@ import {
   resetWorld,
   storedPdfAttachment,
 } from "../test-support/world";
-import { WELLD_CH_IT_V1 } from "../offer-templates/wizardSeeds/welldChIt";
+import { welldChItT3TextR1 } from "../offer-templates/wizardSeeds/revisions/welldChIt.T3.r1";
 import { setStorageForTests } from "../lib/storage";
 import { resolveSectionForEdit } from "../offers/engine/edit";
 import { sampleAnswers, type WizardAnswers, type WizardContext } from "../offers/engine/answers";
@@ -149,14 +149,13 @@ describe("a complete draft", () => {
     expect(JSON.stringify(snapshot)).not.toMatch(/[-]/);
   });
 
+  // The T3 text before WellD's SLA model (2026-12-22), whose annex sections hold the reference: the model's annex holds it
+  // only in its introduction, and the rule tested is the engine's, not a seed's.
   it("a T3 draft with 'Parametri del servizio' and 'Condizioni generali' edited by hand prints the reference in both, with no token left (DD-52)", async () => {
-    const seed = WELLD_CH_IT_V1.find((entry) => entry.code === "T3")!;
-    const { deal } = await readyDealWithProfiles();
-    const list = await call("GET", "/offer-templates?entity=welld_ch&formats=wizard");
-    const template = list.json.items.find((t: { name: string }) => t.name === seed.name);
-    const created = await call("POST", `/deals/${deal.id}/offer-draft`, { body: { templateId: template.id }, headers: noMatch });
-    expect(created.status).toBe(201);
-    const { ast } = parseTemplate(seed.source);
+    const started = await startDraft(welldChItT3TextR1);
+    const deal = { id: started.dealId };
+    const created = { json: started.draft };
+    const { ast } = parseTemplate(welldChItT3TextR1);
     const context = await engineContext(deal.id, "it");
     // a complete set of answers, the draft's own client block
     const complete: WizardAnswers = { ...sampleAnswers(ast, "it"), client: { ...created.json.answers.client } };

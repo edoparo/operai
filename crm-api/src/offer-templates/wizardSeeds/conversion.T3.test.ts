@@ -15,7 +15,8 @@ import {
   type StepKey,
   type TemplateAst,
 } from "../../offers/engine/syntax";
-import { welldChItT3Text } from "./welldChIt.T3";
+// The mockup's T3 is revision 1 (welld_it still derives from it); revision 2 follows WellD's SLA model (slaModel.test.ts).
+import { welldChItT3TextR1 as welldChItT3Text } from "./revisions/welldChIt.T3.r1";
 
 // ─── What the mockup's configuration says, one entry per declaration ───────────────────────────────
 

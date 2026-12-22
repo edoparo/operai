@@ -19,6 +19,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { goldenToAnswers, type GoldenState } from "../offer-templates/wizardSeeds/goldenAnswers";
 import { WELLD_CH_IT_V1 } from "../offer-templates/wizardSeeds/welldChIt";
+import { BEFORE_SLA_MODEL } from "../offer-templates/wizardSeeds/welldItIt";
 import { costsOf, documentText } from "../test-support/documentText";
 import {
   CONTENT_VERSION,
@@ -31,6 +32,8 @@ import {
   type DraftBlocks,
   type LetterheadContent,
   type LetterheadProfile,
+  wordSafeColumns,
+  wordWidth,
 } from "./blocks";
 import type { ContractSnapshot, OfferCosts } from "./contract";
 import { DEFAULT_TEMPLATES_EN } from "./defaultTemplates.en";
@@ -476,10 +479,13 @@ function seedCases(): Case[] {
       if (variant === "annexes") answers = { ...answers, effortAnnex: true };
       out.push({ name: `${seed.code} ${variant}`, ast, language: "it", answers, context, annex: variant === "annexes" ? EFFORT : null });
     }
+    // the mockup's answers are those of the texts converted from it: T3's and T1+T3's before WellD's SLA model (welldItIt.ts)
+    const before = BEFORE_SLA_MODEL[seed.code];
+    const goldenAst = before === undefined ? ast : parseTemplate(before).ast;
     const golden = JSON.parse(readFileSync(join(GOLDEN_DIR, `answers.${seed.code}.json`), "utf8")) as GoldenState;
-    const mapped = goldenToAnswers(seed.code, golden, ast);
+    const mapped = goldenToAnswers(seed.code, golden, goldenAst);
     expect(mapped.unmapped).toEqual([]);
-    out.push({ name: `${seed.code} golden`, ast, language: "it", answers: { ...mapped.answers, effortAnnex: seed.code === "T1" }, context: mapped.context, annex: seed.code === "T1" ? EFFORT : null });
+    out.push({ name: `${seed.code} golden`, ast: goldenAst, language: "it", answers: { ...mapped.answers, effortAnnex: seed.code === "T1" }, context: mapped.context, annex: seed.code === "T1" ? EFFORT : null });
   }
   const english = parseTemplate(ENGLISH_SOURCE);
   expect(english.problems).toEqual([]);
@@ -1111,5 +1117,44 @@ describe("paragraph alignment: the template's `->text<-` and `->text->` are para
     expect(holders).toContain("->item<-");
     expect(holders).toContain("->cell<-");
     expect(holders).not.toContain('"center"');
+  });
+});
+
+describe("a table column is never narrower than its longest word (2026-12-22: «Pr/ofil/o», «Standar/d» in the SLA annex)", () => {
+  it("keeps the weights of a table whose every word fits, so its rendering does not change", () => {
+    expect(wordSafeColumns([22, 60, 60], [9, 12, 12])).toEqual([22, 60, 60]);
+    expect(wordSafeColumns([8, 8], [6, 6])).toEqual([8, 8]);
+  });
+
+  it("widens a short column beside long ones to its word, and shares the rest as the weights did", () => {
+    const columns = wordSafeColumns([8, 60, 60], [8, 12, 13]);
+    const total = columns.reduce((sum, weight) => sum + weight, 0);
+    expect((columns[0]! / total) * (440 / 6.2)).toBeGreaterThanOrEqual(8 + 10 / 6.2 - 0.01);
+    expect(columns[1]).toBe(columns[2]!);
+  });
+
+  it("gives every column its word when the words together are wider than the table, and the layout scales them down", () => {
+    expect(wordSafeColumns([1, 1, 1], [40, 40, 40])).toEqual([41.61, 41.61, 41.61]);
+  });
+
+  it("the SLA model's tables leave every word of the printed annex whole", () => {
+    for (const code of ["T3", "T1+T3"] as const) {
+      const ast = parseTemplate(WELLD_CH_IT_V1.find((seed) => seed.code === code)!.source).ast;
+      const context = sampleContext("it");
+      const tables = draftToBlocks({ entity: "welld_ch", ast, answers: sampleAnswers(ast, "it"), context, reference: "0042/2026" }, { legalEntityVersion: 1 })
+        .content.blocks.filter((block): block is ContentTable => block.type === "table" && block.header !== undefined && block.header.length >= 3);
+      expect(tables.length, code).toBeGreaterThanOrEqual(4);
+      for (const table of tables) {
+        const total = table.columns.reduce((sum, weight) => sum + weight, 0);
+        table.columns.forEach((weight, index) => {
+          const longest = Math.max(
+            ...[table.header!, ...table.rows].flatMap((row) =>
+              row[index]!.flatMap((block) => (block.type === "paragraph" ? block.runs : block.items.flatMap((item) => item.runs))).flatMap((piece) => piece.text.split(/\s+|(?<=[-–—/])/u).map(wordWidth)),
+            ),
+          );
+          expect((weight / total) * (440 / 6.2), `${code} column ${index}`).toBeGreaterThanOrEqual(longest + 10 / 6.2 - 0.01);
+        });
+      }
+    }
   });
 });

@@ -16,8 +16,10 @@ import {
   type TemplateAst,
 } from "../../offers/engine/syntax";
 import { welldChItT1Text } from "./welldChIt.T1";
-import { welldChItT3Text } from "./welldChIt.T3";
-import { welldChItT1T3Text } from "./welldChIt.T1T3";
+// The mockup's T3 and T1+T3 are revisions 1 and 2 (welld_it still derives from them); the later ones follow WellD's SLA
+// model (slaModel.test.ts).
+import { welldChItT3TextR1 as welldChItT3Text } from "./revisions/welldChIt.T3.r1";
+import { welldChItT1T3TextR2 as welldChItT1T3Text } from "./revisions/welldChIt.T1T3.r2";
 
 // ─── What the mockup's configuration says, one entry per declaration ───────────────────────────────
 

@@ -624,13 +624,52 @@ function cellBlocks(lines: readonly CellLine[]): ContentCellBlock[] {
 
 const cellTextLength = (cell: readonly CellLine[]): number => cell.reduce((sum, line) => sum + line.runs.reduce((n, piece) => n + piece.text.length, 0), 0);
 
-/** A markup table: the header and the rows have one cell per column; a column's weight is the text it holds, between 8 and 60. */
+/** How many average characters a word is wide: `m` and `w` are half as wide again as the rest (bold «Premium» was cut at 7). */
+export const wordWidth = (word: string): number => [...word].reduce((sum, character) => sum + (/[mwMW@]/u.test(character) ? 1.5 : 1), 0);
+
+/** The longest word of a cell, in average characters: a line breaks at a space and after a dash or a slash. */
+const cellLongestWord = (cell: readonly CellLine[]): number =>
+  Math.max(0, ...cell.flatMap((line) => line.runs.map((piece) => piece.text).join("").split(/\s+|(?<=[-–—/])/u).map(wordWidth)));
+
+/**
+ * What a column's word must fit in, in the units of its weight (characters): the narrowest body a letterhead leaves a
+ * table (155 mm, 440 pt), and a bold character (6.2 pt) as the widest a word of these fonts averages, a cell's padding
+ * (10 pt) being two of them. Measured on layout 1 (2026-12-22): a column narrower than its longest word cut the word.
+ */
+const TABLE_CHARACTERS = 440 / 6.2;
+const CELL_PADDING_CHARACTERS = 10 / 6.2;
+
+/**
+ * Widens a column that would cut its longest word, taking the room from the others in proportion to their weights;
+ * a table whose every word fits keeps its weights as they are, so its rendering does not change. When the words of
+ * every column together do not fit, each gets its word's width and the layout scales them down.
+ */
+export function wordSafeColumns(weights: readonly number[], longestWords: readonly number[]): number[] {
+  const total = weights.reduce((sum, weight) => sum + weight, 0);
+  const need = longestWords.map((word) => word + CELL_PADDING_CHARACTERS);
+  if (weights.every((weight, index) => (TABLE_CHARACTERS * weight) / total >= need[index]!)) return [...weights];
+  const fixed = new Set<number>();
+  for (;;) {
+    const room = TABLE_CHARACTERS - [...fixed].reduce((sum, index) => sum + need[index]!, 0);
+    const free = weights.reduce((sum, weight, index) => (fixed.has(index) ? sum : sum + weight), 0);
+    const widths = weights.map((weight, index) => (fixed.has(index) ? need[index]! : (Math.max(0, room) * weight) / free));
+    const short = widths.flatMap((width, index) => (!fixed.has(index) && width < need[index]! ? [index] : []));
+    if (short.length === 0 || fixed.size + short.length === weights.length) {
+      return widths.map((width, index) => Math.round(Math.max(width, need[index]!) * 100) / 100);
+    }
+    for (const index of short) fixed.add(index);
+  }
+}
+
+/** A markup table: the header and the rows have one cell per column; a column's weight is the text it holds, between 8 and 60, widened when its longest word would not fit (`wordSafeColumns`). */
 function tableBlock(table: Extract<MarkupBlock, { type: "table" }>): ContentTable {
   const width = Math.max(1, table.header.length);
   const fit = <T>(row: readonly T[], empty: T): T[] => Array.from({ length: width }, (_, index) => row[index] ?? empty);
   const header = fit(table.header, [] as readonly CellLine[]);
   const rows = table.rows.map((row) => fit(row, [] as readonly CellLine[]));
-  const columns = Array.from({ length: width }, (_, index) => Math.min(60, Math.max(8, ...[header, ...rows].map((row) => cellTextLength(row[index]!)))));
+  const all = [header, ...rows];
+  const weights = Array.from({ length: width }, (_, index) => Math.min(60, Math.max(8, ...all.map((row) => cellTextLength(row[index]!)))));
+  const columns = wordSafeColumns(weights, Array.from({ length: width }, (_, index) => Math.max(...all.map((row) => cellLongestWord(row[index]!)))));
   return { type: "table", columns, header: header.map(cellBlocks), rows: rows.map((row) => row.map(cellBlocks)) };
 }
 

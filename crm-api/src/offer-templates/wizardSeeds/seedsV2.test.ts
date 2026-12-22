@@ -8,9 +8,16 @@ import { describe, expect, it } from "bun:test";
 import { parseTemplate } from "../../offers/engine/syntax";
 import { WELLD_CH_IT_V1, type WizardSeedCode } from "./welldChIt";
 
-/** `[EMITTENTE]` per seed: the two places the mockup wrote the name, five in the SLA texts. */
-const NAME_PLACES: Readonly<Record<WizardSeedCode, number>> = { T1: 2, T2: 2, T3: 5, T4: 2, T5: 2, T6: 2, "T1+T3": 5 };
-const WITH_ADDRESS: readonly WizardSeedCode[] = ["T3", "T1+T3"];
+/**
+ * `[EMITTENTE]` per seed: the two places the mockup wrote the name; three in the SLA texts since WellD's SLA model
+ * (2026-12-22): the parties, the privacy clause and the annex's scope.
+ */
+const NAME_PLACES: Readonly<Record<WizardSeedCode, number>> = { T1: 2, T2: 2, T3: 3, T4: 2, T5: 2, T6: 2, "T1+T3": 3 };
+/** The parties sentence of each seed: T3 is the SLA model's contract, which also names the issuer's address and «WellD». */
+const PARTIES: Readonly<Partial<Record<WizardSeedCode, string>>> = {
+  T3: "Il presente contratto di supporto e manutenzione applicativa viene stipulato tra [EMITTENTE]{{?INDIRIZZO_EMITTENTE::, [INDIRIZZO_EMITTENTE]}}, di seguito «WellD» o «Fornitore»",
+};
+const WITH_ADDRESS: readonly WizardSeedCode[] = ["T3"];
 
 const count = (text: string, part: string): number => text.split(part).length - 1;
 
@@ -33,29 +40,21 @@ describe("seeds v2: the issuer comes from the profile (AC-12.3, AC-12.10, DD-59)
       expect(emittente[0]!.source).toBe("issuer");
       expect(count(seed.source, "[EMITTENTE]")).toBe(NAME_PLACES[seed.code]);
       // the parties sentence: the issuer is defined as «Fornitore»
-      expect(seed.source).toContain("Il presente contratto viene stipulato tra [EMITTENTE], di seguito denominata «Fornitore»");
+      expect(seed.source).toContain(PARTIES[seed.code] ?? "Il presente contratto viene stipulato tra [EMITTENTE], di seguito denominata «Fornitore»");
     });
   }
 
-  for (const code of WITH_ADDRESS) {
-    it(`${code}: the SLA parties row prints the name, then the address only when there is one (AC-12.10, AC-12.12)`, () => {
-      const seed = WELLD_CH_IT_V1.find((entry) => entry.code === code)!;
-      const { ast } = parseTemplate(seed.source);
-      const address = ast.fields.filter((field) => field.name === "INDIRIZZO_EMITTENTE");
-      expect(address).toHaveLength(1);
-      expect(address[0]!.source).toBe("issuerAddress");
-      expect(seed.source).toContain("| **Fornitore** | [EMITTENTE]{{?INDIRIZZO_EMITTENTE::, [INDIRIZZO_EMITTENTE]}} | — |");
-      expect(count(seed.source, "[INDIRIZZO_EMITTENTE]")).toBe(1);
-    });
+  it("T3: the parties name the issuer, then its address only when there is one, and define «WellD» once (AC-12.3, AC-12.10, AC-12.12)", () => {
+    const seed = WELLD_CH_IT_V1.find((entry) => entry.code === "T3")!;
+    const { ast } = parseTemplate(seed.source);
+    const address = ast.fields.filter((field) => field.name === "INDIRIZZO_EMITTENTE");
+    expect(address).toHaveLength(1);
+    expect(address[0]!.source).toBe("issuerAddress");
+    expect(count(seed.source, "[INDIRIZZO_EMITTENTE]")).toBe(1);
+    expect(count(seed.source, "«WellD»")).toBe(1);
+  });
 
-    it(`${code}: «WellD», the defined short term, stays (AC-12.3)`, () => {
-      const seed = WELLD_CH_IT_V1.find((entry) => entry.code === code)!;
-      expect(seed.source).toContain("con cui [EMITTENTE] («WellD») eroga");
-      expect(count(seed.source, "«WellD»")).toBe(1);
-    });
-  }
-
-  it("the other five do not read the address at all", () => {
+  it("the other six do not read the address at all", () => {
     for (const seed of WELLD_CH_IT_V1.filter((entry) => !WITH_ADDRESS.includes(entry.code))) {
       expect(seed.source, seed.code).not.toContain("INDIRIZZO_EMITTENTE");
     }

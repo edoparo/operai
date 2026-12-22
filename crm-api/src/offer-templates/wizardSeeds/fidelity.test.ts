@@ -22,6 +22,7 @@ import { costsOf, documentText, type DocPart } from "../../test-support/document
 import "../../test-support/world";
 import { goldenToAnswers, type GoldenState } from "./goldenAnswers";
 import { WELLD_CH_IT_V1, WELLD_CH_IT_V1_RENAMES, type WizardSeedCode } from "./welldChIt";
+import { BEFORE_SLA_MODEL } from "./welldItIt";
 
 const GOLDEN = join(import.meta.dir, "golden");
 
@@ -279,7 +280,9 @@ function cases(): Case[] {
 
 function printed(testCase: Case, context?: (base: WizardContext) => WizardContext) {
   const seed = WELLD_CH_IT_V1.find((entry) => entry.code === testCase.code)!;
-  const { ast } = parseTemplate(seed.source);
+  // T3 and T1+T3 follow WellD's SLA model since 2026-12-22 (slaModel.test.ts); the mockup is the reference of the texts
+  // converted from it, which welld_it still derives from
+  const { ast } = parseTemplate(BEFORE_SLA_MODEL[testCase.code] ?? seed.source);
   const mapping = goldenToAnswers(testCase.code, testCase.answers, ast);
   const ctx = context ? context(mapping.context) : mapping.context;
   const resolved = resolveOffer(ast, mapping.answers, ctx, { reference: mapping.reference });

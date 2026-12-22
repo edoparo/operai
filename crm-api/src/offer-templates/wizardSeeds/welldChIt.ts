@@ -67,13 +67,6 @@ const seed = (
 });
 
 /**
- * Revision 2 of T1 and T1+T3 (2026-11-24): the cost line has its own field, `VOCE_DI_COSTO`, instead of repeating
- * `OGGETTO_A_CORPO` (the object of the supply is descriptive, the cost line short). Revision 1 is the text first
- * released under the v2 keys (commit 33ebd929, the only one in the files' history).
- */
-const COST_LINE_SPLIT = (revision1: string) => ({ revision: 2, previousRevisions: [revision1] });
-
-/**
  * Revision 3 of T1 (2026-12-04): the "Voce a scelta del Cliente" block, its fixed option line and its note are gone. An
  * option is added with the wizard's own "Add option line"; the document draws its box and prints the note under the
  * table itself whenever the table has one (blocks.ts, contractPdf.ts). Revision 2 is commit 20046772's text.
@@ -88,6 +81,21 @@ const OPTION_BLOCK_REMOVED = { revision: 3, previousRevisions: ["7f01c41c05ef3a7
 const ANNEX_A_FROM_ESTIMATE = {
   revision: 4,
   previousRevisions: [...OPTION_BLOCK_REMOVED.previousRevisions, "ef052fa97b76922aada0a4092853b7998136cf802094320cb48503baa42f1bad"],
+};
+
+/**
+ * WellD's SLA model (2026-12-22, «WellD_Modelli_SLA_v1.0.pdf», slaModel.ts): revision 2 of T3 is the PDF's contract with
+ * the «Modelli di servizio SLA» as its annex, revision 3 of T1+T3 its maintenance part. Each records the digest of every
+ * text shipped before it: T3's revision 1 (commit 33ebd929), T1+T3's revisions 1 and 2 (commit 20046772: revision 2, of
+ * 2026-11-24, gave the cost line its own field, `VOCE_DI_COSTO`, as it did for T1).
+ */
+const T3_SLA_MODEL = { revision: 2, previousRevisions: ["a005609456e030b930ddd67e30fac7e8ded2d041c791c1e4133485897813fedd"] };
+const T1T3_SLA_MODEL = {
+  revision: 3,
+  previousRevisions: [
+    "29eb6e18828c24d79a6b569a28b550a4970bfd6a3a5dc3967b797650a1adab11",
+    "c9a98204a5c0a86dd71ddd03cb3545573a62376a4eb9f4535f5a312c0e3c6d70",
+  ],
 };
 
 /** The seven seeds, in the mockup's order. */
@@ -113,9 +121,10 @@ export const WELLD_CH_IT_V1: readonly WizardSeed[] = [
     "T3",
     "T3",
     "Manutenzione e SLA",
-    "Canone annuale con pacchetto ore e Allegato SLA completo, nei profili Base, Standard e Premium.",
+    "Contratto di supporto e manutenzione secondo il modello SLA WellD: profili Micro, Base, Standard e Premium, ore a regia o in pacchetto.",
     ["Canone", "Pacchetto ore", "Allegato SLA"],
     welldChItT3Text,
+    T3_SLA_MODEL,
   ),
   seed(
     "T4",
@@ -148,7 +157,7 @@ export const WELLD_CH_IT_V1: readonly WizardSeed[] = [
     "Un solo contratto per progetto, garanzia e manutenzione, con Allegato SLA.",
     ["Sviluppo", "Canone", "Allegato SLA"],
     welldChItT1T3Text,
-    COST_LINE_SPLIT("29eb6e18828c24d79a6b569a28b550a4970bfd6a3a5dc3967b797650a1adab11"),
+    T1T3_SLA_MODEL,
   ),
 ];
 

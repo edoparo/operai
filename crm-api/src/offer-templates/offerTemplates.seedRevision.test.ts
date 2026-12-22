@@ -9,6 +9,8 @@ import { call, db, resetWorld } from "../test-support/world";
 import { firstV2Text } from "./wizardSeeds/revisions";
 import { welldChItT1TextR2 } from "./wizardSeeds/revisions/welldChIt.T1.r2";
 import { welldChItT1TextR3 } from "./wizardSeeds/revisions/welldChIt.T1.r3";
+import { welldChItT1T3TextR2 } from "./wizardSeeds/revisions/welldChIt.T1T3.r2";
+import { welldChItT3TextR1 } from "./wizardSeeds/revisions/welldChIt.T3.r1";
 import { PRODUCT_SEEDS } from "./wizardSeeds/products";
 import { WELLD_CH_IT_V1, type WizardSeed } from "./wizardSeeds/welldChIt";
 
@@ -42,9 +44,9 @@ const storeBeforeRevision2 = (over: Partial<Record<string, Record<string, unknow
 beforeEach(resetWorld);
 
 describe("revision 2 of T1 and T1+T3", () => {
-  it("the recorded revision-1 digest is the fixture's text, and only T1 and T1+T3 have a revision 2", () => {
-    expect(WELLD_CH_IT_V1.filter((seed) => seed.revision > 1).map((seed) => seed.code)).toEqual(["T1", "T1+T3"]);
-    for (const seed of WELLD_CH_IT_V1.filter((candidate) => candidate.revision > 1)) {
+  it("the recorded revision-1 digest is the fixture's text, and only T1 and T1+T3 have a revision 2 of the cost line (T3's is the SLA model)", () => {
+    expect(WELLD_CH_IT_V1.filter((seed) => seed.revision > 1).map((seed) => seed.code)).toEqual(["T1", "T3", "T1+T3"]);
+    for (const seed of WELLD_CH_IT_V1.filter((candidate) => candidate.code === "T1" || candidate.code === "T1+T3")) {
       expect(firstV2Text(seed)).not.toBe(seed.source);
       expect(seed.source).toContain("[VOCE_DI_COSTO]");
       expect(firstV2Text(seed)).not.toContain("VOCE_DI_COSTO");
@@ -188,5 +190,54 @@ describe("revision 4 of T1 (2026-12-04: Allegato A starts from the estimate's ep
     const row = await rowOf(seedOf("T1"));
     expect({ source: row.source, version: row.version, updatedBy: row.updatedBy }).toEqual({ source: edited, version: was.version, updatedBy: "user-admin" });
     expect(row.seedRevision).toBe(4);
+  });
+});
+
+describe("WellD's SLA model (2026-12-22: revision 2 of T3, revision 3 of T1+T3)", () => {
+  const sha = (text: string) => new Bun.CryptoHasher("sha256").update(text).digest("hex");
+  /** A database seeded before the SLA model: T3 at revision 1, T1+T3 at revision 2, both as shipped. */
+  const beforeSlaModel = async (over: { T3?: Record<string, unknown>; "T1+T3"?: Record<string, unknown> } = {}) => {
+    await read();
+    const t3 = await rowOf(seedOf("T3"));
+    const t1t3 = await rowOf(seedOf("T1+T3"));
+    await db.offerTemplate.update({ where: { id: t3.id }, data: { source: welldChItT3TextR1, seedRevision: null, ...over.T3 } });
+    await db.offerTemplate.update({ where: { id: t1t3.id }, data: { source: welldChItT1T3TextR2, seedRevision: 2, ...over["T1+T3"] } });
+    return { t3: await rowOf(seedOf("T3")), t1t3: await rowOf(seedOf("T1+T3")) };
+  };
+
+  it("records the digest of every earlier text, and the fixtures are those texts", () => {
+    expect(seedOf("T3").revision).toBe(2);
+    expect(seedOf("T3").previousRevisions).toEqual([sha(welldChItT3TextR1)]);
+    expect(seedOf("T1+T3").revision).toBe(3);
+    expect(seedOf("T1+T3").previousRevisions).toEqual([sha(firstV2Text(seedOf("T1+T3"))), sha(welldChItT1T3TextR2)]);
+    for (const code of ["T3", "T1+T3"]) {
+      expect(seedOf(code).source, code).toContain("@@annex SLA Modelli di servizio SLA");
+      expect(seedOf(code).source, code).toContain("options: Micro | Base | Standard | Premium");
+    }
+    expect(welldChItT3TextR1).toContain("options: Base | Standard | Premium");
+    expect(welldChItT1T3TextR2).toContain("options: Base | Standard | Premium");
+  });
+
+  it("untouched rows take the SLA model once, version + 1, by the system", async () => {
+    const was = await beforeSlaModel();
+    await read();
+    for (const [code, before] of [["T3", was.t3], ["T1+T3", was.t1t3]] as const) {
+      const row = await rowOf(seedOf(code));
+      expect(row.source, code).toBe(seedOf(code).source);
+      expect(row.version, code).toBe(before.version + 1);
+      expect(row.updatedBy, code).toBe(SYSTEM);
+      expect(row.seedRevision, code).toBe(seedOf(code).revision);
+    }
+  });
+
+  it("a row a person edited keeps its text and is marked decided", async () => {
+    const edited = `${welldChItT3TextR1}\nUna riga aggiunta da una persona.\n`;
+    const was = await beforeSlaModel({ T3: { source: edited, updatedBy: "user-admin" } });
+    await read();
+    const row = await rowOf(seedOf("T3"));
+    expect({ source: row.source, version: row.version, updatedBy: row.updatedBy }).toEqual({ source: edited, version: was.t3.version, updatedBy: "user-admin" });
+    expect(row.seedRevision).toBe(2);
+    // the untouched T1+T3 still moved forward
+    expect((await rowOf(seedOf("T1+T3"))).source).toBe(seedOf("T1+T3").source);
   });
 });

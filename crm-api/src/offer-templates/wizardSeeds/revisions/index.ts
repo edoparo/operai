@@ -6,7 +6,8 @@
 import type { WizardSeed, WizardSeedCode } from "../welldChIt";
 import { welldChItT1TextR1 } from "./welldChIt.T1.r1";
 import { welldChItT1T3TextR1 } from "./welldChIt.T1T3.r1";
+import { welldChItT3TextR1 } from "./welldChIt.T3.r1";
 
-const REVISION_1: Partial<Record<WizardSeedCode, string>> = { T1: welldChItT1TextR1, "T1+T3": welldChItT1T3TextR1 };
+const REVISION_1: Partial<Record<WizardSeedCode, string>> = { T1: welldChItT1TextR1, T3: welldChItT3TextR1, "T1+T3": welldChItT1T3TextR1 };
 
 export const firstV2Text = (seed: WizardSeed): string => REVISION_1[seed.code] ?? seed.source;
