@@ -10,6 +10,7 @@ import { newMeetingHref, scheduleMeetingHref, scheduledMeetingsOf, useCanStartMe
 import { mayRecordOnTask, recordHoursPropsOf } from '../lib/recordHours'
 import { openTaskFile, taskFileUrlResolver } from '../lib/taskFiles'
 import { moveTask, staleTaskFlags } from '../lib/taskMoves'
+import type { TaskLane } from '../lib/taskMoves'
 import { strings } from '../strings'
 import { Saved } from './LoadState'
 import RecordHoursAction from './RecordHoursAction'
@@ -71,8 +72,8 @@ export default function TaskDrawer({
   notice: string | null
   onDismissNotice: () => void
   onClose: () => void
-  /** A write succeeded: confirm it here and read the lists again (the board's job). */
-  onWritten: (message: string) => void
+  /** A move was accepted (Start, Stop, Mark done, Mark not done): confirm it here; the board reveals the card in `movedTo` and reads its lists again. */
+  onWritten: (message: string, movedTo: TaskLane) => void
   /** The task was deleted: close the drawer, confirm on the board, read the lists again. */
   onDeleted: (message: string) => void
   /** A refusal means the flags are stale: read the lists again. */
@@ -113,7 +114,7 @@ export default function TaskDrawer({
     moveTask(task, lane).then(
       (message) => {
         setRunning(null)
-        onWritten(message)
+        onWritten(message, lane)
       },
       (failure: unknown) => {
         setRunning(null)

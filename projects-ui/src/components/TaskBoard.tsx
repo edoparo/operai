@@ -1,11 +1,12 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Banner, Button, LoadMore, StatePanel } from '@operai/ui'
 import { Board } from '@operai/ui/board'
-import type { BoardLane } from '@operai/ui/board'
+import type { BoardLane, BoardMoveSource } from '@operai/ui/board'
 import type { MyTask, ProjectTask } from '../lib/activitiesApi'
 import { scheduledMeetingsOf, useMeetingTitles } from '../lib/meetings'
 import { codeOf, errorMessage, statusOf, taskErrorMessage } from '../lib/errors'
+import { focusMovedCard, revealInList } from '../lib/revealCard'
 import { canMoveTask, canMoveTaskTo, moveTask, staleTaskFlags } from '../lib/taskMoves'
 import type { TaskLane } from '../lib/taskMoves'
 import type { TaskList, TaskLists } from '../hooks/useTaskLists'
@@ -54,6 +55,16 @@ function TaskListFailure({ error, onRetry, testIdBase }: { error: unknown; onRet
       {body}
     </Banner>
   )
+}
+
+/** The one accepted move whose card is waiting to be brought into view (AC-6.12, AC-6.13, plan P14). */
+type PendingReveal = {
+  id: string
+  lane: TaskLane
+  /** A keyboard drop: focus the card once revealed. */
+  focus: boolean
+  /** The lists it was made for: `${ticketsOnly}/${olderDone}`; a read of other lists drops it. */
+  listsKey: string
 }
 
 /** A lane's "Load more", for a list whose total exceeds what is loaded; announces how many cards arrived. */
@@ -132,6 +143,12 @@ export default function TaskBoard({
   const [drawerNotice, setDrawerNotice] = useState<string | null>(null)
   const [moveError, setMoveError] = useState<string | null>(null)
   const [editing, setEditing] = useState<ProjectTask | null>(null)
+  const root = useRef<HTMLDivElement>(null)
+  // The one accepted move whose card is to be brought into view, and a count of the moves started (the latest wins).
+  // Refs, not state: the re-read renders anyway, and a state cleared from an effect is what the lint rule refuses.
+  const pending = useRef<PendingReveal | null>(null)
+  const moves = useRef(0)
+  const listsKey = `${ticketsOnly}/${lists.olderDone}`
 
   const failed = active.status === 'error' ? active : done.status === 'error' ? done : null
   // The board waits for both first reads; a Done lane read again later ("Show older") says so in the lane.
@@ -169,10 +186,16 @@ export default function TaskBoard({
     }, 0)
   }
 
-  const move = (task: MyTask, lane: TaskLane) => {
+  const move = (task: MyTask, lane: TaskLane, source: BoardMoveSource) => {
     setMoveError(null)
+    const n = (moves.current += 1)
+    pending.current = null
     moveTask(task, lane).then(
       (message) => {
+        // Only the latest started move reveals its card, and only on the project page (My tasks reveals nothing).
+        if (mode === 'project' && n === moves.current) {
+          pending.current = { id: task.id, lane, focus: source === 'keyboard', listsKey }
+        }
         onSaved(message)
         lists.reload()
       },
@@ -182,6 +205,30 @@ export default function TaskBoard({
       },
     )
   }
+
+  // Once, at the first commit after an accepted move where both lists are read and none is being read again, the moved
+  // card is looked up in its new lane, brought into view there and, after a keyboard drop, focused. Dropped without any
+  // effect: a list in error, other lists (Tickets only, Show older), the card not drawn in its lane (beyond "Load more",
+  // deleted or moved elsewhere meanwhile). A layout effect: the list is never seen at its old position.
+  useLayoutEffect(() => {
+    const reveal = pending.current
+    if (reveal === null) return
+    if (active.status === 'error' || done.status === 'error' || reveal.listsKey !== listsKey) {
+      pending.current = null
+      return
+    }
+    if ([active, done].some((list) => list.status !== 'ready' || list.refreshing)) return
+    pending.current = null
+    const within = [...(root.current?.querySelectorAll<HTMLElement>('[data-testid]') ?? [])].find(
+      (element) => element.dataset.testid === `${testIdBase}-lane-${reveal.lane}`,
+    )
+    const card = [...(within?.querySelectorAll<HTMLElement>('[data-testid]') ?? [])].find(
+      (element) => element.dataset.testid === `${cardTestIdPrefix}-${reveal.id}`,
+    )
+    if (within === undefined || card === undefined) return
+    revealInList(card, within)
+    if (reveal.focus) focusMovedCard(card)
+  })
 
   const unavailable = mode === 'my' && [active, done].some((list) => list.data?.unavailable.includes('crm') === true)
 
@@ -258,6 +305,7 @@ export default function TaskBoard({
         canDrag={canMoveTask}
         canDrop={canMoveTaskTo}
         onMove={move}
+        bounded={mode === 'project'}
         onOpen={open}
         copy={{
           label: mode === 'my' ? t.my.boardLabel : b.label,
@@ -274,7 +322,7 @@ export default function TaskBoard({
     )
 
   return (
-    <div className="flex flex-col gap-3">
+    <div ref={root} className="flex flex-col gap-3">
       {unavailable && (
         <Banner
           tone="warning"
@@ -310,7 +358,10 @@ export default function TaskBoard({
           notice={drawerNotice}
           onDismissNotice={() => setDrawerNotice(null)}
           onClose={close}
-          onWritten={(message) => {
+          onWritten={(message, movedTo) => {
+            // The latest move wins: this one is counted as it lands.
+            moves.current += 1
+            pending.current = mode === 'project' ? { id: openTask.id, lane: movedTo, focus: false, listsKey } : null
             setDrawerNotice(message)
             lists.reload()
           }}
