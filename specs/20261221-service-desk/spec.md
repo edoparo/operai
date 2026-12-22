@@ -36,6 +36,12 @@ Decision ledger: `ledger.md`
 > 2026-12-21; every story and criterion kept its id. No calling application is named in these specs:
 > any number of applications may use the webhook (A19).
 
+> **Amendment 2026-12-22 (scope addition, gate 1 re-opened).** Requested by the user after
+> approval: the project page's task board gets a bounded height with a scroll per lane (US-6,
+> AC-6.9 to AC-6.11, D35), so that "Show older" and "Load more" no longer push the cards below
+> the Tasks card far down the page. Re-approved by the user on 2026-12-22. Acceptance
+> criteria: 21 to 24.
+
 ## Problem
 
 A project's client has no place to see whether a request they sent to wellD arrived and what
@@ -140,6 +146,18 @@ tickets, so that they are handled like the rest of the project's work.
   the desk whoever opened it.)*
 - AC-6.6 A task is marked external when it is created and the mark never changes: no internal task
   becomes a ticket and no ticket becomes internal (D13).
+- AC-6.9 Given a project page whose task board has loaded more cards than the board's bound
+  allows (after "Show older" or "Load more"), then the board's height stays at the bound the design
+  states and does not grow with the number of loaded cards, and the sections of the page below the
+  Tasks card (Hours, Meetings, Desk) are reached by scrolling the page past the board, not past every
+  loaded card (D35).
+- AC-6.10 Given a lane of that board holding more cards than fit in it, then the cards beyond those
+  in view are reached by scrolling inside the lane (wheel or keyboard focus moving through the
+  cards), while the lane's title, its count, its header note (such as Done's "last 30 days") and its
+  footer actions ("Load more", "Show older") stay in view without scrolling the lane (D35).
+- AC-6.11 Given that board, when a card is dragged onto a lane, then it lands in that lane as it
+  does today, and every move that is possible without dragging today stays possible without
+  dragging (D35).
 
 What a guest sees when wellD changes or deletes a ticket (AC-6.7, AC-6.8) is a portal criterion.
 
@@ -161,6 +179,11 @@ What a guest sees when wellD changes or deletes a ticket (AC-6.7, AC-6.8) is a p
 - **Turning an internal task into a ticket** or a ticket into an internal task (D13).
 - **A desk on an internal project** (A7), and **CRM pre-sales tasks** as tickets: a desk is a
   project's.
+- **The My tasks page (`/projects/tasks`) and the CRM pipeline board**: their boards keep their
+  present height behaviour; the bounded board with a scroll per lane is the project page's task
+  board only (D35).
+- **Changing what a lane shows or how a lane loads** (the Done lane's 30 days, "Show older", "Load
+  more", the page sizes): only the height the loaded cards may take changes (D35).
 - **Removing a guest from every list** is not an erasure: the guest is kept, and so is their
   ownership of tickets (A6, D30).
 
