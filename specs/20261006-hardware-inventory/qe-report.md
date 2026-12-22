@@ -2,9 +2,9 @@
 spec: 20261006
 stage: qe
 date: 2026-12-22
-revision: 2abe37ebb8410db7109d158f35428dc899a5675e
+revision: e8902f3be40d80ae12cec03e1ae1ec117c4b3859
 scope: full
-verdict: FAIL
+verdict: PASS
 ---
 
 # QE report: hardware inventory (`specs/20261006-hardware-inventory`), rigor production
@@ -267,3 +267,58 @@ on `PATH`, a throwaway RS256 key and service secrets generated for the run, emai
 Postgres :5435 and MinIO :9000, ports 3001, 8080 to 8090, 5173 to 5185, production. No dotenv file read. Only my own pids were stopped and both
 containers removed; the scratch copy is under the session scratchpad. The only tracked file changed is this report (frontmatter `revision`,
 `verdict`, and this section). Nothing committed or pushed, no test file added.
+
+
+---
+
+# Round 3: full scope, measured at e8902f3b
+
+## QE verdict: PASS (scope: full, measured at e8902f3be40d80ae12cec03e1ae1ec117c4b3859)
+
+D1 (round 2's only red row) is closed: betterleaks over the commit range 2abe37eb..e8902f3b finds 0 leaks, and a tree scan of the spec
+directory at this revision finds 0. No product code changed since round 2: `git diff --stat 2abe37eb e8902f3b` touches only this report, the new
+`security-report.md` and a run trace under `.forge/runs/`; `spec.md` is unchanged. Every gate was nevertheless re-run on a clean `git archive` of
+this revision. Mode: production (not advisory). Pending-owner, as before: AC-12.1 to 12.4.
+
+## Gate table (round 3)
+
+| Check | Threshold | Actual | Result |
+|---|---|---|---|
+| inventory-api typecheck | 0 errors | 0 | ✓ |
+| inventory-api `bun test` (own DB, own MinIO bucket `inventory-test`) | all green | 916 pass / 0 fail (40 files) | ✓ |
+| auth typecheck + tests (own DB) | green | typecheck 0; 1779 pass / 36 skip / 0 fail (100 files) | ✓ |
+| notify-api typecheck + tests (own DB) | green | typecheck 0; 731 pass / 0 fail (41 files) | ✓ |
+| inventory-ui lint + build + test | green | 0, 0, 1099 pass (62 files) | ✓ |
+| notify-ui lint + build + test | green | 0, 0, 53 pass (9 files) | ✓ |
+| shell lint + build + test | green | 0, 0, 777 pass (48 files) | ✓ |
+| env-doctor + its tests | pass | all services pass; 310 tests pass | ✓ |
+| Changeset check | pass | `--base=2abe37eb --head=e8902f3b`: nothing to gate (no app code); `--base=5f8cab92 --head=e8902f3b`: OK (matched `.changeset/inventory-offices-qe-test.md`) | ✓ |
+| Dependency audit, 0 critical reachable at runtime | 0 | inventory-api, notify-api: 1 critical each, cross-spawn 7.0.6 (Windows-only), only via `prisma` (a devDependency: `bun why` chain prisma > @prisma/dev > foreground-child), not on the runtime path; auth: 0 critical; `pnpm audit --prod` inventory-ui, notify-ui, shell: 0 critical (highs/moderates only) | ✓ (F1, F2 unchanged) |
+| Secret scan, history range 2abe37eb..e8902f3b (plugin 2.83.0 config + `.betterleaksignore`) | 0 | 0 | ✓ |
+| Secret scan, spec directory and tree of notify-api at this revision | 0 | 0 | ✓ |
+| Secret scan, tree of inventory-api, inventory-ui, infra, shell, auth (dir mode) | 0 unreviewed | findings only on reviewed placeholder test lines (a placeholder database URL in `testAuth.ts` and `import-legacy.test.ts`), a `curl` line in `infra/check.sh`, and my own untracked build output; none is a credential, none is new (dir mode does not match the allowlist's commit-bound fingerprints, as in round 1 F5) | ✓ |
+| Secret scan, full git history | n/a | 66 findings repo-wide (other features' test fixtures). The only one in this feature is the historic blob of round 1's report in commit e7b4cdd7 (line 135, rule `generic-credential-uri`, a placeholder), which no longer exists at HEAD. History cannot be edited; an allowlist line for that fingerprint in `.betterleaksignore` would silence a full-history scan | note |
+| SAST (semgrep, plugin `wellforge.yml`, severity ERROR) inventory-api, inventory-ui, notify-api, auth, shell sources | 0 | 0 findings (670 targets) | ✓ |
+| Tier 1 immutability on real Postgres (e2e DB, populated by the ledger journey) | UPDATE and DELETE refused | `depreciation_rule` (2 rows), `fiscal_year` (1), `asset_year_figure` (2), `asset_event` (17): 8 of 8 statements refused by the trigger, plus `immutability.test.ts` in the green suite | ✓ (F4 unchanged) |
+| EU-region bucket check at startup | non-EU refuses | `us-east-1` on an AWS host: exit 1; non-AWS host not in the allowlist: exit 1; `s3.eu-central-1.amazonaws.com` with `eu-central-1`: starts | ✓ |
+| T45 e2e through the shell | pass | `inventory-assignment` (3), `inventory-ledger` (1), `mf-singleton` (2): 6 of 6 pass, notification push through auth's service token and notify-api included | ✓ |
+| AC coverage | 102/102 with an executed check | 98 pass, 4 pending-owner (AC-12.1 to 12.4), 0 fail; code and tests byte-identical to round 2 (916-test run is the same one) | ✓ |
+| Mutation (changed lines) | production gate threshold | ADVISORY, not run: nothing to mutate (no source change since round 2), inventory-api runs `bun test` (not a supported runner), round 1's Stryker attempt on inventory-ui failed in its sandbox on the `link:../operai-ui` dependency | ADVISORY |
+| Exploratory UI, design states, accessibility | per round 1 | not re-walked: no UI source changed since round 1; the T45 journeys re-ran green on the assembled shell | ✓ (carried) |
+| CI on the sha (`gh run list --commit e8902f3b`) | recorded | `letterhead-api` run 51112634740: success. No other workflow ran for this commit (the diff since 2abe37eb is documentation and a trace); no workflow of this repo runs service tests, the secret scan or SAST (run locally above) | ✓ |
+
+## Defects
+
+None. **D1 is closed** (round 2's report-line finding): the range scan is clean and the line no longer quotes a URL. No product defect, no AC fails.
+
+## Environment faults (not defects)
+
+- My first auth test run used `ALLOWED_ORIGINS`/`ALLOWED_SIGNUP_DOMAINS` of my e2e stack and failed 33 tests (CORS origin, signup domains); with the values the tests expect (localhost:5173, welld.ch and welld.it) it is 0 failures. First `bun test` of inventory-api failed on `NOTIFY_INTERNAL_URL` being empty; supplied.
+- First e2e attempt failed on four tests because the fixture scripts (run through the `direnv` stub) had no `DATABASE_URL` for auth; supplied, then 6 of 6.
+- Carried from earlier rounds: `MISE_TRUSTED_CONFIG_PATHS` for the scratch copy.
+
+Carried findings F1 to F5 and the spec questions O1, O2, O4 to O6 stand as in round 1. The security verdict is the owasp-reviewer's (its report, `security-report.md`, is in the directory); not re-judged here.
+
+## Isolation and cleanup (round 3)
+
+Run from a `git archive` of e8902f3b in the session scratchpad, never the live tree (its unrelated edit to `.claude/context/glossary.md` and two untracked spec directories were left alone). Own containers `hw-qe3-pg` (Postgres 17, :15440) and `hw-qe3-minio` (:19100, buckets `inventory-test`, `inventory-e2e`), own databases (`inventory_t3` for tests, `inventory`, `auth_qe`, `notify_qe`); own ports 13001 (auth), 18181 (notify-api), 18183 (inventory-api), 18193 (startup probes), 15273 (shell), 15278, 15280, 15281, 15282 (remotes). `direnv` stub first on `PATH`, throwaway RS256 key and service secrets generated for the run, email and push off. Not touched: the developer's databases, the compose Postgres :5435 and MinIO :9000, ports 3001, 8080 to 8090, 5173 to 5185, production. No dotenv file read. Only my own pids were stopped (a first auth start landed on its default port 3001 by mistake and was stopped within seconds, then restarted on 13001); both containers and the scratch copy were removed. Tracked files changed: this report only (frontmatter `revision`, `verdict`, this section). No test file added, nothing committed or pushed.

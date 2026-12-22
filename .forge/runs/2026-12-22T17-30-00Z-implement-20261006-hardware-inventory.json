@@ -1,0 +1,53 @@
+{
+ "schema": "wellforge-run/v3",
+ "plugin_version": "2.83.0",
+ "run_id": "2026-12-22T17-30-00Z-implement-20261006-hardware-inventory",
+ "command": "implement",
+ "feature": "20261006-hardware-inventory",
+ "rigor": "production",
+ "rigor_recorded": null,
+ "started": "2026-12-22T16:50:00Z",
+ "finished": "2026-12-22T17:30:00Z",
+ "agents": [
+  {
+   "agent": "quality-engineer",
+   "task": "full QE round 3",
+   "outcome": "PASS"
+  }
+ ],
+ "drift_events": [],
+ "collision_events": [],
+ "env_faults": [
+  "auth tests need the expected ALLOWED_ORIGINS/ALLOWED_SIGNUP_DOMAINS",
+  "inventory-api tests need NOTIFY_INTERNAL_URL",
+  "direnv stub lacked DATABASE_URL for the auth e2e fixtures at first",
+  "QE's first auth start bound the default port 3001 for seconds before being moved to 13001"
+ ],
+ "verdicts": {
+  "qe": "PASS"
+ },
+ "fix_rounds": {
+  "used": 1,
+  "cap": 2
+ },
+ "revisions": {
+  "qe": "e8902f3be40d80ae12cec03e1ae1ec117c4b3859"
+ },
+ "evidence": {
+  "qe": {
+   "revision": "e8902f3be40d80ae12cec03e1ae1ec117c4b3859",
+   "environment": "2.83.0",
+   "policy": "evidence-v1",
+   "scope": "full"
+  }
+ },
+ "isolation": "own containers hw-qe3-pg (:15440) and hw-qe3-minio (:19100), own databases, buckets and ports, direnv stub, throwaway secrets, email and push off, git archive of the revision; live tree untouched except qe-report.md; all removed",
+ "result": "QE PASS at e8902f3b: D1 closed, every gate green, 98/102 ACs pass, 4 pending-owner (AC-12.1-12.4), 0 fail; security evidence from 2abe37eb still current (only non-inputs changed since)",
+ "notes": [
+  "Full-history secret scan still sees the round-1 report blob in e7b4cdd7 (placeholder, cannot be removed from history)"
+ ],
+ "tokens": null,
+ "cost_usd": null,
+ "terse": false,
+ "control_run_id": null
+}
