@@ -99,10 +99,135 @@ describe('placeMenu', () => {
     expect(placeMenu(nearRight, list, viewport, 'start').left).toBe(1000 - 8 - 160)
   })
 
-  it('opens above when it does not fit below, and below when it fits nowhere', () => {
+  it('opens above when it does not fit below', () => {
     const low = { top: 740, bottom: 768, left: 400, right: 428 }
     expect(placeMenu(low, list, viewport, 'start').top).toBe(740 - 8 - 100)
-    expect(placeMenu(low, { width: 160, height: 790 }, viewport, 'start').top).toBe(776)
+  })
+
+  it('a list that fits on neither side takes the side with more room, limited to it', () => {
+    const long = { width: 160, height: 900 }
+    // Near the bottom: above has 740 - 16 = 724, below 16.
+    const low = { top: 740, bottom: 768, left: 400, right: 428 }
+    expect(placeMenu(low, long, viewport, 'start')).toEqual({ top: 8, left: 400, maxHeight: 724 })
+    // Near the top: below has 800 - 16 - 128 = 656.
+    expect(placeMenu(trigger, long, viewport, 'start')).toEqual({ top: 136, left: 400, maxHeight: 656 })
+    // The same room on both sides: below, as a menu opens by default.
+    const middle = { top: 386, bottom: 414, left: 400, right: 428 }
+    expect(placeMenu(middle, long, viewport, 'start')).toEqual({ top: 422, left: 400, maxHeight: 370 })
+  })
+
+  it('a list that just fits is not limited; one pixel more is', () => {
+    // Below the trigger there is room for exactly 656.
+    expect(placeMenu(trigger, { width: 160, height: 656 }, viewport, 'start')).toEqual({ top: 136, left: 400 })
+    expect(placeMenu(trigger, { width: 160, height: 657 }, viewport, 'start').maxHeight).toBe(656)
+  })
+
+  it('never limits a list to more than the window, or to nothing', () => {
+    const long = { width: 160, height: 900 }
+    // The trigger scrolled out below the window: the room above it is taller than the window.
+    const gone = { top: 1000, bottom: 1028, left: 400, right: 428 }
+    expect(placeMenu(gone, long, viewport, 'start')).toMatchObject({ maxHeight: 784, top: 8 })
+    // A window with no room at all is left as it was: below, unlimited.
+    const tiny = { width: 1000, height: 20 }
+    expect(placeMenu({ top: 0, bottom: 20, left: 0, right: 28 }, long, tiny, 'start')).toEqual({ top: 28, left: 8 })
+  })
+})
+
+describe('Menu — a list taller than the window', () => {
+  const PADDING = 8
+  const ITEM = 36
+
+  // jsdom has no layout: give the list its natural height, clamped by the max-height the menu sets on it.
+  function stubLayout() {
+    const natural = (list: HTMLElement) => list.querySelectorAll('[role="menuitem"]').length * ITEM + PADDING
+    const shown = (list: HTMLElement) => Math.min(natural(list), parseFloat(list.style.maxHeight) || Infinity)
+    const only = (of: (list: HTMLElement) => number) =>
+      function (this: HTMLElement) {
+        return this.getAttribute('role') === 'menu' ? of(this) : 0
+      }
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(only(shown))
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockImplementation(only(shown) as () => number)
+    vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(only(natural) as () => number)
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(160)
+    vi.spyOn(HTMLButtonElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      top: 10,
+      bottom: 38,
+      left: 20,
+      right: 48,
+    } as DOMRect)
+    // A browser ignores focus() on an element that is not visible, and the list is hidden until placed.
+    const focus = HTMLElement.prototype.focus
+    vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (this: HTMLElement) {
+      if (!this.closest('[style*="visibility: hidden"]')) focus.call(this)
+    })
+  }
+  const setWindowHeight = (height: number) => {
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: height })
+  }
+  const height = window.innerHeight
+  afterEach(() => {
+    vi.restoreAllMocks()
+    setWindowHeight(height)
+  })
+
+  async function openDesks(count: number) {
+    const user = userEvent.setup()
+    render(
+      <Menu triggerLabel="Desks" trigger="Desks">
+        {Array.from({ length: count }, (_, index) => (
+          <MenuItem key={index}>Desk {index + 1}</MenuItem>
+        ))}
+      </Menu>,
+    )
+    await user.click(screen.getByRole('button', { name: 'Desks' }))
+    return user
+  }
+
+  it('is limited to the room and scrolls, and the arrows reach its last item', async () => {
+    stubLayout()
+    setWindowHeight(400)
+    const user = await openDesks(30)
+    const menu = screen.getByRole('menu')
+    // 400 - 8 - (38 + 8)
+    expect(menu.style.maxHeight).toBe('346px')
+    expect(menu).toHaveClass('menu-list', 'menu-list-scrolls')
+    // The first open, before the list was ever placed: focus is in the list, so the arrows work.
+    expect(screen.getByRole('menuitem', { name: 'Desk 1' })).toHaveFocus()
+    await user.keyboard('{End}')
+    expect(screen.getByRole('menuitem', { name: 'Desk 30' })).toHaveFocus()
+    await user.keyboard('{ArrowDown}{ArrowUp}')
+    expect(screen.getByRole('menuitem', { name: 'Desk 30' })).toHaveFocus()
+  })
+
+  it('keeps its limit when it scrolls, follows the window, and drops it once the list fits', async () => {
+    stubLayout()
+    setWindowHeight(400)
+    await openDesks(30)
+    const menu = screen.getByRole('menu')
+
+    // Scrolling the list places it again, measuring a list already limited.
+    fireEvent.scroll(menu)
+    expect(menu.style.maxHeight).toBe('346px')
+    expect(menu).toHaveClass('menu-list-scrolls')
+
+    setWindowHeight(300)
+    fireEvent.resize(window)
+    expect(menu.style.maxHeight).toBe('246px')
+
+    setWindowHeight(2000)
+    fireEvent.resize(window)
+    expect(menu.style.maxHeight).toBe('')
+    expect(menu).not.toHaveClass('menu-list-scrolls')
+  })
+
+  it('a list that fits is placed as before: no limit, no scrolling', async () => {
+    stubLayout()
+    setWindowHeight(400)
+    await openDesks(3)
+    const menu = screen.getByRole('menu')
+    expect(menu.style.maxHeight).toBe('')
+    expect(menu.style.top).toBe('46px')
+    expect(menu).not.toHaveClass('menu-list-scrolls')
   })
 })
 

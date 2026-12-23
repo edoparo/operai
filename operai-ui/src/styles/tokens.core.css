@@ -1041,6 +1041,13 @@ select:not([multiple]):not([size]) {
     box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
   }
 
+  /* A list too tall for the window: <Menu> limits its height (inline) and it scrolls inside. */
+  .menu-list-scrolls {
+    box-sizing: border-box;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
   .tooltip {
     position: relative;
     display: inline-flex;
