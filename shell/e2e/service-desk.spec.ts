@@ -208,7 +208,16 @@ test.describe('specs/20261221-service-desk T14: bounded task board', () => {
 
   /** Scrolls the page (the shell's `<main>`) until the board's top is at the top of its visible area and stays there (cards above it load late). */
   async function pinBoard(page: Page): Promise<void> {
-    await page.waitForLoadState('networkidle')
+    // The Hours panel is what loads late above this internal project's board: wait for its answer, whichever it is. Never for
+    // `networkidle`: the shell's notification stream is a request that does not end, so it only comes while notify-api is down.
+    await expect(
+      page
+        .getByTestId('hours-host-hours-empty')
+        .or(page.getByTestId('hours-host-hours-total'))
+        .or(page.getByTestId('hours-host-hours-error'))
+        .or(page.getByTestId('project-hours-unavailable'))
+        .first(),
+    ).toBeVisible({ timeout: 30_000 })
     let steady = 0
     for (let attempt = 0; attempt < 40 && steady < 3; attempt++) {
       const top = await page.evaluate(() => {
@@ -231,12 +240,12 @@ test.describe('specs/20261221-service-desk T14: bounded task board', () => {
   async function expectListsInWindow(page: Page): Promise<void> {
     const rects = await page.evaluate(() => {
       const view = document.querySelector('main')!.getBoundingClientRect()
-      return [...document.querySelectorAll<HTMLElement>('[data-testid^="project-tasks-lane-"] ul.board-cards')].map(
-        (ul) => {
-          const r = ul.getBoundingClientRect()
-          return { top: r.top - view.top, bottom: r.bottom, height: view.bottom }
-        },
-      )
+      return Array.from(
+        document.querySelectorAll<HTMLElement>('[data-testid^="project-tasks-lane-"] ul.board-cards'),
+      ).map((ul) => {
+        const r = ul.getBoundingClientRect()
+        return { top: r.top - view.top, bottom: r.bottom, height: view.bottom }
+      })
     })
     expect(rects.length).toBe(3)
     for (const r of rects) {
@@ -439,7 +448,7 @@ test.describe('specs/20261221-service-desk T14: bounded task board', () => {
     await setListScroll(open, 'end')
     const id = await open.evaluate((ul) => {
       const l = ul.getBoundingClientRect()
-      const c = [...ul.querySelectorAll<HTMLElement>('.board-card')].find(
+      const c = Array.from(ul.querySelectorAll<HTMLElement>('.board-card')).find(
         (el) => el.getBoundingClientRect().top >= l.top,
       )
       return c!.dataset['testid']!.replace('project-task-', '')
