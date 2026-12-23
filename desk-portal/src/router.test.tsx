@@ -15,17 +15,36 @@ import { LOCALE_STORAGE_KEY } from './lib/locale'
 import { createPortalRouter, rootOptions, routerDefaults } from './router'
 import { catalogs } from './strings'
 import { ACME, BETA, fakeApi, frameHeader, problem, reply, signedIn, signedOut } from './test-support/portal'
+import { summary, ticket } from './test-support/tickets'
 
 const PRIVACY = 'https://privacy.test/notice'
 
 /** For every route id of the tree: an address, who is there, and the page's heading once it is shown. */
-type RouteCase = { address: string; me: () => Response; heading: (words: Words) => string }
+type RouteCase = { address: string; me: () => Response; heading: (words: Words) => string; level?: 2 }
 const ROUTE_CASES: Record<string, RouteCase> = {
   __root__: { address: '/', me: signedOut, heading: (words) => words.signIn.title },
   '/sign-in': { address: '/sign-in', me: signedOut, heading: (words) => words.signIn.title },
   '/guest': { address: `/d/${ACME.id}`, me: signedIn(ACME, BETA), heading: () => ACME.name },
   '/guest/': { address: '/', me: signedIn(), heading: () => ACME.name },
   '/guest/d/$deskId': { address: `/d/${BETA.id}`, me: signedIn(ACME, BETA), heading: () => BETA.name },
+  '/guest/d/$deskId/new': {
+    address: `/d/${ACME.id}/new`,
+    me: signedIn(),
+    heading: (words) => words.tickets.newTicket,
+    level: 2,
+  },
+  '/guest/d/$deskId/t/$ticketId': {
+    address: `/d/${ACME.id}/t/tk-1`,
+    me: signedIn(),
+    heading: () => 'The export fails',
+    level: 2,
+  },
+}
+
+/** What the desk pages read besides `/me`. */
+const TICKETS = {
+  [`GET /desks/${ACME.id}/tickets`]: () => reply(200, { items: [summary()], nextCursor: null }),
+  [`GET /desks/${ACME.id}/tickets/tk-1`]: () => reply(200, ticket()),
 }
 
 // jsdom has no layout; the router asks to scroll on every navigation.
@@ -43,7 +62,7 @@ const mount = (router: ReactNode) =>
 const h1 = (name: string) => screen.findByRole('heading', { level: 1, name })
 /** The portal at an address, with `/me` answered. */
 const at = (address: string, me: () => Response) => () => {
-  fakeApi({ 'GET /me': me })
+  fakeApi({ 'GET /me': me, ...TICKETS })
   return <RouterProvider router={createPortalRouter(history(address))} />
 }
 
@@ -81,7 +100,7 @@ const STATES: State[] = [
   ...Object.entries(ROUTE_CASES).map<State>(([id, route]) => [
     `route ${id}`,
     at(route.address, route.me),
-    (words) => h1(route.heading(words)),
+    (words) => screen.findByRole('heading', { level: route.level ?? 1, name: route.heading(words) }),
   ]),
   [
     'an address that does not exist',
@@ -164,7 +183,12 @@ describe.each(['en', 'it'] as const)('in %s', (locale) => {
     const links = screen.getAllByRole('link').map((link) => link.getAttribute('href'))
     expect(links.filter((href) => href === PRIVACY)).toHaveLength(1)
     // Only the portal's own addresses.
-    expect(links.filter((href) => href !== PRIVACY && !/^(\/|\/d\/[\w-]+|#portal-main)$/.test(href ?? ''))).toEqual([])
+    expect(
+      links.filter(
+        (href) =>
+          href !== PRIVACY && !/^(\/|\/d\/[\w-]+(\?state=done|\/new|\/t\/[\w-]+)?|#portal-main)$/.test(href ?? ''),
+      ),
+    ).toEqual([])
     expect(document.body.textContent).not.toMatch(/operai|secret-detail/i)
 
     expect(screen.getAllByRole('main')).toHaveLength(1)

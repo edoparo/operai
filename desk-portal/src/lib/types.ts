@@ -1,4 +1,6 @@
-/** What projects-api's portal routes answer (plan § API contracts). Grows with the pages that read more of it. */
+/** What projects-api’s portal routes answer (plan § API contracts). Grows with the pages that read more of it. */
+import type { RichTextDoc } from '@operai/ui/rich-text'
+
 export type PortalDesk = {
   id: string
   /** The project's name. */
@@ -8,3 +10,37 @@ export type PortalDesk = {
 }
 
 export type Me = { email: string; desks: PortalDesk[] }
+
+/** AC-4.3, R-A1: `former` is an erased guest and only that; `unknown` is an owner that could not be found. */
+export type Owner = { kind: 'guest'; name: string | null; email: string } | { kind: 'former' } | { kind: 'unknown' }
+
+export type TicketState = 'open' | 'in_progress' | 'done'
+
+export type PortalTicketSummary = {
+  id: string
+  title: string
+  state: TicketState
+  openedAt: string
+  owner: Owner
+}
+
+export type PortalFile = {
+  id: string
+  kind: 'image' | 'attachment'
+  name: string
+  type: string
+  size: number
+  uploadedAt: string
+  removable: boolean
+}
+
+export type PortalTicket = PortalTicketSummary & {
+  /** Rebuilt by lib/safeDoc before anything draws it. */
+  description: RichTextDoc | null
+  /** Stored files only. */
+  files: PortalFile[]
+  mine: boolean
+  editable: boolean
+}
+
+export type TicketPage = { items: PortalTicketSummary[]; nextCursor: string | null }

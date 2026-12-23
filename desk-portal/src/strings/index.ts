@@ -12,6 +12,7 @@ import { frame } from './frame'
 import { session } from './session'
 import { signIn } from './signIn'
 import { states } from './states'
+import { tickets } from './tickets'
 
 /** The English catalog: the reference every other language is checked against. */
 export const en = {
@@ -20,6 +21,7 @@ export const en = {
   session: session.en,
   signIn: signIn.en,
   states: states.en,
+  tickets: tickets.en,
 }
 
 export type Strings = typeof en
@@ -31,6 +33,7 @@ export const it: Strings = {
   session: session.it,
   signIn: signIn.it,
   states: states.it,
+  tickets: tickets.it,
 }
 
 export const catalogs: Record<Locale, Strings> = { en, it }
