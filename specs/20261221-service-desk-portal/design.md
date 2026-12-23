@@ -202,7 +202,7 @@ A title is shown only once it is the right one: the portal never shows one that 
 
 | What is on screen | Header | Tab |
 |---|---|---|
-| Sign-in page, both steps; any signed-out state | default, at once | "Sign in · {default}" |
+| Sign-in page, both steps; any signed-out state | default, as soon as the server has said it, and the built-in "Service desk WellD" if it does not answer | "Sign in · {default}" |
 | `/me` not yet answered, at `/` or at a desk's or ticket's address; `/` on its way to the first desk | **no title**, one line of height kept | left as the HTML has it (the default) |
 | A desk's page (S4 to S7) for a desk `/me` lists: while its content loads, loaded, or failed (tickets cannot be shown, ticket not available) | that desk's title | "{screen} · {that title}" |
 | Desk not available, no access to any desk, page not found (also under a desk's address), `/me` could not be read | default | "{screen} · {default}" or the default |
@@ -217,7 +217,7 @@ A title is shown only once it is the right one: the portal never shows one that 
 - **A new title** (AC-10.10) arrives with `/me`: it is read on each entry to a desk's page (as today), and also on switching
   between **Not done** and **Done** and on pressing **Edit**, which today read the tickets but not `/me`. Re-reading changes
   no key and remounts nothing, so typed text and chosen files stay.
-- The HTML's own `<title>` is the deployment's default, so a sign-in tab never changes. On a reload of a desk's page the tab
+- The HTML's own `<title>` is the built-in "Service desk WellD", so a sign-in tab changes only on a deployment that sets another default. On a reload of a desk's page the tab
   goes from the default to "{screen} · {title}", as it goes today from no screen name to one. Nothing about a desk is kept in
   browser storage to avoid this.
 
@@ -515,7 +515,8 @@ default that an empty field gives. **Save**, **Cancel**.
 
 - **No `maxLength` on the input:** it would cut a pasted title without a word (AC-10.4). The form checks instead.
 - Check on submit and on blur of a changed field, the server's rule exactly: control characters are tested on the raw value,
-  then the outer spaces are removed, then the length is counted as the server counts it (as for a guest's name today).
+  then the outer spaces are removed, then the characters are counted (an emoji is one, unlike `.length`), and `{n}` is that count.
+  Refused as control characters: `\x00` to `\x1f`, `\x7f` to `\x9f`, U+2028 and U+2029 (plan § The title rule).
 - **Save** is disabled while the trimmed text equals the desk's own title, or both are empty. Enter then does nothing, as in
   the assignee dialog. To empty an own title: clear the field, **Save**. There is no separate reset button.
 - Sends `title` (the trimmed text, or `null` when empty) with the card's version (`If-Match`).
@@ -797,10 +798,11 @@ No design decision waits on the user: G1 to G14 are decided and worked in above.
   `If-Match`. A refused title is `validation_failed`.
 - Each desk of `/me` and `verify` answers the title guests see, resolved by the server. No answer to a request without a session
   holds a desk's own title (AC-10.11). Where the member is absent (an older server), the portal shows its default.
-- The portal knows the default title **without asking a server**: the sign-in page and the "could not be loaded" page show it
-  when the server cannot answer, and at first paint. Assumed: a build setting of `desk-portal` (also filling the HTML
-  `<title>`), held equal to the server's by `env-doctor`.
-- The client's length and control-character rule is the server's one, as for a guest's name.
+- The portal asks the server for the default title (`GET /portal/v1/title`, no session) and holds the built-in "Service desk
+  WellD" for a server that does not answer. Not a build setting: two settings could differ without anything failing (plan § Where
+  the default title lives).
+- The client's length and control-character rule is the server's one (plan § The title rule), not a guest's name's.
+- The two emails leave out the characters that reverse the reading direction; the pages isolate them with `<bdi>`.
 
 **US-10: where the spec does not hold to the letter**
 
@@ -813,8 +815,8 @@ No design decision waits on the user: G1 to G14 are decided and worked in above.
 - **AC-10.3 and AC-10.4, "any other characters".** A title made only of invisible characters (a zero-width space) is not
   empty: it is saved and the header and card show nothing. Refusing it needs a spec change.
 - **AC-10.9, "a page that could not be loaded".** Read as: the portal does not know which desk. A desk's page whose tickets
-  fail to load keeps the desk's title, or it would swap back on **Try again**. A page that breaks while drawing keeps what
-  the header had.
+  fail to load keeps the desk's title, or it would swap back on **Try again**. A page that breaks while drawing
+  shows the default.
 - **AC-10.11.** Two places still hold a title after the session: the browser's history, which records the tab titles that
   AC-10.7 asks for, and a page left open under S8 when the session ran out. Neither gives it to anyone who had not already
   been shown it on that browser; a shared computer is the case to know.

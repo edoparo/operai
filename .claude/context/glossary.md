@@ -359,8 +359,11 @@
   rotated with a 24-hour overlap or revoked at once. _Avoid:_ API key, token.
 - **Former guest**: what a ticket shows as its owner once its guest has been erased; the erasure is
   final, and the same address added back is a new guest. _Avoid:_ deleted user, anonymous.
-- **Service desk by wellD**: the name guests see, on the **Portal** and in the emails they receive; never
-  translated. _Avoid:_ Operai (never shown to a guest).
+- **Title** (of a desk): the name guests see at the top of the **Portal** and on their emails, sender name included: the
+  desk's **own title** when it has one, else the **Default title**; never translated. Not a ticket's title. _Avoid:_ brand,
+  product name, Operai (never shown to a guest).
+- **Default title**: "Service desk WellD" unless the deployment sets another; what guests see where no desk is shown (sign-in,
+  the email with the code) and on every desk with no title of its own.
 - **Desk name**: the project's name, as the portal and the guest emails show it. _Avoid:_ project name (to a
   guest).
 - **Sign-in code**: the 8-digit code emailed to a guest who asks to sign in; valid for 10 minutes, once, and
