@@ -655,7 +655,8 @@ No design decision waits on the user: G1 to G14 are decided and worked in above.
 - The address and text of wellD's privacy notice (AC-3.11). One `VITE_PRIVACY_NOTICE_URL` serves both
   languages, so the page behind it should carry both.
 
-**Where the plan cannot be followed to the letter, for the architect**
+**Where the plan could not be followed to the letter.** Aligned on 2026-12-23: the plan now says the same
+(R-T16, R-T18, R-T20).
 
 - **Pictures carry no "From a guest".** The plan marks "a file a guest uploaded"; `note` is on
   attachment rows, and a picture lives in the text, in a ticket anyway owned by a guest. Built on
