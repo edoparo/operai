@@ -185,3 +185,16 @@ Left as it is, for the security review to judge:
 - assumption: a project without a company lists no contacts and finds none, with no CRM call — where: `desk.contacts.ts`
 - default: routine — test layout, fixtures, OpenAPI wording (3)
 - for the security review to judge: a contact's id is in the URL, so the hosting platform's access log holds it; no limit on the two reads, so a manager of the entity can read a client's addresses one contact at a time
+
+## T19 · frontend-dev · 2026-12-23
+- scope: `/d/$deskId/new` is a page with its heading, the way back and the closed-desk line; the form is T20's — why: New ticket must lead somewhere — where: `desk-portal/src/pages/NewTicketPage.tsx`
+- scope: Edit is left to T21, even on an `editable` ticket — where: `pages/TicketPage.tsx`
+- reinterpretation: the test that forbids moving the page by hand now allows one call, the download's, behind the check of the address — why: the design opens a file in the same tab — where: `lib/download.ts`, `lib/boundaries.test.ts`
+- assumption: a file's link is https, or http on this machine; anything else is a failed download or picture — why: never open `javascript:` or `data:` — where: `lib/download.ts`
+- assumption: an answer that is not the plan's shape is a failed read, and an odd `owner` alone reads "could not be read" — why: never a false empty desk or a wrong name — where: `lib/tickets.ts`
+- default: the description is rebuilt from the editor's own nodes before it is drawn — why: colleagues' edits do not pass the closed schema, and the library's renderer can throw on an odd shape — where: `lib/safeDoc.ts`
+- assumption: the "wellD has started" and "is done" lines also show on another guest's ticket — why: the design names them for one's own, and they are true for anyone — where: `pages/TicketPage.tsx`
+- assumption: a picture that is stored but not in the text is not listed under Attachments — why: the design puts pictures in the text — where: `components/TicketFiles.tsx`
+- default: a ticket keeps `?state=done` in its address, for the way back — where: `router.ts`
+- default: the list and the ticket are read again when Back brings the page back (AC-6.7) — where: `lib/useRead.ts`
+- default: routine — component split, meanings of the states, fixtures (5)
