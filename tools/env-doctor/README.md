@@ -189,6 +189,8 @@ Added with specs/20261221-service-desk-portal (the guests' portal: `desk-portal`
 | Invariant | Bug it catches |
 |---|---|
 | `DESK_PORTAL_URL` identical in `projects-api` and `notify-api`, and exactly the portal's origin (no path, no final slash). `notify-api`'s own `env.ts` is looser than `projects-api`'s, so the rule is applied to both | a portal every request of which the browser refuses; guest emails linking somewhere else; `projects-api` refusing to start |
+| Production and preview require `ACTIVITIES_INTERNAL_URL`, `DESK_PORTAL_URL` and `DESK_CODE_PEPPER` on `projects-api`, and `DESK_PORTAL_URL` on `notify-api` | `projects-api` exiting at start; every guest email skipped |
+| `projects-api`'s `SERVICE_CLIENTS` entry also holds `emails.send` and `desk-tickets.write` (eight scopes, exactly) | the ticket routes of the portal answering `desk_unconfigured`, access emails and sign-in codes never leaving |
 | The portal's origin is in no backend's `ALLOWED_ORIGINS` | the suite's CORS (and, on `auth`, its trusted origins) opened to an outsider's page |
 | `ACTIVITIES_INTERNAL_URL` on `projects-api`: `http://` + `*.railway.internal` (production) + `activities-api`'s `PORT` | guest tickets failing, or the service token leaving the private network |
 | `DESK_CODE_PEPPER`, when its value can be read: standard base64 of at least 32 bytes; a secret, never printed | `projects-api` exiting at start |

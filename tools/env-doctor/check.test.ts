@@ -71,6 +71,7 @@ function validSuite(): SuiteEnv {
       AUTH_JWKS_URL: "http://auth.railway.internal:3001/auth/jwks",
       AUTH_AUDIENCE: AUD,
       SERVICE_AUDIENCE: SVC_AUD,
+      DESK_PORTAL_URL: "https://desk.operai.welld.io", // specs/20261221-service-desk-portal
       PORT: "8080",
     },
     "refund-api": {
@@ -277,6 +278,7 @@ describe("env-doctor checker", () => {
     s["refund-api"]!.REFUND_APP_BASE_URL = "http://localhost:5173";
     // refund-api serves admin-ui's direct calls, so it must allow admin-ui's local origin too (5177).
     s["refund-api"]!.ALLOWED_ORIGINS = "http://localhost:5173,http://localhost:5177";
+    s["notify-api"]!.DESK_PORTAL_URL = "http://localhost:5188";
     // notify-api PORT stays 8080 but the local NOTIFY_INTERNAL_URL uses 8081 → keep them consistent for this test
     s.auth!.NOTIFY_INTERNAL_URL = "http://localhost:8080";
     s["refund-api"]!.NOTIFY_INTERNAL_URL = "http://localhost:8080";
@@ -913,8 +915,14 @@ describe("env-doctor checker — meetings (specs/20261104-meetings)", () => {
 // projects-api, and all of auth, notify-api, estimai-api, crm-api and projects-api share one SERVICE_AUDIENCE. Used by the specs/20261103-projects
 // and specs/20261103-projects-handoff blocks below.
 const CLIENT_SECRET_PROJECTS = "p".repeat(40);
+/** The three variables specs/20261221-service-desk-portal requires on projects-api in production. The pepper is zero bytes. */
+const DESK_VARS = {
+  ACTIVITIES_INTERNAL_URL: "http://activities-api.railway.internal:8087",
+  DESK_PORTAL_URL: "https://desk.operai.welld.io",
+  DESK_CODE_PEPPER: Buffer.alloc(32).toString("base64"),
+};
 const CLIENT_SECRET_CRM = "m".repeat(40);
-const PROJECTS_SCOPES = "crm.companies.read crm.deals.read crm.contacts.read estimai.estimates.read notifications.push teams:read";
+const PROJECTS_SCOPES = "crm.companies.read crm.deals.read crm.contacts.read estimai.estimates.read notifications.push teams:read emails.send desk-tickets.write";
 const CRM_SCOPES = "notifications.push emails.send deal-link-notices.send activities.write projects.purchase-orders.read letterhead:render legal-entities:read";
 const projectsRegistry = (scope = PROJECTS_SCOPES, crmScope = CRM_SCOPES) =>
   JSON.stringify({
@@ -954,6 +962,7 @@ function projectsSuite(): SuiteEnv {
     CRM_INTERNAL_URL: "http://crm-api.railway.internal:8084",
     ESTIMAI_INTERNAL_URL: "http://estimai-api.railway.internal:8080",
     NOTIFY_INTERNAL_URL: "http://notify-api.railway.internal:8080",
+    ...DESK_VARS,
     SERVICE_CLIENT_ID: "projects-api",
     SERVICE_CLIENT_SECRET: CLIENT_SECRET_PROJECTS,
     PORT: "8086",
@@ -1048,12 +1057,12 @@ describe("env-doctor checker — projects-api and the crm-api service audience (
 
   test("service client: projects-api holds exactly its scopes — a missing or an extra scope → error", () => {
     const s = projectsSuite();
-    s.auth!.SERVICE_CLIENTS = projectsRegistry("emails.send");
+    s.auth!.SERVICE_CLIENTS = projectsRegistry("users.contact");
     const missing = errText(checkSuite(s, PROD));
     expect(missing).toContain('lacks the "crm.companies.read" scope');
-    expect(missing).toContain('holds the "emails.send" scope, which projects-api does not need');
-    s.auth!.SERVICE_CLIENTS = projectsRegistry(`${PROJECTS_SCOPES} emails.send`);
-    expect(errText(checkSuite(s, PROD))).toContain('holds the "emails.send" scope, which projects-api does not need');
+    expect(missing).toContain('holds the "users.contact" scope, which projects-api does not need');
+    s.auth!.SERVICE_CLIENTS = projectsRegistry(`${PROJECTS_SCOPES} users.contact`);
+    expect(errText(checkSuite(s, PROD))).toContain('holds the "users.contact" scope, which projects-api does not need');
   });
 
   test("service client: projects-api's secret differing from the registry entry → error", () => {
@@ -1317,6 +1326,7 @@ describe("env-doctor checker — activities-api (specs/20261110-activities)", ()
       CRM_INTERNAL_URL: "http://crm-api.railway.internal:8084",
       ESTIMAI_INTERNAL_URL: "http://estimai-api.railway.internal:8080",
       NOTIFY_INTERNAL_URL: "http://notify-api.railway.internal:8080", // specs/20261103-projects-handoff, production-required
+      ...DESK_VARS,
       SERVICE_CLIENT_ID: "projects-api",
       SERVICE_CLIENT_SECRET: CLIENT_SECRET_PRJ,
       PORT: "8086",
@@ -1521,6 +1531,7 @@ describe("env-doctor checker — legal-entities:read (specs/20261117-legal-entit
       CRM_INTERNAL_URL: "http://crm-api.railway.internal:8084",
       ESTIMAI_INTERNAL_URL: "http://estimai-api.railway.internal:8080",
       NOTIFY_INTERNAL_URL: "http://notify-api.railway.internal:8080",
+      ...DESK_VARS,
       SERVICE_CLIENT_ID: "projects-api",
       SERVICE_CLIENT_SECRET: CLIENT_SECRET_PRJ,
       PORT: "8086",
@@ -2173,12 +2184,6 @@ describe("env-doctor checker — the guests' portal (specs/20261221-service-desk
 
   function deskSuite(): SuiteEnv {
     const s = projectsSuite();
-    Object.assign(s["projects-api"]!, {
-      ACTIVITIES_INTERNAL_URL: "http://activities-api.railway.internal:8087",
-      DESK_PORTAL_URL: PORTAL,
-      DESK_CODE_PEPPER: PEPPER,
-    });
-    s["notify-api"]!.DESK_PORTAL_URL = PORTAL;
     s["desk-portal"] = { VITE_PROJECTS_API_URL: "https://projects-api.operai.welld.io" };
     return s;
   }
@@ -2195,6 +2200,28 @@ describe("env-doctor checker — the guests' portal (specs/20261221-service-desk
     const f = checkSuite(deskSuite(), PROD);
     expect(errs(f)).toEqual([]);
     expect(warns(f)).toEqual([]);
+  });
+
+  test("projects-api's three desk variables and notify-api's portal address are required in production, not locally", () => {
+    for (const [svc, key] of [
+      ["projects-api", "ACTIVITIES_INTERNAL_URL"],
+      ["projects-api", "DESK_PORTAL_URL"],
+      ["projects-api", "DESK_CODE_PEPPER"],
+      ["notify-api", "DESK_PORTAL_URL"],
+    ] as const) {
+      const s = deskSuite();
+      delete s[svc]![key];
+      expect(errs(checkSuite(s, PROD))).toContainEqual(expect.objectContaining({ scope: svc, message: `${key} is missing` }));
+      expect(errText(checkSuite(s, LOCAL))).not.toContain(`${key} is missing`);
+    }
+  });
+
+  test("projects-api's service client needs emails.send and desk-tickets.write", () => {
+    for (const scope of ["emails.send", "desk-tickets.write"]) {
+      const s = deskSuite();
+      s.auth!.SERVICE_CLIENTS = projectsRegistry(PROJECTS_SCOPES.split(" ").filter((x) => x !== scope).join(" "));
+      expect(errText(checkSuite(s, PROD))).toContain(`entry "projects-api" lacks the "${scope}" scope`);
+    }
   });
 
   test("DESK_PORTAL_URL differing between projects-api and notify-api → error", () => {
