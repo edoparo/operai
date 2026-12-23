@@ -21,3 +21,13 @@ It is drift: amend the spec/plan and re-sync tasks — do not quietly edit the c
 - reinterpretation: the notification actor is `string | {en, it}` rather than always `{en, it}`; a person stays one string — why: existing callers stay unchanged and a person's notification bodies stay byte-identical — where: `activities-api/src/lib/notificationCopy.ts`
 - scope: added `announceFrom` and made `NotifyEvent.actorId` nullable, so T5 can announce a ticket with no person behind it — why: T5's files do not include `notify.ts` — where: `activities-api/src/lib/notify.ts`
 - default: routine — migration timestamp `20261223120000`, test placement, fixture shapes (3)
+
+## T2 · backend-dev · 2026-12-23
+- reinterpretation: for `desk_*` only, `to` accepts the plan's address shape instead of zod's email rule — why: zod refuses addresses a desk's list accepts (`r&d@…`), so those guests would get no email and no code — where: `notify-api/src/system/emails.schemas.ts`
+- reinterpretation: "start no server" read as no dev server; the full suite starts a child server on 8179 — why: the done-when asks for the full suite — where: test runs
+- reinterpretation: the commit names Claude Sonnet 5.6 as co-author — why: it is the model that wrote it — where: T2's commit
+- assumption: guest emails use the suite's email frame, so they show the "Operai." wordmark and tagline with a "Service desk" label — why: the plan names no other frame — where: `notify-api/src/system/emailTemplates.ts`
+- default: the code is only in the body, never in the subject or the preview line — why: it must not show in an inbox list — where: `emailTemplates.ts`
+- default: `DESK_PORTAL_URL` blank counts as absent, with a warning at start — where: `notify-api/src/lib/env.ts`
+- scope: the test pinning the template policy table lists the two new entries — where: `emails.idempotency.test.ts`
+- default: routine — clipping of the desk's name, test database guard, README and OpenAPI wording (4)
