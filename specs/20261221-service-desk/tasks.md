@@ -95,6 +95,6 @@ projects-api exits at start naming the variable.
 - [x] T15: [DOCS] AGENTS.md, infra/README.md and one changeset per app for the service desk base — refs: plan § Delivery order, § Environment, R11–R13 — deps: T4, T9, T13
   - touch: `AGENTS.md`, `infra/README.md`, `.changeset/*`
   - done when: AGENTS.md names the desk (projects-api `src/desk/`, the four routes, the resolve's `related` guest), the ticket mark (`ticketGuestId`, `ticket=only`, `ActivityView.ticket`) and the Desk card; infra/README.md states the deploy order activities-api → projects-api → projects-ui and that `ALLOWED_SIGNUP_DOMAINS` is set on production projects-api, the same literal as auth's, before its deploy; changesets for `@operai/activities-api`, `@operai/projects-api` and `@operai/projects-ui` exist; `mise run changeset:check` and `mise run env:doctor` green
-- [ ] T16: Close the feature: all gates green, spec status → done — refs: all ACs — deps: T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, T17, T18
+- [x] T16: Close the feature: all gates green, spec status → done — refs: all ACs — deps: T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, T17, T18
   - touch: `specs/20261221-service-desk/*`
   - done when: the relevant full checks pass; QE verdict PASS; security review PASS; eval PASS ≥ 80; `/wellforge:done` passes its gate and sets `status: done`

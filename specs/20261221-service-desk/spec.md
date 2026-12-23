@@ -1,10 +1,11 @@
 ---
 id: 20261221
 slug: service-desk
-status: in-progress
+status: done
 rigor: production
 created: 2026-12-21
 approved: 2026-12-22
+done: 2026-12-23
 envelope:
   preauthorized:
     - create and migrate local scratch databases projects_test, activities_test, notify_test, auth_test on the compose Postgres (:5435)
