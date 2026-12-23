@@ -16,9 +16,9 @@ import { useDeskResource } from '../hooks/useDesk'
 import { useDeskWrite } from '../hooks/useDeskWrite'
 import { useRefusedFieldFocus } from '../hooks/useRefusedFieldFocus'
 import { isStaleWrite } from '../lib/api'
-import { afterDeskWrite } from '../lib/desk'
+import { afterDeskWrite, entryLabel } from '../lib/desk'
 import { activateDesk, updateDesk } from '../lib/deskApi'
-import type { DeskRefusal, DeskView } from '../lib/deskApi'
+import type { AccessEmail, DeskEntry, DeskRefusal, DeskView } from '../lib/deskApi'
 import { isClosedState } from '../lib/domain'
 import { assignable, personName } from '../lib/people'
 import type { Project } from '../lib/types'
@@ -255,8 +255,9 @@ type Dialog = 'activate' | 'toggle' | 'change' | null
  *
  * What the card offers follows what the server will accept, and the server decides every write (AC-1.3): a holder of
  * manage-projects for the entity (the page's `canManage` for Activate, the desk's own `may.manage` for everything else,
- * G5) gets the controls; a reader gets none. On a closed or cancelled project (D32, D-9) the only enabled control is
- * Deactivate; Reactivate and Change are `aria-disabled` and described by the closed note, so a manager learns why. A
+ * G5) gets the controls; a reader gets none. On a closed or cancelled project (D32, D-9, D39) the enabled controls are
+ * Deactivate and the guests' Remove; Reactivate, Change and Add guest are `aria-disabled` and described by the closed
+ * note, so a manager learns why. A
  * project closed after the page loaded is learned from a 409 `project_not_open`: the dialog says so, and when it closes
  * the project and the desk are read again. The dialogs are siblings of the card, never inside a form (ADR 20261118).
  * The Guests section below them is `DeskGuests` (T11): the list, Add guest and Remove.
@@ -278,6 +279,9 @@ export default function DeskCard({
   const [dialog, setDialog] = useState<Dialog>(null)
   const [saved, setSaved] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  // An access email that did not leave stays said until dismissed, a later add, or that guest's removal (design W2). Held
+  // here, not in the list, so reading the desk again does not drop it.
+  const [unsent, setUnsent] = useState<{ guestId: string; message: string } | null>(null)
   const [stale, setStale] = useState(false)
   const [closedRefused, setClosedRefused] = useState(false)
   const [announce, setAnnounce] = useState(false)
@@ -313,10 +317,23 @@ export default function DeskCard({
     // After Activate the trigger is gone and the next thing to do is the list: focus the Guests heading (design § focus).
     if (focus) setGuestsFocus((count) => count + 1)
   }
-  const savedGuests = (message: string) => {
+  const savedGuests = (message: string | null) => {
     setSaved(message)
     setNotice(null)
     setStale(false)
+  }
+  const guestAdded = (entry: DeskEntry | null, accessEmail: AccessEmail | undefined) => {
+    if (entry !== null && (accessEmail === 'failed' || accessEmail === 'skipped')) {
+      setUnsent({ guestId: entry.guestId, message: t.accessEmail[accessEmail](entryLabel(entry)) })
+      savedGuests(null)
+      return
+    }
+    setUnsent(null)
+    savedGuests(accessEmail === 'sent' ? t.saved.guestAddedSent : t.saved.guestAdded)
+  }
+  const guestRemoved = (guestId: string) => {
+    setUnsent((current) => (current?.guestId === guestId ? null : current))
+    savedGuests(t.saved.guestRemoved)
   }
   const handlers: DialogHandlers = {
     onClosedRefused: () => setClosedRefused(true),
@@ -478,7 +495,8 @@ export default function DeskCard({
           closed={closed}
           closedNoteId={noteId}
           focusToken={guestsFocus}
-          onSaved={savedGuests}
+          onAdded={guestAdded}
+          onRemoved={guestRemoved}
           onClosedRefused={() => setClosedRefused(true)}
           onDialogClosed={dialogClosed}
         />
@@ -491,6 +509,17 @@ export default function DeskCard({
       <Card title={t.title} data-testid="project-desk">
         <div className="flex flex-col gap-4">
           {saved && <Saved message={saved} onDismiss={() => setSaved(null)} testId="project-desk-saved" />}
+          {unsent && (
+            <Banner
+              tone="warning"
+              live="polite"
+              data-testid="project-desk-access-email"
+              onDismiss={() => setUnsent(null)}
+              dismissLabel={strings.common.dismiss}
+            >
+              {unsent.message}
+            </Banner>
+          )}
           {notice && (
             <Banner
               tone="info"

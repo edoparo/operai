@@ -17,19 +17,20 @@ const en = {
     inactiveNote: (date: string) =>
       `Deactivated on ${date}. Its tickets stay on the project and its list is kept. Guests cannot be added until it is reactivated.`,
     closedActiveNote:
-      'This project is closed or cancelled. The desk can only be deactivated: its guests and default assignee cannot be changed.',
-    closedInactiveNote: 'This project is closed or cancelled. The desk cannot be changed or reactivated.',
+      'This project is closed or cancelled. Guests can be removed but not added, the default assignee cannot be changed, and the desk can be deactivated.',
+    closedInactiveNote:
+      'This project is closed or cancelled. The desk cannot be reactivated. Guests can still be removed.',
   },
   closed: {
-    announce: 'This project is closed or cancelled. The desk is now read-only, except for deactivating it.',
+    announce: 'This project is closed or cancelled. You can still remove guests and deactivate the desk.',
   },
   deactivate: 'Deactivate',
   reactivate: 'Reactivate',
   deactivateDialog: {
     title: 'Deactivate the service desk?',
-    body: 'Its tickets stay on the project, unchanged, and its list of guests is kept. You can reactivate it at any time.',
+    body: 'Its guests lose access at their next request. Its tickets stay on the project, unchanged, and its list of guests is kept. You can reactivate it at any time.',
     closedBody:
-      'Its tickets stay on the project, unchanged, and its list of guests is kept. While the project is closed or cancelled you cannot reactivate it.',
+      'Its guests lose access at their next request. Its tickets stay on the project, unchanged, and its list of guests is kept. While the project is closed or cancelled you cannot reactivate it.',
     confirm: 'Deactivate',
     cancel: 'Keep it active',
     busy: 'Deactivating…',
@@ -114,10 +115,34 @@ const en = {
       listed: 'This address is already on the list.',
       inactive: 'The service desk is deactivated. Reactivate it to add guests.',
     },
+    contact: 'CRM contact',
+    contactHint: 'Optional. Fills the address and name below; you can change them.',
+    contactFilled: (name: string) => `Address and name filled from ${name}.`,
+    contactResults: (n: number) => (n === 1 ? '1 contact' : `${n} contacts`),
+    contactsLoading: "Loading the client's contacts…",
+    contactReading: 'Reading the contact…',
+    noContacts: 'The CRM has no contacts for this client.',
+    noMatch: 'No contact matches.',
+    contactsFailed: 'The CRM contacts could not be read. Type the address instead.',
+    retry: 'Try again',
+    contactsTruncated: 'Only the first 500 contacts are listed. For others, type the address.',
+    noAddress: 'The CRM holds no address for this contact.',
+    contactGone: 'This contact is no longer in the CRM.',
+    tooMany: (minutes: number | null) =>
+      `Too many guests added in a short time. Try again in ${
+        minutes === null ? 'a few minutes' : minutes === 1 ? '1 minute' : `${minutes} minutes`
+      }.`,
+  },
+  accessEmail: {
+    failed: (label: string) =>
+      `${label} was added, but the access email could not be sent. Remove and add them again to retry.`,
+    skipped: (label: string) => `${label} was added. No access email was sent: email is not set up.`,
   },
   removeDialog: {
     title: (label: string) => `Remove ${label}?`,
-    body: 'Their tickets stay on the project, unchanged. You can add the address again.',
+    body: 'They lose access to this desk at their next request. Their tickets stay on the project, unchanged. You can add the address again.',
+    closedBody:
+      'They lose access to this desk at their next request. Their tickets stay on the project. While it is closed or cancelled you cannot add them again.',
     confirm: 'Remove guest',
     cancel: 'Keep on the list',
     busy: 'Removing…',
@@ -128,7 +153,7 @@ const en = {
     notOnProject: 'This person is not on the project.',
     projectClosed: 'This project is closed or cancelled, so a service desk cannot be activated.',
     projectClosedChange:
-      'This project was closed or cancelled, so this change was not made. The desk can now only be deactivated.',
+      'This project was closed or cancelled, so this change was not made. You can still remove guests and deactivate the desk.',
     forbidden: 'You can no longer manage this project. Reload to see what you may do.',
     exists: 'The service desk was already activated. It is shown now.',
   },
@@ -138,6 +163,7 @@ const en = {
     reactivated: 'Service desk reactivated.',
     assignee: 'Default assignee changed.',
     guestAdded: 'Guest added.',
+    guestAddedSent: 'Guest added. Access email sent.',
     guestRemoved: 'Guest removed.',
   },
 }
@@ -160,19 +186,20 @@ const it: typeof en = {
     inactiveNote: (date: string) =>
       `Disattivato il ${date}. I suoi ticket restano sul progetto e la sua lista è conservata. Non si possono aggiungere ospiti finché non viene riattivato.`,
     closedActiveNote:
-      'Questo progetto è chiuso o annullato. Il desk può solo essere disattivato: gli ospiti e l’assegnatario predefinito non si possono modificare.',
-    closedInactiveNote: 'Questo progetto è chiuso o annullato. Il desk non si può modificare né riattivare.',
+      'Questo progetto è chiuso o annullato. Gli ospiti si possono rimuovere ma non aggiungere, l’assegnatario predefinito non si può cambiare e il desk si può disattivare.',
+    closedInactiveNote:
+      'Questo progetto è chiuso o annullato. Il desk non si può riattivare. Gli ospiti si possono ancora rimuovere.',
   },
   closed: {
-    announce: 'Questo progetto è chiuso o annullato. Il desk ora è in sola lettura, tranne la disattivazione.',
+    announce: 'Questo progetto è chiuso o annullato. Puoi ancora rimuovere ospiti e disattivare il desk.',
   },
   deactivate: 'Disattiva',
   reactivate: 'Riattiva',
   deactivateDialog: {
     title: 'Disattivare il service desk?',
-    body: 'I suoi ticket restano sul progetto, invariati, e la lista degli ospiti è conservata. Puoi riattivarlo in qualsiasi momento.',
+    body: 'I suoi ospiti perdono l’accesso alla prossima richiesta. I suoi ticket restano sul progetto, invariati, e la lista degli ospiti è conservata. Puoi riattivarlo in qualsiasi momento.',
     closedBody:
-      'I suoi ticket restano sul progetto, invariati, e la lista degli ospiti è conservata. Finché il progetto è chiuso o annullato non potrai riattivarlo.',
+      'I suoi ospiti perdono l’accesso alla prossima richiesta. I suoi ticket restano sul progetto, invariati, e la lista degli ospiti è conservata. Finché il progetto è chiuso o annullato non potrai riattivarlo.',
     confirm: 'Disattiva',
     cancel: 'Lascia attivo',
     busy: 'Disattivazione…',
@@ -261,10 +288,35 @@ const it: typeof en = {
       listed: 'Questo indirizzo è già nella lista.',
       inactive: 'Il service desk è disattivato. Riattivalo per aggiungere ospiti.',
     },
+    contact: 'Contatto CRM',
+    contactHint: 'Facoltativo. Compila indirizzo e nome qui sotto; puoi modificarli.',
+    contactFilled: (name: string) => `Indirizzo e nome compilati da ${name}.`,
+    contactResults: (n: number) => (n === 1 ? '1 contatto' : `${n} contatti`),
+    contactsLoading: 'Caricamento dei contatti del cliente…',
+    contactReading: 'Lettura del contatto…',
+    noContacts: 'Il CRM non ha contatti per questo cliente.',
+    noMatch: 'Nessun contatto corrisponde.',
+    contactsFailed: 'Non è stato possibile leggere i contatti del CRM. Scrivi l’indirizzo.',
+    retry: 'Riprova',
+    contactsTruncated: 'Sono elencati solo i primi 500 contatti. Per gli altri, scrivi l’indirizzo.',
+    noAddress: 'Il CRM non ha un indirizzo per questo contatto.',
+    contactGone: 'Questo contatto non è più nel CRM.',
+    tooMany: (minutes: number | null) =>
+      `Troppi ospiti aggiunti in poco tempo. Riprova tra ${
+        minutes === null ? 'qualche minuto' : minutes === 1 ? '1 minuto' : `${minutes} minuti`
+      }.`,
+  },
+  accessEmail: {
+    failed: (label: string) =>
+      `${label}: ospite aggiunto, ma non è stato possibile inviare l’email di accesso. Per riprovare, rimuovilo e aggiungilo di nuovo.`,
+    skipped: (label: string) =>
+      `${label}: ospite aggiunto. Nessuna email di accesso inviata: l’email non è configurata.`,
   },
   removeDialog: {
     title: (label: string) => `Rimuovere ${label}?`,
-    body: 'I loro ticket restano sul progetto, invariati. Puoi aggiungere di nuovo l’indirizzo.',
+    body: 'Perdono l’accesso a questo desk alla prossima richiesta. I loro ticket restano sul progetto, invariati. Puoi aggiungere di nuovo l’indirizzo.',
+    closedBody:
+      'Perdono l’accesso a questo desk alla prossima richiesta. I loro ticket restano sul progetto. Finché è chiuso o annullato non potrai aggiungerli di nuovo.',
     confirm: 'Rimuovi ospite',
     cancel: 'Lascia nella lista',
     busy: 'Rimozione…',
@@ -275,7 +327,7 @@ const it: typeof en = {
     notOnProject: 'Questa persona non è sul progetto.',
     projectClosed: 'Questo progetto è chiuso o annullato: non si può attivare un service desk.',
     projectClosedChange:
-      'Questo progetto è stato chiuso o annullato, quindi la modifica non è stata fatta. Il desk ora può solo essere disattivato.',
+      'Questo progetto è stato chiuso o annullato, quindi la modifica non è stata fatta. Puoi ancora rimuovere ospiti e disattivare il desk.',
     forbidden: 'Non puoi più gestire questo progetto. Ricarica per vedere cosa puoi fare.',
     exists: 'Il service desk era già stato attivato. Ora è mostrato.',
   },
@@ -285,6 +337,7 @@ const it: typeof en = {
     reactivated: 'Service desk riattivato.',
     assignee: 'Assegnatario predefinito cambiato.',
     guestAdded: 'Ospite aggiunto.',
+    guestAddedSent: 'Ospite aggiunto. Email di accesso inviata.',
     guestRemoved: 'Ospite rimosso.',
   },
 }

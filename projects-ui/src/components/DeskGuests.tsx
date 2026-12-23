@@ -5,11 +5,13 @@ import { useDeskWrite } from '../hooks/useDeskWrite'
 import { useRefusedFieldFocus } from '../hooks/useRefusedFieldFocus'
 import { ApiError } from '../lib/api'
 import { entryLabel, hasName, looksLikeEmail, nameFits, withGuestAdded, withGuestRemoved } from '../lib/desk'
-import { addGuest, removeGuest } from '../lib/deskApi'
-import type { DeskEntry, DeskView } from '../lib/deskApi'
+import { addGuest, commonRefusal, deskRefusalOf, removeGuest } from '../lib/deskApi'
+import type { AccessEmail, DeskContactDetail, DeskEntry, DeskView } from '../lib/deskApi'
 import { hasErrors } from '../lib/validate'
 import type { Errors } from '../lib/validate'
 import { strings } from '../strings'
+import GuestContactField from './GuestContactField'
+import type { GuestContactHandle } from './GuestContactField'
 
 /** Up to this many entries show at once; the rest are behind Show all (design § Desk card, the AttachedTeams pattern). */
 const ENTRIES_SHOWN = 10
@@ -19,8 +21,10 @@ type Written = {
   onClosedRefused: () => void
   /** A dialog closed: the card reads again if a write was refused as closed. */
   onDialogClosed: () => void
-  /** The card says the write is done. */
-  onSaved: (message: string) => void
+  /** A guest was added: the card says so, and what became of their access email. `entry` is null when the answer had none. */
+  onAdded: (entry: DeskEntry | null, accessEmail: AccessEmail | undefined) => void
+  /** A guest is off the list: the card says so. */
+  onRemoved: (guestId: string) => void
 }
 
 type Latest = {
@@ -36,8 +40,9 @@ const show = (current: Latest, after: { desk: DeskView; missedWrite: boolean }) 
 }
 
 /**
- * AddGuestDialog — the **Add a guest** form (S5, F5): an email address and an optional name. Refusals map to the field they
- * concern; the values stay. The address is personal data: it goes in the request body only — never a URL, a log, a test id.
+ * AddGuestDialog — the **Add a guest** form (S5, F5; portal W1): an optional CRM contact that fills the two fields below it,
+ * an email address and an optional name. Refusals map to the field they concern; the values stay. The address is personal
+ * data: it goes in the request body only — never a URL, a log, a test id.
  */
 function AddGuestDialog({
   projectId,
@@ -50,7 +55,7 @@ function AddGuestDialog({
   projectId: string
   latest: { current: Latest }
   /** `position` is the entry's place in the list now: past the first ten, the list must show them all to focus it. */
-  onAdded: (entry: DeskEntry | null, position: number) => void
+  onAdded: (entry: DeskEntry | null, position: number, accessEmail: AccessEmail | undefined) => void
   onCancel: () => void
 }) {
   const t = strings.desk.addDialog
@@ -59,6 +64,10 @@ function AddGuestDialog({
   const [errors, setErrors] = useState<Errors<'email' | 'name'>>({})
   const { fieldsRef, focusRefused } = useRefusedFieldFocus()
   const write = useDeskWrite({ onClosedRefused })
+  const [reading, setReading] = useState(false)
+  const [noAddress, setNoAddress] = useState(false)
+  const contactRef = useRef<GuestContactHandle>(null)
+  const emailRef = useRef<HTMLInputElement>(null)
   const refuse = (field: 'email' | 'name', message: string) => {
     setErrors({ [field]: message })
     focusRefused()
@@ -67,8 +76,33 @@ function AddGuestDialog({
   const emailError = () => (looksLikeEmail(email) ? undefined : t.errors.invalid)
   const nameError = () => (nameFits(name) ? undefined : t.errors.nameTooLong)
 
+  /** The desk was deactivated meanwhile: nothing here can be added any more, and the card catches up. */
+  const blockInactive = () => {
+    write.block(t.errors.inactive)
+    latest.current.retry()
+  }
+
+  /** A contact read refused for a reason that is the dialog's, worded as an add refused for it (design W1). */
+  const refuseRead = (failure: unknown): boolean => {
+    const refusal = deskRefusalOf(failure)
+    if (refusal === 'desk_inactive') blockInactive()
+    else if (refusal === 'project_not_open') {
+      write.block(strings.desk.errors.projectClosedChange)
+      onClosedRefused()
+    } else if (refusal === 'forbidden' || refusal === 'out_of_scope') write.setError(commonRefusal(failure))
+    else return false
+    return true
+  }
+
+  const fill = (contact: DeskContactDetail) => {
+    setName(contact.name)
+    setEmail(contact.email ?? '')
+    setNoAddress(contact.email === null)
+    setErrors({})
+  }
+
   const submit = () => {
-    if (write.blocked) return
+    if (write.blocked || reading) return
     const found = { email: emailError(), name: nameError() }
     setErrors(found)
     if (hasErrors(found)) return focusRefused()
@@ -80,21 +114,24 @@ function AddGuestDialog({
         if (typeof answer?.version !== 'number' || !answer.entry) {
           // An answer without the desk's version cannot be trusted as the next precondition: read the desk instead.
           current.retry()
-          return onAdded(null, -1)
+          return onAdded(null, -1, undefined)
         }
         const after = withGuestAdded(current.desk, answer.entry, answer.version)
         show(current, after)
         onAdded(
           answer.entry,
           after.desk.guests.findIndex((entry) => entry.guestId === answer.entry.guestId),
+          answer.accessEmail,
         )
       },
       (refusal, failure) => {
         if (refusal === 'domain_not_allowed') refuse('email', t.errors.domain)
         else if (refusal === 'already_listed') refuse('email', t.errors.listed)
-        else if (refusal === 'desk_inactive') {
-          write.block(t.errors.inactive)
-          latest.current.retry()
+        else if (refusal === 'desk_inactive') blockInactive()
+        else if (failure instanceof ApiError && failure.status === 429) {
+          // Adding sends mail to an outside address, so a person may add only so many in a while; the values stay.
+          const seconds = failure.retryAfterSeconds
+          write.setError(t.tooMany(seconds === null ? null : Math.max(1, Math.ceil(seconds / 60))))
         } else if (failure instanceof ApiError && failure.status === 400 && failure.code === 'validation_failed') {
           if (failure.extras.field === 'name') refuse('name', t.errors.nameTooLong)
           else refuse('email', t.errors.invalid)
@@ -112,7 +149,7 @@ function AddGuestDialog({
       cancelLabel={strings.common.cancel}
       closeLabel={strings.common.close}
       busy={write.busy}
-      canSubmit={email.trim() !== '' && !write.blocked}
+      canSubmit={email.trim() !== '' && !write.blocked && !reading}
       error={write.error}
       onSubmit={submit}
       onCancel={() => {
@@ -122,16 +159,38 @@ function AddGuestDialog({
       testIdPrefix="project-desk-add-guest-dialog"
     >
       <div ref={fieldsRef} className="contents">
-        <Field label={t.email} required hint={t.emailHint} error={errors.email} testId="project-desk-add-guest-email">
+        <GuestContactField
+          ref={contactRef}
+          projectId={projectId}
+          reading={reading}
+          onReadingChange={(now) => {
+            setReading(now)
+            // What was said about the contact chosen before is not about this one.
+            if (now) setNoAddress(false)
+          }}
+          onFill={fill}
+          onRefused={refuseRead}
+          onReplaced={() => emailRef.current?.focus()}
+        />
+        <Field
+          label={t.email}
+          required
+          hint={noAddress ? t.noAddress : t.emailHint}
+          error={errors.email}
+          testId="project-desk-add-guest-email"
+        >
           {(control) => (
             <input
               {...control}
+              ref={emailRef}
               type="email"
               inputMode="email"
               autoComplete="off"
               spellCheck={false}
               value={email}
               onChange={(event: FormEvent<HTMLInputElement>) => {
+                contactRef.current?.cancel()
+                setNoAddress(false)
                 setEmail(event.currentTarget.value)
                 setErrors((current) => ({ ...current, email: undefined }))
               }}
@@ -149,6 +208,7 @@ function AddGuestDialog({
               autoComplete="off"
               value={name}
               onChange={(event: FormEvent<HTMLInputElement>) => {
+                contactRef.current?.cancel()
                 setName(event.currentTarget.value)
                 setErrors((current) => ({ ...current, name: undefined }))
               }}
@@ -174,8 +234,11 @@ function RemoveGuestDialog({
   onDialogClosed,
   onRemoved,
   onCancel,
+  closed,
 }: Pick<Written, 'onClosedRefused' | 'onDialogClosed'> & {
   projectId: string
+  /** The project is closed or cancelled: the guest cannot be added back, and the confirmation says so. */
+  closed: boolean
   entry: DeskEntry
   latest: { current: Latest }
   onRemoved: () => void
@@ -222,7 +285,7 @@ function RemoveGuestDialog({
       }}
       testIdPrefix="project-desk-remove-guest-dialog"
     >
-      {t.body}
+      {closed ? t.closedBody : t.body}
     </ConfirmDialog>
   )
 }
@@ -233,8 +296,9 @@ function RemoveGuestDialog({
  * email, and the email under a name (D-1); ten show, the rest are behind Show all.
  *
  * What it offers follows what the server will accept, and the server decides every write: a manager gets Add and Remove;
- * on a closed or cancelled project Add stays but is `aria-disabled` and described by the card's closed note, and Remove is
- * absent (D-9, AC-1.10); on a deactivated desk Add is `aria-disabled` and says to reactivate (Remove still works). A
+ * on a closed or cancelled project Add stays but is `aria-disabled` and described by the card's closed note, and Remove
+ * stays, its confirmation saying the guest cannot be added back (AC-1.10 as amended, D39); on a deactivated desk Add is
+ * `aria-disabled` and says to reactivate (Remove still works). A
  * write answers the desk's version after it (R-D33): the card takes it as the desk's next one, and reads nothing between.
  * Dialogs are siblings of the section, never inside a form (ADR 20261118).
  */
@@ -246,7 +310,8 @@ export default function DeskGuests({
   closed,
   closedNoteId,
   focusToken,
-  onSaved,
+  onAdded,
+  onRemoved,
   onClosedRefused,
   onDialogClosed,
 }: Written & {
@@ -352,7 +417,7 @@ export default function DeskGuests({
                       </span>
                       {hasName(entry) && <span className="break-words text-xs text-soft">{entry.email}</span>}
                     </span>
-                    {mayManage && !closed && (
+                    {mayManage && (
                       <Button
                         size="sm"
                         variant="ghost"
@@ -391,10 +456,10 @@ export default function DeskGuests({
           onClosedRefused={onClosedRefused}
           onDialogClosed={onDialogClosed}
           onCancel={() => setDialog(null)}
-          onAdded={(entry, position) => {
+          onAdded={(entry, position, accessEmail) => {
             setDialog(null)
             if (position >= ENTRIES_SHOWN) setAll(true)
-            onSaved(strings.desk.saved.guestAdded)
+            onAdded(entry, accessEmail)
             if (entry) setFocusEntry({ guestId: entry.guestId })
           }}
         />
@@ -403,13 +468,15 @@ export default function DeskGuests({
         <RemoveGuestDialog
           projectId={projectId}
           entry={dialog.remove}
+          closed={closed}
           latest={latest}
           onClosedRefused={onClosedRefused}
           onDialogClosed={onDialogClosed}
           onCancel={() => setDialog(null)}
           onRemoved={() => {
+            const removed = dialog.remove.guestId
             setDialog(null)
-            onSaved(strings.desk.saved.guestRemoved)
+            onRemoved(removed)
             setHeadingToken((count) => count + 1)
           }}
         />

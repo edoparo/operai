@@ -628,7 +628,7 @@ describe('F9, D-9: a desk on a closed or cancelled project (AC-1.10, AC-1.11)', 
       install()
       await renderCard()
       expect(closedNote().textContent).toContain(
-        'This project is closed or cancelled. The desk can only be deactivated: its guests and default assignee cannot be changed.',
+        'This project is closed or cancelled. Guests can be removed but not added, the default assignee cannot be changed, and the desk can be deactivated.',
       )
       const toggle = screen.getByTestId('project-desk-toggle')
       expect(toggle.textContent).toBe('Deactivate')
@@ -663,7 +663,7 @@ describe('F9, D-9: a desk on a closed or cancelled project (AC-1.10, AC-1.11)', 
     expect(writes()).toEqual([{ method: 'PATCH', path: '/projects/p1/desk', body: { active: false }, ifMatch: '"9"' }])
 
     // Now nothing is offered: Reactivate and Change are aria-disabled under the inactive wording.
-    expect(closedNote().textContent).toContain('The desk cannot be changed or reactivated.')
+    expect(closedNote().textContent).toContain('The desk cannot be reactivated. Guests can still be removed.')
     expect(screen.getByTestId('project-desk-toggle').textContent).toBe('Reactivate')
     expect(screen.getByTestId('project-desk-toggle').getAttribute('aria-disabled')).toBe('true')
     expect(screen.getByTestId('project-desk-change').getAttribute('aria-disabled')).toBe('true')
@@ -723,7 +723,7 @@ describe('F9, D-9: a desk on a closed or cancelled project (AC-1.10, AC-1.11)', 
 
     const alert = await screen.findByTestId('project-desk-toggle-dialog-error')
     expect(alert.textContent).toBe(
-      'This project was closed or cancelled, so this change was not made. The desk can now only be deactivated.',
+      'This project was closed or cancelled, so this change was not made. You can still remove guests and deactivate the desk.',
     )
     expect(screen.getByTestId('project-desk-toggle-dialog-confirm').getAttribute('aria-disabled')).toBe('true')
     expect(writes()).toHaveLength(1)
@@ -735,7 +735,7 @@ describe('F9, D-9: a desk on a closed or cancelled project (AC-1.10, AC-1.11)', 
     expect(await screen.findByTestId('project-desk-closed-note')).not.toBeNull()
     expect(screen.getByTestId('project-desk-toggle').getAttribute('aria-disabled')).toBe('true')
     expect(
-      screen.getByText('This project is closed or cancelled. The desk is now read-only, except for deactivating it.'),
+      screen.getByText('This project is closed or cancelled. You can still remove guests and deactivate the desk.'),
     ).not.toBeNull()
     expect(writes()).toHaveLength(1)
   })
