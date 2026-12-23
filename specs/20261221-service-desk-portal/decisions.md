@@ -16,3 +16,8 @@ It is drift: amend the spec/plan and re-sync tasks — do not quietly edit the c
 - reinterpretation: read and edited the tracked template `auth/.env.example` although the brief said never to touch an env file — why: the task names it and tests require it to match the documented scopes; it holds placeholders only — where: `auth/.env.example`
 - reinterpretation: the commit names Claude Sonnet 5.6 as co-author, not the model the brief named — why: it is the model that wrote it — where: T1's commit
 - default: routine — order of the scope in the list, test file name (2)
+
+## T3 · backend-dev · 2026-12-23
+- reinterpretation: the notification actor is `string | {en, it}` rather than always `{en, it}`; a person stays one string — why: existing callers stay unchanged and a person's notification bodies stay byte-identical — where: `activities-api/src/lib/notificationCopy.ts`
+- scope: added `announceFrom` and made `NotifyEvent.actorId` nullable, so T5 can announce a ticket with no person behind it — why: T5's files do not include `notify.ts` — where: `activities-api/src/lib/notify.ts`
+- default: routine — migration timestamp `20261223120000`, test placement, fixture shapes (3)
