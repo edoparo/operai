@@ -100,7 +100,7 @@ not start); to projects-api, `ACTIVITIES_INTERNAL_URL`, `DESK_PORTAL_URL`, `DESK
 
 ## desk-portal
 
-- [ ] T17: [FE] desk-portal, the new app: scaffold, own fonts, content policy, build configuration, the frame with the name and privacy link, language, API client, wiring into the repository's checks — refs: AC-3.10, AC-3.11, AC-8.1 — deps: T14
+- [x] T17: [FE] desk-portal, the new app: scaffold, own fonts, content policy, build configuration, the frame with the name and privacy link, language, API client, wiring into the repository's checks — refs: AC-3.10, AC-3.11, AC-8.1 — deps: T14
   - touch: `desk-portal/**`, `lerna.json`, `mise.toml`, `.github/workflows/changeset-check.yml`, `scripts/check-changeset.mjs`
   - done when: `cd desk-portal && pnpm lint && pnpm build && pnpm test` green with `router.test.tsx` (AC-3.11 over every route and state that exists so far; a route added without a case fails), `buildConfig.test.ts` (no variable, a non-https one, the placeholder host in a production build → the build fails), `strings.test.ts` (AC-8.1), the font check (14 files, SHA-256 against the README, licences committed), `prosemirror.css` equal to TipTap's own rules, and the 16 px rule in the built sheet (R-G11); `vercel.json` holds the plan's exact policy and `vite preview` sends it with only the two hosts replaced; the API client sends credentials to projects-api alone and stores nothing but the locale; `mise run ui:check` and `mise run changeset:check` know the app by name; port 5188 is pinned
 - [ ] T18: [FE] desk-portal sign-in, no access, desk switcher, sign-out, signing in again — refs: AC-3.1, AC-3.2, AC-3.3, AC-3.6, AC-3.7, AC-3.8, AC-3.9, AC-3.10 — deps: T17
