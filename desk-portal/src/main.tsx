@@ -2,6 +2,7 @@ import { RouterProvider } from '@tanstack/react-router'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { LocaleProvider } from './components/LocaleProvider'
+import { SessionProvider } from './components/SessionProvider'
 import { createPortalRouter } from './router'
 import './index.css'
 import './styles/fonts.css'
@@ -13,7 +14,9 @@ const router = createPortalRouter()
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <LocaleProvider>
-      <RouterProvider router={router} />
+      <SessionProvider>
+        <RouterProvider router={router} />
+      </SessionProvider>
     </LocaleProvider>
   </StrictMode>,
 )

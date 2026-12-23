@@ -29,6 +29,19 @@ describe('boundaries', () => {
     expect(using(/\bcredentials\b|withCredentials/)).toEqual(['lib/api.ts'])
   })
 
+  // A page's own request goes through the session's `request`, or a 401, a lost desk or `no_desk` would go unseen.
+  it('calls the API client from the session and sign-in alone', () => {
+    expect(using(/\bportalApi\b/).sort()).toEqual([
+      'components/SessionProvider.tsx',
+      'components/SignInSteps.tsx',
+      'lib/api.ts',
+    ])
+  })
+
+  it('keeps the address and the code out of the address bar', () => {
+    expect(using(/pushState|replaceState|location\.(assign|replace|href\s*=|search\s*=|hash\s*=)/)).toEqual([])
+  })
+
   it('stores nothing but the language', () => {
     expect(using(/localStorage|sessionStorage|indexedDB|document\.cookie|\bcaches\./)).toEqual(['lib/locale.ts'])
     const [, locale] = sources.find(([file]) => file === 'lib/locale.ts')!

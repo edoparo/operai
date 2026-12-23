@@ -1,19 +1,12 @@
 /** The router's own views: the frame, and what stands in it while a page is loading, has failed or does not exist. */
-import { Banner, SkeletonRows, StatePanel, VisuallyHidden, buttonClassName } from '@operai/ui'
+import { StatePanel, buttonClassName } from '@operai/ui'
 import { Link, Outlet, useRouter, type ErrorComponentProps } from '@tanstack/react-router'
 import { useStrings } from '../lib/localeContext'
+import { useScreenFocus } from '../lib/screens'
 import { PortalFrame } from './PortalFrame'
+import { RetryLoad } from './RetryLoad'
 import { Screen } from './Screen'
-
-export function StartingView() {
-  const t = useStrings().states
-  return (
-    <Screen>
-      <VisuallyHidden live>{t.loading}</VisuallyHidden>
-      <SkeletonRows actions={0} />
-    </Screen>
-  )
-}
+import { StartingView } from './StartingView'
 
 /**
  * A page that could not be shown. It says nothing of the error, and it never leads to sign-in, which would read as
@@ -21,25 +14,20 @@ export function StartingView() {
  */
 export function FailedView({ reset }: ErrorComponentProps) {
   const router = useRouter()
-  const t = useStrings().states
   return (
-    <Screen>
-      <Banner
-        tone="warning"
-        retryLabel={t.retry}
-        onRetry={() => {
-          reset()
-          void router.invalidate()
-        }}
-      >
-        {t.loadFailed}
-      </Banner>
-    </Screen>
+    <RetryLoad
+      onRetry={() => {
+        reset()
+        void router.invalidate()
+      }}
+    />
   )
 }
 
 export function NotFoundView() {
   const t = useStrings().states
+  // Recorded as a screen, so that the way back focuses the heading it returns to.
+  useScreenFocus('not-found')
   return (
     <Screen>
       <StatePanel
