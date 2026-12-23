@@ -33,3 +33,24 @@ export function guestAnswer(facts: GuestFacts): GuestAnswer {
   const state: GuestState = facts.removed || !facts.deskActive ? "removed" : "listed";
   return { label: facts.name ?? facts.email ?? "", guest: { state, name: facts.name, email: facts.email } };
 }
+
+// ─── What the portal shows (specs/20261221-service-desk-portal AC-4.3, R-A1) ──
+
+/** An owner to another guest of the desk. `former` states that the guest was erased; `unknown` that no entry was found. */
+export type PortalOwner =
+  | { readonly kind: "guest"; readonly name: string | null; readonly email: string }
+  | { readonly kind: "former" }
+  | { readonly kind: "unknown" };
+
+/** The owner's entry on the ticket's own desk, removed or not. */
+export interface OwnerEntry {
+  readonly name: string | null;
+  readonly guest: { readonly email: string | null; readonly erasedAt: Date | null };
+}
+
+export function portalOwner(entry: OwnerEntry | undefined): PortalOwner {
+  if (!entry) return { kind: "unknown" };
+  if (entry.guest.erasedAt !== null) return { kind: "former" };
+  const { email } = entry.guest;
+  return email === null ? { kind: "unknown" } : { kind: "guest", name: entry.name, email };
+}

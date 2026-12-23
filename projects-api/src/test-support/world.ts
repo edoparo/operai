@@ -35,7 +35,7 @@ const { resetEmailSenderForTests } = await import("../lib/notifyEmail");
 const { __resetPortalForTests, advancePortalClockForTests } = await import("../desk/portal/runtime");
 
 export { app, db };
-export { activities } from "./activitiesFake";
+export { activities, fakeFile, seedTicket } from "./activitiesFake";
 
 /** Forgets cached display names (60 s cache), so the next read asks `auth` again. */
 export const forgetIdentities = () => __resetIdentityCacheForTests();

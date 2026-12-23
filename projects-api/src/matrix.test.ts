@@ -432,6 +432,9 @@ const SYSTEM = new Set(["GET /system/purchase-orders"]);
  * `ENABLE_TEST_AUTH` off, so the app must not serve it.
  */
 const PORTAL = new Set([
+  "GET /portal/v1/desks/:deskId/tickets",
+  "GET /portal/v1/desks/:deskId/tickets/:ticketId",
+  "GET /portal/v1/desks/:deskId/tickets/:ticketId/files/:fileId/url",
   "GET /portal/v1/me",
   "POST /portal/v1/sign-in/code",
   "POST /portal/v1/sign-in/verify",
@@ -870,7 +873,9 @@ describe("authorization matrix: the guests' routes", () => {
   });
 
   it.each(PERSONA_NAMES)("%s: an Operai token is not a guest session", async (persona) => {
-    const res = await call("GET", "/portal/v1/me", { as: persona });
-    expect({ status: res.status, code: res.json.code }).toEqual({ status: 401, code: "sign_in_required" });
+    for (const key of [...PORTAL].filter((route) => route.startsWith("GET "))) {
+      const res = await call("GET", concrete(split(key)[1]), { as: persona });
+      expect({ key, status: res.status, code: res.json.code }).toEqual({ key, status: 401, code: "sign_in_required" });
+    }
   });
 });

@@ -17,12 +17,15 @@ import { jsonOnly, noStore } from "./http";
 import { codePepper } from "./runtime";
 import { expireSessionCookie, sessionToken, setSessionCookie, tokenHash } from "./session";
 import { enterCode, floored, requestCode } from "./signIn";
+import { portalTicketsRouter } from "./tickets.routes";
 
 export const portalRouter = new OpenAPIHono({ defaultHook: validationHook });
 
 // Scoped to the portal's paths: an unscoped `use` here would be copied onto the whole app.
 portalRouter.use("/portal/v1/*", noStore);
 portalRouter.use("/portal/v1/*", jsonOnly);
+// A desk's tickets (T11), mounted here so that they go through the two above.
+portalRouter.route("/", portalTicketsRouter);
 
 const emailField = GuestEmailSchema.openapi({ type: "string", format: "email", example: "guest@client.example" });
 const json = <T extends z.ZodType>(schema: T) => ({ content: { "application/json": { schema } }, required: true as const });

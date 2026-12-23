@@ -8,7 +8,7 @@ import { createMiddleware } from "hono/factory";
 import { db } from "../../lib/db";
 import { ProblemError } from "../../lib/problem";
 import { withoutGuestData } from "../../lib/withoutGuestData";
-import { guestDesks, type PortalDesk } from "./desks";
+import { guestDeskRows, type PortalDesk } from "./desks";
 import { portalNow } from "./runtime";
 import { sessionToken, tokenHash } from "./session";
 
@@ -37,10 +37,11 @@ export const requireGuest = createMiddleware<{ Variables: { guest: Guest } }>(as
 });
 
 /** Step 4: the desk is one of the guest's. Somebody else's, a deactivated one and an unknown id are one answer. */
-export const requireDesk = createMiddleware<{ Variables: { guest: Guest; desk: PortalDesk } }>(async (c, next) => {
+export const requireDesk = createMiddleware<{ Variables: { guest: Guest; desk: PortalDesk; projectId: string } }>(async (c, next) => {
   const deskId = c.req.param("deskId");
-  const desk = (await guestDesks(c.get("guest").id)).find((d) => d.id === deskId);
-  if (!desk) throw new ProblemError({ status: 404, code: "desk_not_found", detail: "Desk not found" });
-  c.set("desk", desk);
+  const row = (await guestDeskRows(c.get("guest").id)).find(({ desk }) => desk.id === deskId);
+  if (!row) throw new ProblemError({ status: 404, code: "desk_not_found", detail: "Desk not found" });
+  c.set("desk", row.desk);
+  c.set("projectId", row.projectId);
   await next();
 });

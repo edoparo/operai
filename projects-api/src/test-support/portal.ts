@@ -11,6 +11,7 @@ import { notifyEmails } from "./notifyEmailFake";
 
 const { createEmailSender, setEmailSenderForTests, settleDeskEmails } = await import("../lib/notifyEmail");
 const { serviceTokens } = await import("../lib/serviceToken");
+const { newSession } = await import("../desk/portal/session");
 
 export { app, db, notifyEmails, settleDeskEmails, SERVICE_JWT, TEST_DESK_PORTAL_URL };
 
@@ -106,6 +107,13 @@ export const cookieOf = (setCookie: string | null): string => {
   if (!setCookie) throw new Error("no cookie was set");
   return setCookie.split(";")[0]!;
 };
+
+/** A session of a guest made straight in the database, for a test that is not about signing in; answers the cookie. */
+export async function sessionFor(guestId: string): Promise<string> {
+  const session = newSession(guestId);
+  await db.guestSession.create({ data: session.row });
+  return `__Host-desk_session=${session.token}`;
+}
 
 /** A whole sign-in of a listed guest; answers the cookie. */
 export async function signIn(email: string, options: PortalOptions = {}): Promise<string> {

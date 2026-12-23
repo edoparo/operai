@@ -26,19 +26,32 @@ export async function eligibleGuest(email: string): Promise<{ id: string } | nul
   return guest && guest.erasedAt === null && guest.entries.length > 0 ? { id: guest.id } : null;
 }
 
+export interface GuestDesk {
+  /** What the portal is told of the desk. */
+  readonly desk: PortalDesk;
+  /** Never told to the portal: what its tickets are asked for by. */
+  readonly projectId: string;
+}
+
 /** The guest's desks, by project name. A closed or cancelled project's desk is read but takes no new ticket (R-G2). */
-export async function guestDesks(guestId: string): Promise<PortalDesk[]> {
+export async function guestDeskRows(guestId: string): Promise<GuestDesk[]> {
   const entries = await withoutGuestData(() =>
     db.serviceDeskEntry.findMany({
       where: { guestId, ...CURRENT },
-      select: { desk: { select: { id: true, active: true, project: { select: { name: true, state: true } } } } },
+      select: { desk: { select: { id: true, active: true, projectId: true, project: { select: { name: true, state: true } } } } },
     }),
   );
   return entries
     .map(({ desk }) => ({
-      id: desk.id,
-      name: desk.project.name,
-      acceptsTickets: desk.active && desk.project.state !== "closed" && desk.project.state !== "cancelled",
+      projectId: desk.projectId,
+      desk: {
+        id: desk.id,
+        name: desk.project.name,
+        acceptsTickets: desk.active && desk.project.state !== "closed" && desk.project.state !== "cancelled",
+      },
     }))
-    .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+    .sort((a, b) => a.desk.name.localeCompare(b.desk.name) || a.desk.id.localeCompare(b.desk.id));
 }
+
+export const guestDesks = async (guestId: string): Promise<PortalDesk[]> =>
+  (await guestDeskRows(guestId)).map((row) => row.desk);
