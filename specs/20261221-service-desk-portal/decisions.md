@@ -313,3 +313,8 @@ The user allowed the change of the production templates. They hold references an
 - a run of the suite that never ended was one of the deliberate breaks, badly made; nothing in the code loops
 - not seen: a real restore from the browser's Back cache (the event was sent by hand), Safari, a screen reader
 - found, outside this task: with two desks or more, enlarged text and a long project name, the desk menu (T18) makes the page scroll sideways at 320 and 360 px: T34
+
+## T34 · frontend-dev · 2026-12-23
+- default: routine — a box around the library's menu holds the button to the column, since `Menu` takes no `className`; one of the box's two width classes is redundant and kept, as in the boxes beside it
+- scope: at 320 px with text at 200 %, the open list ends 8 px past the screen (its border and part of the focus outline; no text is cut and the page does not scroll) — why: the library's `.menu-list { min-width: 10rem }`, not to be changed in this task, and the same before it — where: `operai-ui/src/styles/tokens.core.css`
+- measured in Chromium only; Safari and Firefox not tried
