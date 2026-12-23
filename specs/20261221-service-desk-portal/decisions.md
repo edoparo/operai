@@ -56,3 +56,7 @@ It is drift: amend the spec/plan and re-sync tasks — do not quietly edit the c
 - assumption: `ui:check`'s own command list run under Node 24 counts as `mise run ui:check` — why: in that worktree the task runner took the machine's Node 26 — where: T13
 - default: `tokens.css` keeps a comment above its two statements — why: it tells the next editor where rules go — where: `operai-ui/src/styles/tokens.css`
 - default: routine — test file name and doc wording (2)
+
+## T13, second part · frontend-dev · 2026-12-23
+- scope: in the two tests outside the library only the path and the comments change; four titles and messages still say `tokens.css` — why: no assertion was to change — where: `inventory-ui/src/a11y.test.tsx`, `admin-ui/src/pages/LegalEntitiesPage.a11y.test.tsx`
+- default: routine — comment wording (1)
