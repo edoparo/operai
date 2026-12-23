@@ -74,6 +74,8 @@ Decided (the user chose):
 - D45 The portal calls itself "Service desk by wellD" and every page links wellD's privacy notice: one more acceptance criterion (39 to 40), gate 1 re-opened and approved for it. The notice's address and text come from management before go-live — user, 2026-12-23. Rejected: leaving it to a later spec
 - D46 A signed-in guest has write limits: 20 tickets and 60 files per hour, per guest — user, 2026-12-23 (review finding B6)
 - D47 When two people edit one ticket at the same time the last save wins, as for internal tasks today — user, 2026-12-23 (design gap G6)
+- D48 The suite's menu is fixed for every app inside the portal feature: the first time it opens after a page load, focus goes to its first item — user, 2026-12-23 (found in T14; the portal's desk menu needs it). Rejected: a separate bugfix after the portal
+- D49 The two guest emails carry the name "Service desk by wellD" where the suite's emails carry the "Operai." wordmark and its tagline — user, 2026-12-23 (found in T2). Rejected: keeping the suite's frame as it is
 Delegated (the user deferred to the recommendation):
 Found (read from the repo, not asked):
 - F1 Service desk was left out of the projects spec as a later spec (D1); the SLA of a maintenance project records two priorities, high and normal, each with a take-in-charge time in working days (default 1 and 3), "the future service desk will measure against these numbers" (D10) — specs/20261103-projects/ledger.md, spec.md Non-goals
