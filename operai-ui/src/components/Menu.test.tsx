@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Menu, MenuItem, MenuSeparator, placeMenu } from './Menu'
 
@@ -170,8 +170,7 @@ describe('Menu — a list taller than the window', () => {
     setWindowHeight(height)
   })
 
-  async function openDesks(count: number) {
-    const user = userEvent.setup()
+  function renderDesks(count: number) {
     render(
       <Menu triggerLabel="Desks" trigger="Desks">
         {Array.from({ length: count }, (_, index) => (
@@ -179,6 +178,11 @@ describe('Menu — a list taller than the window', () => {
         ))}
       </Menu>,
     )
+  }
+
+  async function openDesks(count: number) {
+    const user = userEvent.setup()
+    renderDesks(count)
     await user.click(screen.getByRole('button', { name: 'Desks' }))
     return user
   }
@@ -228,6 +232,64 @@ describe('Menu — a list taller than the window', () => {
     expect(menu.style.maxHeight).toBe('')
     expect(menu.style.top).toBe('46px')
     expect(menu).not.toHaveClass('menu-list-scrolls')
+  })
+
+  const desk = (number: number) => screen.getByRole('menuitem', { name: `Desk ${number}` })
+
+  it.each([
+    [
+      'pointer',
+      (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', { name: 'Desks' })),
+    ],
+    [
+      'keyboard',
+      (user: ReturnType<typeof userEvent.setup>) => {
+        screen.getByRole('button', { name: 'Desks' }).focus()
+        return user.keyboard('{Enter}')
+      },
+    ],
+  ])('a list that fits has the focus on its first item the first time it opens, by %s', async (_, open) => {
+    stubLayout()
+    setWindowHeight(400)
+    const user = userEvent.setup()
+    renderDesks(3)
+
+    await open(user)
+    expect(desk(1)).toHaveFocus()
+    await user.keyboard('{End}')
+    expect(desk(3)).toHaveFocus()
+    await user.keyboard('{Home}')
+    expect(desk(1)).toHaveFocus()
+    await user.keyboard('{ArrowDown}')
+    expect(desk(2)).toHaveFocus()
+
+    // And every later open starts at the first item again.
+    await user.keyboard('{Escape}')
+    expect(screen.getByRole('button', { name: 'Desks' })).toHaveFocus()
+    await open(user)
+    expect(desk(1)).toHaveFocus()
+  })
+
+  it('does not take back a focus the person moved, when an open list is placed again and starts to scroll', async () => {
+    stubLayout()
+    setWindowHeight(400)
+    render(<button type="button">Elsewhere</button>)
+    const user = await openDesks(3)
+
+    await user.keyboard('{ArrowDown}')
+    setWindowHeight(100)
+    fireEvent.resize(window)
+    expect(screen.getByRole('menu')).toHaveClass('menu-list-scrolls')
+    expect(desk(2)).toHaveFocus()
+
+    setWindowHeight(400)
+    fireEvent.resize(window)
+    const elsewhere = screen.getByRole('button', { name: 'Elsewhere' })
+    act(() => elsewhere.focus())
+    setWindowHeight(100)
+    fireEvent.resize(window)
+    expect(screen.getByRole('menu')).toHaveClass('menu-list-scrolls')
+    expect(elsewhere).toHaveFocus()
   })
 })
 

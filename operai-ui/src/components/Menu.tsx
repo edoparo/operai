@@ -93,6 +93,8 @@ export function Menu({
   const menuId = useId()
   const [position, setPosition] = useState<CSSProperties>({ visibility: 'hidden' })
   const scrolls = position.maxHeight !== undefined
+  // False only until the first placement: `position` is kept while the menu is closed.
+  const placed = position.visibility !== 'hidden'
 
   const items = () => Array.from(menuRef.current?.querySelectorAll<HTMLElement>(ITEM_SELECTOR) ?? [])
 
@@ -127,7 +129,6 @@ export function Menu({
 
   useEffect(() => {
     if (!open) return
-    items()[0]?.focus()
     function onDocMouseDown(event: MouseEvent) {
       if (rootRef.current && !rootRef.current.contains(event.target as Node)) setOpen(false)
     }
@@ -144,11 +145,11 @@ export function Menu({
     }
   }, [open])
 
-  // The first open asks for focus while the list is still hidden, which a browser ignores: a list
-  // that scrolls is only usable from the keyboard with focus in it, so ask again once it is shown.
+  // Opening moves focus to the first item. On the first open that waits for the list to be placed:
+  // until then it is hidden, and a browser ignores focus() on what is hidden.
   useEffect(() => {
-    if (open && scrolls && !menuRef.current?.contains(document.activeElement)) items()[0]?.focus()
-  }, [open, scrolls])
+    if (open && placed && !menuRef.current?.contains(document.activeElement)) items()[0]?.focus()
+  }, [open, placed])
 
   function onMenuKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     const list = items()
