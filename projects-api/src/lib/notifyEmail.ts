@@ -1,7 +1,8 @@
 /**
  * Emails to desk guests (specs/20261221-service-desk-portal T8, T9): notify-api's `POST /system/emails` as
  * `system:projects-api` (scope `emails.send`). The one personal value is the recipient; the one secret is the sign-in code.
- * Neither is ever logged, and no idempotency key holds an address.
+ * Neither is ever logged, and no idempotency key holds an address. Both emails are given the title they show as sender name,
+ * header and footer (US-10): notify-api knows no desk and no default of this deployment.
  *
  * Nothing here throws. The sign-in code is sent in the background: the guest's answer must not depend on whether a mail went
  * out, or how long it took. The access email is waited for, because the manager who added the guest is told what happened to
@@ -22,12 +23,16 @@ export interface SignInCodeEmail {
   readonly code: string;
   readonly codeId: string;
   readonly validMinutes: number;
+  /** The deployment's default: a code belongs to no desk. */
+  readonly title: string;
 }
 
 export interface DeskAccessEmail {
   readonly to: string;
   /** The project's name. */
   readonly deskName: string;
+  /** The desk's own title, else the default, as the desk has it when the email is sent. */
+  readonly title: string;
   readonly deskId: string;
   readonly guestId: string;
   /** When the entry was added, or re-opened: each add is a mail of its own, a repeat of one add is not. */
@@ -106,13 +111,13 @@ export function createEmailSender(options: EmailSenderOptions): EmailSender {
   };
 
   return {
-    sendSignInCode: ({ to, code, codeId, validMinutes }) =>
-      deliver({ template: "desk_sign_in_code", to, data: { code, validMinutes }, idempotencyKey: `desk-code:${codeId}` }),
-    sendDeskAccess: ({ to, deskName, deskId, guestId, addedAt }) =>
+    sendSignInCode: ({ to, code, codeId, validMinutes, title }) =>
+      deliver({ template: "desk_sign_in_code", to, data: { code, validMinutes, title }, idempotencyKey: `desk-code:${codeId}` }),
+    sendDeskAccess: ({ to, deskName, title, deskId, guestId, addedAt }) =>
       deliverInTime({
         template: "desk_access",
         to,
-        data: { deskName },
+        data: { deskName, title },
         idempotencyKey: `desk-access:${deskId}:${guestId}:${addedAt.getTime()}`,
       }),
   };

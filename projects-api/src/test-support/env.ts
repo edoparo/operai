@@ -51,6 +51,8 @@ process.env["ACTIVITIES_INTERNAL_URL"] = TEST_ACTIVITIES_URL;
 process.env["DESK_PORTAL_URL"] = TEST_DESK_PORTAL_URL;
 process.env["DESK_CODE_PEPPER"] = Buffer.from("a test pepper, not a secret, 32+ bytes").toString("base64");
 delete process.env["ENABLE_TEST_AUTH"];
+// Unset: guests of a desk with no title of its own see the built-in one in every assertion (T30).
+delete process.env["DESK_DEFAULT_TITLE"];
 // Unset: projects-api's own /system/* routes then refuse every request (fail closed); their tests
 // inject the audience they need. A developer's real value must not leak into assertions.
 delete process.env["SERVICE_AUDIENCE"];

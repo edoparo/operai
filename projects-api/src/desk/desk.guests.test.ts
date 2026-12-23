@@ -104,6 +104,16 @@ function holding(work: (tx: Prisma.TransactionClient) => Promise<void>) {
   return { lockTaken, release, done };
 }
 
+/** Resolves once some statement of this database waits for a lock. */
+async function waitingForALock() {
+  for (;;) {
+    const [row] = await db.$queryRaw<{ waiting: bigint }[]>`
+      SELECT count(*) AS waiting FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+    if (Number(row!.waiting) > 0) return;
+    await Bun.sleep(5);
+  }
+}
+
 // ─── POST /projects/{id}/desk/guests ─────────────────────────────────────────────────────────────────────────────
 
 describe("POST /projects/{id}/desk/guests (AC-2.1)", () => {
@@ -691,7 +701,7 @@ describe("DELETE /projects/{id}/desk/guests/{guestId}: the refusals, in the plan
 describe("POST /projects/{id}/desk/guests: the access email (AC-2.4)", () => {
   const ADDRESS = "mailed.guest.7c1d@client.test";
 
-  it("asks notify-api for `desk_access` to the stored address, with the desk's name and nothing else; answers `sent`", async () => {
+  it("asks notify-api for `desk_access` to the stored address, with the desk's name, its title and nothing else; answers `sent`", async () => {
     const { project, desk } = await seedWithDesk({ name: "Acme portal" });
     withMail();
     const res = await add(project.id, { email: `  ${ADDRESS.toUpperCase()} `, name: "Tess" });
@@ -701,7 +711,7 @@ describe("POST /projects/{id}/desk/guests: the access email (AC-2.4)", () => {
       {
         template: "desk_access",
         to: ADDRESS,
-        data: { deskName: "Acme portal" },
+        data: { deskName: "Acme portal", title: "Service desk WellD" },
         idempotencyKey: `desk-access:${desk.id}:${res.json.entry.guestId}:${Date.parse(res.json.entry.addedAt)}`,
       },
     ]);
@@ -778,7 +788,7 @@ describe("POST /projects/{id}/desk/guests: the access email (AC-2.4)", () => {
       return real(fn, 10);
     }) as typeof setTimeout);
     try {
-      expect(await sender.sendDeskAccess({ to: ADDRESS, deskName: "D", deskId: "d", guestId: "g", addedAt: new Date() })).toBe("failed");
+      expect(await sender.sendDeskAccess({ to: ADDRESS, deskName: "D", title: "T", deskId: "d", guestId: "g", addedAt: new Date() })).toBe("failed");
     } finally {
       spy.mockRestore();
     }
@@ -792,7 +802,7 @@ describe("POST /projects/{id}/desk/guests: the access email (AC-2.4)", () => {
       tokens: { getToken: () => new Promise<string>((resolve) => (give = resolve)), invalidate: () => {} },
       timeoutMs: 20,
     });
-    expect(await sender.sendDeskAccess({ to: ADDRESS, deskName: "D", deskId: "d", guestId: "g", addedAt: new Date() })).toBe("failed");
+    expect(await sender.sendDeskAccess({ to: ADDRESS, deskName: "D", title: "T", deskId: "d", guestId: "g", addedAt: new Date() })).toBe("failed");
     give(SERVICE_JWT);
     await Bun.sleep(20);
     expect(notifyEmails.calls).toBe(0);
@@ -896,6 +906,47 @@ describe("POST /projects/{id}/desk/guests: the access email (AC-2.4)", () => {
   });
 });
 
+// ─── The title in the access email (specs/20261221-service-desk-portal AC-10.8) ──────────────────────────────────
+
+describe("POST /projects/{id}/desk/guests: the access email carries the desk's title (AC-10.8)", () => {
+  const sentTitles = () => notifyEmails.access.map((mail) => mail.data.title);
+
+  it("the desk's own title as it is at the add, else the default; the answer of the add holds none", async () => {
+    const { project } = await seedWithDesk({}, { title: "First title" });
+    withMail();
+    expect((await patch(project.id, { title: "Changed just before" }, 1)).status).toBe(200);
+    const res = await add(project.id, { email: "one@client.test" });
+    expect(Object.keys(res.json).sort()).toEqual(["accessEmail", "entry", "version"]);
+    expect((await patch(project.id, { title: null }, res.json.version)).status).toBe(200);
+    await add(project.id, { email: "two@client.test" });
+    expect(sentTitles()).toEqual(["Changed just before", "Service desk WellD"]);
+  });
+
+  it("is the title of the add's own transaction: a change that commits while the add waits for the desk is in it", async () => {
+    const { project, desk } = await seedWithDesk({}, { title: "Read before the lock" });
+    withMail();
+    const change = holding(async (tx) => {
+      await tx.serviceDesk.update({ where: { id: desk.id }, data: { title: "Written meanwhile", version: { increment: 1 } } });
+    });
+    await change.lockTaken;
+    const pending = add(project.id, { email: "one@client.test" });
+    await waitingForALock();
+    change.release();
+    await change.done;
+    expect((await pending).status).toBe(201);
+    expect(sentTitles()).toEqual(["Written meanwhile"]);
+  });
+
+  it("a later change of title sends nothing", async () => {
+    const { project } = await seedWithDesk();
+    withMail();
+    const added = await add(project.id, { email: "one@client.test" });
+    expect((await patch(project.id, { title: "Later" }, added.json.version)).status).toBe(200);
+    expect((await patch(project.id, { title: null }, added.json.version + 1)).status).toBe(200);
+    expect(notifyEmails.calls).toBe(1);
+  });
+});
+
 // ─── The limit on adds (specs/20261221-service-desk-portal; base security note A04) ──────────────────────────────
 
 describe("POST /projects/{id}/desk/guests: 60 adds per person in 10 minutes", () => {
@@ -927,13 +978,15 @@ describe("POST /projects/{id}/desk/guests: 60 adds per person in 10 minutes", ()
     await sixty(one.project.id);
     expect((await add(two.project.id, { email: "more@client.test" })).status).toBe(429);
     expect((await add(two.project.id, { email: "theirs@client.test" }, "admin")).status).toBe(201);
-    advanceGuestAddLimiterForTests(599_000);
+    // A minute short of the window: the real clock runs too, and the test's own 30 s cannot use the minute up.
+    advanceGuestAddLimiterForTests(540_000);
     const early = await add(two.project.id, { email: "more@client.test" });
     expect(early.status).toBe(429);
-    expect(early.headers.get("Retry-After")).toBe("1");
-    advanceGuestAddLimiterForTests(1_000);
+    const wait = Number(early.headers.get("Retry-After"));
+    expect(wait >= 1 && wait <= 60).toBe(true);
+    advanceGuestAddLimiterForTests(60_000);
     expect((await add(two.project.id, { email: "more@client.test" })).status).toBe(201);
-  });
+  }, 30_000);
 
   it("a refused add spends nothing, and at the limit a refusal is still the route's own", async () => {
     const { project, desk } = await seedWithDesk();

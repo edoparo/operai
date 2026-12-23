@@ -8,6 +8,7 @@
 
 import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
 import { db } from "../../lib/db";
+import { env } from "../../lib/env";
 import { sendSignInCodeInBackground } from "../../lib/notifyEmail";
 import { codeRequestSourceLimiter, codeSentGuestLimiter, codeSentTotalLimiter } from "../../lib/rateLimiter";
 import { withoutGuestData } from "../../lib/withoutGuestData";
@@ -74,7 +75,8 @@ export async function requestCode(pepper: Buffer, email: string, source: string)
   codeSentTotalLimiter.consume(TOTAL_KEY);
   try {
     const { id, code } = await issueCode(pepper, guest.id);
-    sendSignInCodeInBackground({ to: email, code, codeId: id, validMinutes: CODE_VALID_MINUTES });
+    // The default, whatever desks list the guest: the sign-in belongs to none of them (AC-10.9).
+    sendSignInCodeInBackground({ to: email, code, codeId: id, validMinutes: CODE_VALID_MINUTES, title: env.DESK_DEFAULT_TITLE });
   } catch {
     // Only a listed address gets this far, so failing the request here would tell it apart.
     console.error("desk.sign_in_code_not_issued");

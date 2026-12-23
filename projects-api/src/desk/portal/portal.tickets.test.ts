@@ -417,7 +417,7 @@ describe("a closed or cancelled project (AC-5.9, R-G2)", () => {
       const one = await read(desk.id, "ticket-1", cookie);
       const url = await link(desk.id, "ticket-1", "file-1", cookie);
       expect([me.status, all.status, one.status, url.status]).toEqual([200, 200, 200, 200]);
-      expect(me.json.desks).toEqual([{ id: desk.id, name: "Acme portal", acceptsTickets: false }]);
+      expect(me.json.desks).toEqual([{ id: desk.id, name: "Acme portal", title: "Service desk WellD", acceptsTickets: false }]);
       answers.push([me.text.replaceAll(desk.id, "desk"), all.text, one.text, url.text]);
     }
     expect(answers[0]).toEqual(answers[1]!);

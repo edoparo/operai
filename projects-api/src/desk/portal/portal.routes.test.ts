@@ -55,6 +55,7 @@ describe("the portal's routes (AC-5.8)", () => {
       "GET /portal/v1/desks/:deskId/tickets/:ticketId",
       "GET /portal/v1/desks/:deskId/tickets/:ticketId/files/:fileId/url",
       "GET /portal/v1/me",
+      "GET /portal/v1/title",
       "PATCH /portal/v1/desks/:deskId/tickets/:ticketId",
       "POST /portal/v1/desks/:deskId/tickets",
       "POST /portal/v1/desks/:deskId/tickets/:ticketId/files",

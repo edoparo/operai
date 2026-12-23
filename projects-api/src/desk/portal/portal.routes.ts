@@ -1,10 +1,12 @@
 /**
  * The way in for a guest (specs/20261221-service-desk-portal T8; plan § API contracts, "portal API"): ask for a code, enter it,
- * sign out, and who am I. None takes an Operai token. Mounted by src/index.ts with the portal's own CORS.
+ * sign out, who am I, and the default title, the one route that asks for no session and reads nothing. None takes an Operai
+ * token. Mounted by src/index.ts with the portal's own CORS.
  */
 
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { db } from "../../lib/db";
+import { env } from "../../lib/env";
 import { commonErrors } from "../../lib/http";
 import { problem, ProblemError, validationHook } from "../../lib/problem";
 import { verifySourceLimiter } from "../../lib/rateLimiter";
@@ -111,6 +113,20 @@ portalRouter.openapi(signOutRoute, async (c) => {
   expireSessionCookie(c);
   return c.body(null, 204);
 });
+
+// The default only, the same to everyone (US-10, AC-10.9, AC-10.11): a desk's own title is told by `/me` and `verify`.
+const titleRoute = createRoute({
+  method: "get",
+  path: "/portal/v1/title",
+  tags: ["Portal"],
+  summary: "The default title, shown where no desk is",
+  security: [],
+  responses: {
+    200: { description: "The title", content: { "application/json": { schema: z.object({ title: z.string() }) } } },
+  },
+});
+
+portalRouter.openapi(titleRoute, (c) => c.json({ title: env.DESK_DEFAULT_TITLE }, 200));
 
 const meRoute = createRoute({
   method: "get",

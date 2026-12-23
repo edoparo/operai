@@ -1,14 +1,19 @@
 /**
  * Who a guest is allowed to be, read from the database each time (specs/20261221-service-desk-portal T8; plan "Gate order"
  * steps 3 and 4): a current list entry on an ACTIVE desk, of a guest that is not erased.
+ *
+ * This is the one place that reads a desk for a guest, and so the one place a desk's own title reaches the portal (US-10,
+ * AC-10.11): it is read with the current entries on active desks only.
  */
 
 import { z } from "@hono/zod-openapi";
 import { db } from "../../lib/db";
+import { env } from "../../lib/env";
 import { withoutGuestData } from "../../lib/withoutGuestData";
 
 export const PortalDeskSchema = z
-  .object({ id: z.string(), name: z.string(), acceptsTickets: z.boolean() })
+  // `name` is the project's; `title` what the portal calls itself on this desk: the desk's own, else the default.
+  .object({ id: z.string(), name: z.string(), title: z.string(), acceptsTickets: z.boolean() })
   .openapi("PortalDesk");
 
 export type PortalDesk = z.infer<typeof PortalDeskSchema>;
@@ -38,7 +43,9 @@ export async function guestDeskRows(guestId: string): Promise<GuestDesk[]> {
   const entries = await withoutGuestData(() =>
     db.serviceDeskEntry.findMany({
       where: { guestId, ...CURRENT },
-      select: { desk: { select: { id: true, active: true, projectId: true, project: { select: { name: true, state: true } } } } },
+      select: {
+        desk: { select: { id: true, active: true, title: true, projectId: true, project: { select: { name: true, state: true } } } },
+      },
     }),
   );
   return entries
@@ -47,6 +54,7 @@ export async function guestDeskRows(guestId: string): Promise<GuestDesk[]> {
       desk: {
         id: desk.id,
         name: desk.project.name,
+        title: desk.title ?? env.DESK_DEFAULT_TITLE,
         acceptsTickets: desk.active && desk.project.state !== "closed" && desk.project.state !== "cancelled",
       },
     }))

@@ -39,7 +39,7 @@ describe("GET /portal/v1/me (AC-3.8)", () => {
     const { desk, cookie } = await signedIn();
     const res = await me(cookie);
     expect(res.status).toBe(200);
-    expect(res.json).toEqual({ email: EMAIL, desks: [{ id: desk.id, name: "Acme portal", acceptsTickets: true }] });
+    expect(res.json).toEqual({ email: EMAIL, desks: [{ id: desk.id, name: "Acme portal", title: "Service desk WellD", acceptsTickets: true }] });
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect(res.setCookie).toBeNull();
   });
@@ -58,8 +58,8 @@ describe("GET /portal/v1/me (AC-3.8)", () => {
     await db.serviceDesk.update({ where: { id: other.desk.id }, data: { active: true } });
 
     expect((await me(cookie)).json.desks).toEqual([
-      { id: desk.id, name: "Acme portal", acceptsTickets: true },
-      { id: other.desk.id, name: "Billing", acceptsTickets: true },
+      { id: desk.id, name: "Acme portal", title: "Service desk WellD", acceptsTickets: true },
+      { id: other.desk.id, name: "Billing", title: "Service desk WellD", acceptsTickets: true },
     ]);
   });
 
@@ -67,7 +67,7 @@ describe("GET /portal/v1/me (AC-3.8)", () => {
     const { desk } = await seedDesk({ state });
     await listGuest(desk.id, EMAIL);
     const res = await me(await signIn(EMAIL));
-    expect(res.json.desks).toEqual([{ id: desk.id, name: "Acme portal", acceptsTickets: false }]);
+    expect(res.json.desks).toEqual([{ id: desk.id, name: "Acme portal", title: "Service desk WellD", acceptsTickets: false }]);
   });
 
   it.each([

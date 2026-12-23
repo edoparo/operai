@@ -18,7 +18,9 @@
  * write could change, inside its transaction: the add, in the lock order project row → desk row (P10, P12), re-checks the project
  * state, then `SELECT "active" … FOR UPDATE` on the desk row, then the current entry; the remove updates only an entry that is
  * current. The version bump is the transaction's last write and answers the version IT produced (`UPDATE … RETURNING`, never a
- * re-read, P11). A refused write bumps nothing: the bump comes after every refusal, in one transaction.
+ * re-read, P11). A refused write bumps nothing: the bump comes after every refusal, in one transaction. The add's same statement
+ * returns the desk's title, so the access email carries the title the desk has when it is sent and not one read before the
+ * lock (US-10, AC-10.8). A later change of title sends nothing.
  *
  * A removal writes only `removedAt` and the desk's version; it makes no outbound call, and the tickets the guest owns are
  * untouched (AC-2.7). A guest's address and name are personal data of a non-employee: nothing here puts either in a log line, an
@@ -183,21 +185,27 @@ deskGuestsRouter.openapi(addGuestRoute, async (c) => {
             throw isUniqueViolation(error) ? alreadyListed() : error;
           });
       }
-      // The version this write produced (one UPDATE … RETURNING), under the desk row's lock already held.
-      const { version } = await tx.serviceDesk.update({ where: { id: desk.id }, data: { version: { increment: 1 } }, select: { version: true } });
-      return { entry: { guestId: guest.id, email, name: name ?? null, addedAt: now.toISOString() }, version };
+      // The version this write produced and the title as it is now (one UPDATE … RETURNING), under the desk row's lock already held.
+      const { version, title } = await tx.serviceDesk.update({
+        where: { id: desk.id },
+        data: { version: { increment: 1 } },
+        select: { version: true, title: true },
+      });
+      return { answer: { entry: { guestId: guest.id, email, name: name ?? null, addedAt: now.toISOString() }, version }, title };
     }),
   );
-  deskHeaders(c, added.version);
+  const { answer, title } = added;
+  deskHeaders(c, answer.version);
   // After the commit, and never undone by it: the desk's row, and so the version, is not touched again.
   const accessEmail = await sendDeskAccess({
     to: email,
     deskName: project.name,
+    title: title ?? env.DESK_DEFAULT_TITLE,
     deskId: desk.id,
-    guestId: added.entry.guestId,
-    addedAt: new Date(added.entry.addedAt),
+    guestId: answer.entry.guestId,
+    addedAt: new Date(answer.entry.addedAt),
   });
-  return c.json({ ...added, accessEmail }, 201);
+  return c.json({ ...answer, accessEmail }, 201);
 });
 
 deskGuestsRouter.openapi(removeGuestRoute, async (c) => {

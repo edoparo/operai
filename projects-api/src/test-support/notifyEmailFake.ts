@@ -14,15 +14,17 @@ const To = z
 const IdempotencyKey = z.string().min(1).max(200).regex(/^[A-Za-z0-9._:-]+$/);
 
 const envelope = { to: To, idempotencyKey: IdempotencyKey.optional() };
+/** As notify-api takes it: left out, or 1 to 120 characters; `null`, `""` and a NUL are a 400. */
+const Title = z.string().min(1).max(120).refine((title) => !title.includes("\u0000")).optional();
 const SignInCode = z.strictObject({
   ...envelope,
   template: z.literal("desk_sign_in_code"),
-  data: z.strictObject({ code: z.string().regex(/^\d{8}$/), validMinutes: z.literal(10) }),
+  data: z.strictObject({ code: z.string().regex(/^\d{8}$/), validMinutes: z.literal(10), title: Title }),
 });
 const Access = z.strictObject({
   ...envelope,
   template: z.literal("desk_access"),
-  data: z.strictObject({ deskName: z.string().min(1).max(200) }),
+  data: z.strictObject({ deskName: z.string().min(1).max(200), title: Title }),
 });
 const Request = z.discriminatedUnion("template", [SignInCode, Access]);
 

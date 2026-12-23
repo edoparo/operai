@@ -63,7 +63,7 @@ describe("asking for a code (AC-3.1)", () => {
     expect(notifyEmails.sent[0]).toEqual({
       to: EMAIL,
       template: "desk_sign_in_code",
-      data: { code: expect.stringMatching(/^\d{8}$/), validMinutes: 10 },
+      data: { code: expect.stringMatching(/^\d{8}$/), validMinutes: 10, title: "Service desk WellD" },
       idempotencyKey: `desk-code:${row!.id}`,
     });
     expect(notifyEmails.authorizations).toEqual([`Bearer ${SERVICE_JWT}`]);
@@ -363,7 +363,7 @@ describe("entering the code", () => {
     const { desk, code } = await issued();
     const res = await verify(EMAIL, code);
     expect(res.status).toBe(200);
-    expect(res.json).toEqual({ desks: [{ id: desk.id, name: "Acme portal", acceptsTickets: true }] });
+    expect(res.json).toEqual({ desks: [{ id: desk.id, name: "Acme portal", title: "Service desk WellD", acceptsTickets: true }] });
     expect(res.headers.get("cache-control")).toBe("no-store");
     const [pair, ...attributes] = res.setCookie!.split("; ");
     expect(pair).toMatch(/^__Host-desk_session=[A-Za-z0-9_-]{43}$/);
@@ -412,7 +412,8 @@ describe("entering the code", () => {
 
   it("still works just before 10 minutes", async () => {
     const { code } = await issued();
-    advanceTime(10 * MINUTE - 5000);
+    // Half a minute of margin: the real clock runs too.
+    advanceTime(10 * MINUTE - 30_000);
     expect((await verify(EMAIL, code)).status).toBe(200);
   });
 

@@ -442,10 +442,14 @@ const PORTAL = new Set([
   "GET /portal/v1/desks/:deskId/tickets/:ticketId",
   "GET /portal/v1/desks/:deskId/tickets/:ticketId/files/:fileId/url",
   "GET /portal/v1/me",
+  "GET /portal/v1/title",
   "POST /portal/v1/sign-in/code",
   "POST /portal/v1/sign-in/verify",
   "POST /portal/v1/sign-out",
 ]);
+
+/** The one guests' route that asks for no session: the default title, the same to everyone (US-10, AC-10.9). */
+const PORTAL_OPEN = new Set(["GET /portal/v1/title"]);
 
 const routes = [
   ...new Set(app.routes.filter((route) => route.method !== "ALL").map((route) => `${route.method} ${route.path}`)),
@@ -878,8 +882,15 @@ describe("authorization matrix: the guests' routes", () => {
     expect(served().filter((key) => key.split(" ")[1]!.startsWith("/test/"))).toEqual([]);
   });
 
+  it("`/title` answers the default to anyone, with no token at all", async () => {
+    for (const key of PORTAL_OPEN) {
+      const res = await call("GET", split(key)[1], { as: null });
+      expect({ key, status: res.status, body: res.json }).toEqual({ key, status: 200, body: { title: "Service desk WellD" } });
+    }
+  });
+
   it.each(PERSONA_NAMES)("%s: an Operai token is not a guest session", async (persona) => {
-    for (const key of [...PORTAL].filter((route) => route.startsWith("GET "))) {
+    for (const key of [...PORTAL].filter((route) => route.startsWith("GET ") && !PORTAL_OPEN.has(route))) {
       const res = await call("GET", concrete(split(key)[1]), { as: persona });
       expect({ key, status: res.status, code: res.json.code }).toEqual({ key, status: 401, code: "sign_in_required" });
     }

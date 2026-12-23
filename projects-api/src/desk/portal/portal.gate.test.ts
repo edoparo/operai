@@ -57,7 +57,7 @@ describe("the desk step", () => {
     const res = await onDesk(desk.id, cookie);
     expect(res).toEqual({
       status: 200,
-      json: { guestId: guest.id, desk: { id: desk.id, name: "Acme portal", acceptsTickets: true } },
+      json: { guestId: guest.id, desk: { id: desk.id, name: "Acme portal", title: "Service desk WellD", acceptsTickets: true } },
     });
   });
 
