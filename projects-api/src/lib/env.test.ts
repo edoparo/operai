@@ -155,3 +155,57 @@ describe("importing src/lib/env", () => {
     });
   }
 });
+
+describe("DESK_DEFAULT_TITLE, the optional default title (specs/20261221-service-desk-portal T29, AC-10.1)", () => {
+  const titleOf = (value: string | undefined) => {
+    const result = parseEnv(value === undefined ? BASE : { ...BASE, DESK_DEFAULT_TITLE: value });
+    return result.ok ? result.env.DESK_DEFAULT_TITLE : result.errors;
+  };
+
+  it("is exactly \"Service desk WellD\" when absent, empty or only spaces", () => {
+    for (const value of [undefined, "", " ", "    "]) {
+      expect({ value, title: titleOf(value) }).toEqual({ value, title: "Service desk WellD" });
+    }
+  });
+
+  it("is what the deployment sets, without its outer spaces, up to 60 characters", () => {
+    expect(titleOf("  Acme  Help  ")).toBe("Acme  Help");
+    expect(titleOf("🙂".repeat(60))).toBe("🙂".repeat(60));
+  });
+
+  it("is not one of the variables production cannot start without", () => {
+    const result = parseEnv(PRODUCTION);
+    expect(result.ok && result.env.DESK_DEFAULT_TITLE).toBe("Service desk WellD");
+  });
+
+  const REFUSED_VALUES: ReadonlyArray<readonly [string, string, RegExp]> = [
+    ["61 characters", `SENTINEL${"x".repeat(53)}`, /at most 60 characters/],
+    ["a tab", "SENTINEL\tdesk", /line break or another control character/],
+    ["a line break", "SENTINEL desk\n", /line break or another control character/],
+  ];
+
+  it.each(REFUSED_VALUES)("refuses %s, naming the variable and the rule and never the value", (_, value, rule) => {
+    const result = parseEnv({ ...PRODUCTION, DESK_DEFAULT_TITLE: value });
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(Object.keys(result.errors)).toEqual(["DESK_DEFAULT_TITLE"]);
+    expect(result.errors["DESK_DEFAULT_TITLE"]!.join(" ")).toMatch(rule);
+    expect(JSON.stringify(result.errors)).not.toContain("SENTINEL");
+  });
+
+  it("stops the start of the service without printing the value", () => {
+    const clean = { PATH: process.env["PATH"] ?? "", HOME: process.env["HOME"] ?? "" };
+    const run = (vars: Record<string, string>) => {
+      const cwd = mkdtempSync(join(tmpdir(), "projects-env-title-"));
+      const child = Bun.spawnSync([process.execPath, "-e", `import ${JSON.stringify(join(import.meta.dir, "env.ts"))}`], {
+        cwd,
+        env: { ...clean, ...vars },
+      });
+      return { code: child.exitCode, output: child.stderr.toString() + child.stdout.toString() };
+    };
+    const out = run({ ...PRODUCTION, DESK_DEFAULT_TITLE: "SENTINEL\tdesk" });
+    expect(out.code).toBe(1);
+    expect(out.output).toContain("DESK_DEFAULT_TITLE");
+    expect(out.output).not.toContain("SENTINEL");
+  });
+});

@@ -1,6 +1,6 @@
 /**
- * A project's service desk: read it and activate it (specs/20261221-service-desk T6; AC-1.1, AC-1.3, AC-1.4, AC-1.6;
- * plan P9, P10, § API contracts, R-N2).
+ * A project's service desk: read it, activate it and change it (specs/20261221-service-desk T6; AC-1.1, AC-1.3, AC-1.4,
+ * AC-1.6; plan P9, P10, § API contracts, R-N2), its title included (specs/20261221-service-desk-portal T29, US-10).
  *
  * Reading needs `projects:access`; writing needs `project:manage` for the project's entity, as every write on a project.
  * Each write is declared as the terms routes are (`requireCapability` before the body, the entity check in the handler), so
@@ -32,6 +32,7 @@ import { ProblemError, conflict, unprocessable, validationHook } from "../lib/pr
 import { assertProjectOpen, lockProjectOpen } from "../projects/projectState";
 import type { Prisma } from "../lib/generated/prisma/client";
 import { deskHeaders, deskNotFound, projectNotFound } from "./answers";
+import { parseDeskTitle, TITLE_MAX } from "./deskTitle";
 import { DeskViewSchema, deskInclude, onProjectSelect, standingOnProject, standingWithoutTeams, toDeskView } from "./deskView";
 
 const ACTIVATE = "a desk";
@@ -39,10 +40,24 @@ const CHANGE = "changes to a desk";
 
 const ActivateDeskSchema = z.object({ defaultAssigneeId: IdSchema }).strict();
 
+/** Why a desk's title is refused. Never holds the title. */
+const TITLE_REFUSALS = {
+  character: "A title cannot hold a line break or another control character",
+  too_long: `A title can have at most ${TITLE_MAX} characters`,
+} as const;
+
+/** A title as it is stored (the one title rule, deskTitle.ts): empty or only spaces becomes `null`, no title of its own. */
+const TitleSchema = z.string().transform((raw, ctx) => {
+  const parsed = parseDeskTitle(raw);
+  if (parsed.ok) return parsed.title;
+  ctx.addIssue({ code: "custom", message: TITLE_REFUSALS[parsed.reason] });
+  return z.NEVER;
+});
+
 const ChangeDeskSchema = z
-  .object({ active: z.boolean().optional(), defaultAssigneeId: IdSchema.optional() })
+  .object({ active: z.boolean().optional(), defaultAssigneeId: IdSchema.optional(), title: TitleSchema.nullable().optional() })
   .strict()
-  .refine((body) => body.active !== undefined || body.defaultAssigneeId !== undefined, "Nothing to change");
+  .refine((body) => Object.values(body).some((value) => value !== undefined), "Nothing to change");
 
 const deskExists = () => conflict("desk_exists", "This project already has a service desk");
 const teamsUnavailable = () =>
@@ -89,7 +104,8 @@ const changeDeskRoute = createRoute({
   path: "/projects/{id}/desk",
   tags: ["Service desk"],
   summary:
-    "Deactivate, reactivate a desk or change its default assignee (project:manage for the project's entity, If-Match required). " +
+    "Deactivate, reactivate a desk, change its default assignee or its title (project:manage for the project's entity, If-Match " +
+    "required). `title` as null, empty or only spaces removes the desk's own. " +
     "On a closed or cancelled project only exactly `{active: false}` is accepted",
   middleware: [...authorized, requireCapability(PROJECT_MANAGE)],
   request: {
@@ -185,13 +201,14 @@ deskRouter.openapi(changeDeskRoute, async (c) => {
   if (!desk) throw deskNotFound();
 
   // Deactivation is the one write a closed or cancelled project still takes, and only as the whole body (P10): the rule reads
-  // the request, so a mixed body is refused as a whole and "nothing changes" holds for each of its parts. It also runs before
+  // the request, so a mixed body is refused as a whole and "nothing changes" holds for each of its parts, a title beside
+  // `active: false` included (AC-10.6). Any member but `active` disqualifies, one added later too. It also runs before
   // the version check, so a manager holding an old card is told the project is closed, not that the desk changed.
-  const deactivationOnly = body.active === false && body.defaultAssigneeId === undefined;
+  const deactivationOnly = body.active === false && Object.keys(body).length === 1;
   if (!deactivationOnly) assertProjectOpen(project.state, CHANGE);
   assertVersion(desk.version, expected);
 
-  const { defaultAssigneeId } = body;
+  const { defaultAssigneeId, title } = body;
   if (defaultAssigneeId !== undefined) {
     const standing = await standingOnProject(project, defaultAssigneeId);
     if (standing === null) throw teamsUnavailable();
@@ -205,6 +222,7 @@ deskRouter.openapi(changeDeskRoute, async (c) => {
     ...(reactivating ? { activatedAt: new Date(), deactivatedAt: null } : {}),
     ...(deactivating ? { deactivatedAt: new Date() } : {}),
     ...(defaultAssigneeId !== undefined ? { defaultAssigneeId } : {}),
+    ...(title !== undefined ? { title } : {}),
     version: { increment: 1 },
   };
   // Compare-and-set on the version: of two saves of the same version only one matches. It is also what takes the desk row's

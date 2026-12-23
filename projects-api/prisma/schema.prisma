@@ -201,6 +201,9 @@ model ServiceDesk {
   active            Boolean   @default(true)
   /// `auth` user id; may leave the project later (A16), so it is not a member reference.
   defaultAssigneeId String
+  /// The desk's own title, the name its guests see (specs/20261221-service-desk-portal US-10); NULL = none, they see the
+  /// default. SQL beside the table: CHECK `service_desk_title_length`, 1 to 60 code points.
+  title             String?
   /// Optimistic-concurrency counter: a change of the desk itself needs If-Match; adding or removing a guest bumps it without one.
   version           Int       @default(1)
   /// The last activation.

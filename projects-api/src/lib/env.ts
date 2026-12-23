@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { parseAllowedDomains } from "../desk/allowedDomains";
+import { BUILT_IN_TITLE, TITLE_MAX, parseDeskTitle } from "../desk/deskTitle";
 
 // ─── Schema ──────────────────────────────────────────────────────────────────
 //
@@ -35,6 +36,12 @@ function isPortalOrigin(value: string): boolean {
 
 /** At least 32 bytes, written in base64 (`openssl rand -base64 32`). */
 const isPepper = (value: string): boolean => /^[A-Za-z0-9+/]+={0,2}$/.test(value) && Buffer.from(value, "base64").length >= 32;
+
+/** Why a value of `DESK_DEFAULT_TITLE` is refused. Never holds the value. */
+const TITLE_REFUSALS = {
+  character: "DESK_DEFAULT_TITLE must not hold a line break or another control character",
+  too_long: `DESK_DEFAULT_TITLE must be at most ${TITLE_MAX} characters`,
+} as const;
 
 const envSchema = z
   .object({
@@ -81,6 +88,18 @@ const envSchema = z
       .optional(),
     // SECRET: keys the HMAC of a guest's sign-in code. Required in production; never echoed.
     DESK_CODE_PEPPER: z.string().refine(isPepper, "DESK_CODE_PEPPER must be base64 of at least 32 bytes").optional(),
+    // The title guests see where a desk has none of its own, and on the portal's and the emails' pages that are not a desk's
+    // (US-10, AC-10.1). Optional, not one of PRODUCTION_DESK_KEYS: absent, empty or only spaces means "Service desk WellD";
+    // a value the title rule refuses stops the start. Not shared with another service: notify-api is told it with each email.
+    DESK_DEFAULT_TITLE: z
+      .string()
+      .optional()
+      .transform((raw, ctx) => {
+        const parsed = parseDeskTitle(raw ?? "");
+        if (parsed.ok) return parsed.title ?? BUILT_IN_TITLE;
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: TITLE_REFUSALS[parsed.reason] });
+        return z.NEVER;
+      }),
     // `POST /test/desk-session`, which signs a guest in without a code, for the e2e. auth's pattern. Refused in production.
     ENABLE_TEST_AUTH: z
       .string()

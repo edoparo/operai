@@ -4356,6 +4356,11 @@ Values are never written in the repository. Railway variables are unmanaged in `
 | 8 | Before the first guest | Bucket `activities` | CORS gains `https://desk.operai.welld.io` with the methods and headers it has for the shell (below) | Tickets are created and their files never arrive, in production only |
 | 9 | Before the first guest | people | The go-live items below are closed. Until then the portal is not opened and no guest is added | |
 
+**Optional, at any time:** `DESK_DEFAULT_TITLE` on `projects-api`, only if wellD wants the default title guests see to be other than "Service desk WellD"
+(US-10). Not a secret, and no other service or app holds it, so env-doctor has nothing to compare. Absent, empty or only spaces means "Service desk WellD". At most
+60 characters, with no line break or other control character (a trailing newline pasted with the value counts): a wrong value and the new deployment does not start,
+names the variable without printing the value, and Railway keeps the old one serving.
+
 Variables 3 to 6 are harmless to the code that runs before push 2. `SERVICE_CLIENT_ID`, `SERVICE_CLIENT_SECRET` and `NOTIFY_INTERNAL_URL` on `projects-api` are not new.
 `mise run env:doctor -- --env production --dir <resolved>` (one file per service, kept outside the repository) checks 2 to 6 on the real values; CI checks the committed
 templates only. It cannot check the order, the bucket, Vercel or DNS. `ENABLE_TEST_AUTH` is never set on production `projects-api` (it refuses to start).
@@ -4422,6 +4427,7 @@ If the cookie is not sent, stop: the fallback (`SameSite=Lax`) weakens the prote
 |---|---|
 | The address and the text of wellD's privacy notice (AC-3.11, D45). Without the address the portal's production build fails | management |
 | Resend's retention of delivered email metadata, a guest's address included (R6) | the owner of the meetings and hours sign-offs |
+| Two real emails to a mailbox wellD controls outside its own domains, with a desk titled `Città, "S&A" <Test> 🙂`: the access email and a sign-in code. In both the sender's address is the one of `RESEND_FROM`. The access email's sender name is that title, with `"`, `<`, `>` (and `\` and `@`) shown as their full-width look-alikes; header and footer show it as written. The code email carries the default title, never the desk's. Resend documents no more than `Name <address>`, so only a real send shows how it reads the rest (R26) | whoever does the release, with the first sign-in check above |
 
 `projects-api`'s sign-in limits are held in memory: it must stay at **one replica** (R5).
 
@@ -4432,7 +4438,9 @@ If the cookie is not sent, stop: the fallback (`SameSite=Lax`) weakens the prote
 
 - **`projects-api` and `desk-portal`:** redeploy the previous deployment; no variable has to be removed.
 - **`auth`:** before it goes back past push 1, a person takes `desk-tickets.write` out of `SERVICE_CLIENTS`, or the old `auth` does not start.
-- **`notify-api`:** redeploy the previous deployment; `DESK_PORTAL_URL` may stay.
+- **`notify-api`:** redeploy the previous deployment; `DESK_PORTAL_URL` may stay. **Never on its own to a deployment older than the desk's title (US-10) while the
+  `projects-api` that sends it stays** (R27): it refuses the `title` each desk email now carries, so no sign-in code leaves and nobody can sign in, and access emails
+  show `failed`. Roll `projects-api` back first.
 - A rollback undoes no migration.
 
 ### Local and e2e

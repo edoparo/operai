@@ -1,6 +1,9 @@
 /**
  * The desk as the manager routes answer it (specs/20261221-service-desk plan § API contracts `DeskView`; AC-1.1, AC-1.6).
  *
+ * `title` is the desk's own, `null` when it has none; `defaultTitle` is the deployment's, what its guests see while `title`
+ * is `null` (specs/20261221-service-desk-portal US-10, AC-10.2). The default is read for each answer and never stored.
+ *
  * `defaultAssignee.onProject` is `true`, `false`, or `null` when an attached team's members could not be read: unknown is not
  * nobody (specs/20261126-teams D3), so the card says "no longer on the project" of `false` only. The guests are the CURRENT entries (not removed, not
  * erased), by label. An address is personal data of a non-employee: it is in this answer for `projects:access` holders (the
@@ -8,6 +11,7 @@
  */
 
 import { z } from "@hono/zod-openapi";
+import { env } from "../lib/env";
 import { teamReader } from "../lib/teams";
 import type { Person } from "../lib/people";
 import { onProjectKnown } from "../projects/onProject";
@@ -76,6 +80,8 @@ export const DeskViewSchema = z.object({
   active: z.boolean(),
   activatedAt: z.string(),
   deactivatedAt: z.string().nullable(),
+  title: z.string().nullable(),
+  defaultTitle: z.string(),
   defaultAssignee: z.object({
     id: z.string(),
     name: z.string().nullable(),
@@ -108,6 +114,8 @@ export function toDeskView(
     active: row.active,
     activatedAt: row.activatedAt.toISOString(),
     deactivatedAt: row.deactivatedAt?.toISOString() ?? null,
+    title: row.title,
+    defaultTitle: env.DESK_DEFAULT_TITLE,
     defaultAssignee: { id: row.defaultAssigneeId, name: facts.assignee.name, onProject: facts.onProject },
     guests: guestsOf(row),
     version: row.version,
