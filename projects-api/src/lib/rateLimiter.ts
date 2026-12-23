@@ -213,3 +213,42 @@ export function resetTeamLimiters(): void {
 export function advanceTeamLimitersForTests(ms: number): void {
   testOffsetMs += ms;
 }
+
+// ─── The guests' sign-in windows (specs/20261221-service-desk-portal T8; plan § Security, "portal enumeration") ──────
+// Keys are a source address, a guest id or one constant: no limiter ever holds an email address.
+
+/** Code requests one source address may make per 10 minutes. */
+export const CODE_REQUEST_SOURCE_LIMIT = 20;
+/** Codes SENT to one guest per 10 minutes. */
+export const CODE_SENT_GUEST_LIMIT = 3;
+/** Codes SENT by the whole service per hour. Only a code that is about to be sent spends it (A21). */
+export const CODE_SENT_TOTAL_LIMIT = 600;
+/** Code entries one source address may make per 10 minutes. */
+export const VERIFY_SOURCE_LIMIT = 30;
+/** Distinct addresses remembered by a per-source window; past it new ones share one count. */
+const MAX_SOURCE_KEYS = 10_000;
+
+let signInOffsetMs = 0;
+const signInClock = (): number => Date.now() + signInOffsetMs;
+
+const signInWindow = (limit: number, windowMs: number, maxKeys?: number): RateLimiter =>
+  createSlidingWindowRateLimiter({ limit, windowMs, clock: signInClock, ...(maxKeys === undefined ? {} : { maxKeys }) });
+
+export const codeRequestSourceLimiter = signInWindow(CODE_REQUEST_SOURCE_LIMIT, 600_000, MAX_SOURCE_KEYS);
+export const codeSentGuestLimiter = signInWindow(CODE_SENT_GUEST_LIMIT, 600_000);
+export const codeSentTotalLimiter = signInWindow(CODE_SENT_TOTAL_LIMIT, 3_600_000);
+export const verifySourceLimiter = signInWindow(VERIFY_SOURCE_LIMIT, 600_000, MAX_SOURCE_KEYS);
+
+/** Tests: forgets every sign-in window and the clock offset. */
+export function resetSignInLimiters(): void {
+  codeRequestSourceLimiter.reset();
+  codeSentGuestLimiter.reset();
+  codeSentTotalLimiter.reset();
+  verifySourceLimiter.reset();
+  signInOffsetMs = 0;
+}
+
+/** Tests: moves the clock of every sign-in window forward. */
+export function advanceSignInLimitersForTests(ms: number): void {
+  signInOffsetMs += ms;
+}

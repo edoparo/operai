@@ -404,10 +404,23 @@ const PUBLIC = new Set(["GET /health", "GET /openapi.json", "GET /docs"]);
  */
 const SYSTEM = new Set(["GET /system/purchase-orders"]);
 
+/**
+ * The guests' routes (specs/20261221-service-desk-portal): no Operai token opens one, so the persona matrix below does not
+ * apply. Their own gate lives in src/desk/portal/*.test.ts; what is asserted here is the list itself, and that no user,
+ * whatever they hold, passes it. `POST /test/desk-session` is deliberately in no list: the test environment has
+ * `ENABLE_TEST_AUTH` off, so the app must not serve it.
+ */
+const PORTAL = new Set([
+  "GET /portal/v1/me",
+  "POST /portal/v1/sign-in/code",
+  "POST /portal/v1/sign-in/verify",
+  "POST /portal/v1/sign-out",
+]);
+
 const routes = [
   ...new Set(app.routes.filter((route) => route.method !== "ALL").map((route) => `${route.method} ${route.path}`)),
 ]
-  .filter((key) => !PUBLIC.has(key) && !SYSTEM.has(key))
+  .filter((key) => !PUBLIC.has(key) && !SYSTEM.has(key) && !PORTAL.has(key))
   .sort();
 
 const concrete = (path: string) => path.replace(/:[a-zA-Z]+/g, "some-id");
@@ -824,5 +837,19 @@ describe("authorization matrix: auth outage", () => {
 
   it("serves again once auth is back", async () => {
     expect((await call("GET", "/scope", { as: "admin" })).status).toBe(200);
+  });
+});
+
+describe("authorization matrix: the guests' routes", () => {
+  const served = () => app.routes.filter((r) => r.method !== "ALL").map((r) => `${r.method} ${r.path}`);
+
+  it("serves exactly the portal routes listed, and no test route", () => {
+    expect([...new Set(served().filter((key) => key.split(" ")[1]!.startsWith("/portal/")))].sort()).toEqual([...PORTAL].sort());
+    expect(served().filter((key) => key.split(" ")[1]!.startsWith("/test/"))).toEqual([]);
+  });
+
+  it.each(PERSONA_NAMES)("%s: an Operai token is not a guest session", async (persona) => {
+    const res = await call("GET", "/portal/v1/me", { as: persona });
+    expect({ status: res.status, code: res.json.code }).toEqual({ status: 401, code: "sign_in_required" });
   });
 });

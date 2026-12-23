@@ -33,22 +33,11 @@ import { withoutGuestData } from "../lib/withoutGuestData";
 import { isAllowedDomain } from "./allowedDomains";
 import { deskHeaders, deskNotFound, projectNotFound } from "./answers";
 import { GuestEntrySchema } from "./deskView";
+import { GuestEmailSchema } from "./guestEmail";
 
 const CHANGE = "changes to a desk's list";
 
 // ─── Wire shapes ─────────────────────────────────────────────────────────────
-
-/**
- * An address as it is stored: trimmed and lower-cased, printable ASCII (no space, one `@`, a dotted DNS-style domain), 3 to 254
- * characters. The ASCII rule keeps the stored form equal to what Postgres' `lower()` makes of it (the `desk_guest_email_shape`
- * CHECK), and an address that looks like a wellD one in another script is simply not a valid address here (plan § Security 1).
- * The messages never repeat the value.
- */
-const EMAIL = /^[\x21-\x3f\x41-\x7e]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/;
-const EmailSchema = z
-  .string()
-  .transform((value) => value.trim().toLowerCase())
-  .pipe(z.string().min(3, "Enter an email address").max(254, "That email address is too long").regex(EMAIL, "Enter a valid email address"));
 
 /** A name: trimmed, at most 120 characters, no control character; empty means none. */
 const NameSchema = z
@@ -58,7 +47,7 @@ const NameSchema = z
   .pipe(z.string().max(120, "The name is at most 120 characters"))
   .transform((value) => (value === "" ? null : value));
 
-const AddGuestSchema = z.object({ email: EmailSchema, name: NameSchema.optional() }).strict();
+const AddGuestSchema = z.object({ email: GuestEmailSchema, name: NameSchema.optional() }).strict();
 
 const GuestAddedSchema = z.object({ entry: GuestEntrySchema, version: z.number().int() });
 const GuestRemovedSchema = z.object({ version: z.number().int() });
@@ -122,10 +111,12 @@ export const deskGuestsRouter = new OpenAPIHono<{ Variables: AuthzVariables }>({
 deskGuestsRouter.openapi(addGuestRoute, async (c) => {
   const { id } = c.req.valid("param");
   const { email, name } = c.req.valid("json");
-  const project = await db.project.findUnique({
-    where: { id },
-    select: { entity: true, state: true, serviceDesk: { select: { id: true, active: true } } },
-  });
+  const project = await withoutGuestData(() =>
+    db.project.findUnique({
+      where: { id },
+      select: { entity: true, state: true, serviceDesk: { select: { id: true, active: true } } },
+    }),
+  );
   if (!project) throw projectNotFound();
   assertCanManage(c, project.entity);
   const desk = project.serviceDesk;
@@ -135,9 +126,10 @@ deskGuestsRouter.openapi(addGuestRoute, async (c) => {
   assertProjectOpen(project.state, CHANGE);
   if (!desk.active) throw deskInactive();
   if (isAllowedDomain(email, env.ALLOWED_SIGNUP_DOMAINS)) throw domainNotAllowed();
-  if (await db.serviceDeskEntry.findFirst({ where: { deskId: desk.id, removedAt: null, guest: { email } }, select: { guestId: true } })) {
-    throw alreadyListed();
-  }
+  const listed = await withoutGuestData(() =>
+    db.serviceDeskEntry.findFirst({ where: { deskId: desk.id, removedAt: null, guest: { email } }, select: { guestId: true } }),
+  );
+  if (listed) throw alreadyListed();
 
   const added = await withoutGuestData(() =>
     db.$transaction(async (tx) => {
@@ -189,19 +181,19 @@ deskGuestsRouter.openapi(addGuestRoute, async (c) => {
 
 deskGuestsRouter.openapi(removeGuestRoute, async (c) => {
   const { id, guestId } = c.req.valid("param");
-  const project = await db.project.findUnique({
-    where: { id },
-    select: { entity: true, state: true, serviceDesk: { select: { id: true } } },
-  });
+  const project = await withoutGuestData(() =>
+    db.project.findUnique({ where: { id }, select: { entity: true, state: true, serviceDesk: { select: { id: true } } } }),
+  );
   if (!project) throw projectNotFound();
   assertCanManage(c, project.entity);
   const desk = project.serviceDesk;
   if (!desk) throw deskNotFound();
   // Before `guest_not_listed`: on a closed project the answer says nothing of who is on the list (R-D32).
   assertProjectOpen(project.state, CHANGE);
-  if (!(await db.serviceDeskEntry.findFirst({ where: { deskId: desk.id, guestId, removedAt: null }, select: { guestId: true } }))) {
-    throw guestNotListed();
-  }
+  const current = await withoutGuestData(() =>
+    db.serviceDeskEntry.findFirst({ where: { deskId: desk.id, guestId, removedAt: null }, select: { guestId: true } }),
+  );
+  if (!current) throw guestNotListed();
 
   const removed = await withoutGuestData(() =>
     db.$transaction(async (tx) => {

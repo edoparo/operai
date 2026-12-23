@@ -21,6 +21,11 @@ export const TEST_ACTIVITIES_URL = "http://activities.test";
 /** estimai-api is faked by test-support/world.ts's fetch stub, at this origin (specs/20261103-projects-handoff). */
 export const TEST_ESTIMAI_URL = "http://estimai.test";
 
+/** The guests' portal origin (specs/20261221-service-desk-portal): the only origin `/portal/v1/*` answers with CORS. */
+export const TEST_DESK_PORTAL_URL = "https://desk.test";
+/** notify-api is faked by test-support/notifyEmailFake.ts, at this origin; only a test that injects a sender reaches it. */
+export const TEST_NOTIFY_URL = "http://notify.test";
+
 function testDatabaseUrl(): string {
   const url = new URL(process.env["DATABASE_URL"] ?? "postgresql://postgres:postgres@localhost:5435/projects_test");
   const name = url.pathname.replace(/^\//, "");
@@ -40,9 +45,11 @@ process.env["ALLOWED_SIGNUP_DOMAINS"] = "welld.ch,welld.it";
 process.env["CRM_INTERNAL_URL"] = TEST_CRM_URL;
 process.env["ESTIMAI_INTERNAL_URL"] = TEST_ESTIMAI_URL;
 process.env["ACTIVITIES_INTERNAL_URL"] = TEST_ACTIVITIES_URL;
-// The portal's own values (specs/20261221-service-desk-portal): unset, so a developer's real ones cannot leak into assertions.
-delete process.env["DESK_PORTAL_URL"];
-delete process.env["DESK_CODE_PEPPER"];
+// The portal's own values (specs/20261221-service-desk-portal): pinned, so a developer's real ones cannot leak into assertions.
+// The pepper is made here from a sentence that says what it is; it is no secret. The test session route stays off: a test that
+// needs it mounts it itself.
+process.env["DESK_PORTAL_URL"] = TEST_DESK_PORTAL_URL;
+process.env["DESK_CODE_PEPPER"] = Buffer.from("a test pepper, not a secret, 32+ bytes").toString("base64");
 delete process.env["ENABLE_TEST_AUTH"];
 // Unset: projects-api's own /system/* routes then refuse every request (fail closed); their tests
 // inject the audience they need. A developer's real value must not leak into assertions.

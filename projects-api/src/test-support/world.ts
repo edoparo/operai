@@ -4,7 +4,8 @@
  * system (auth's identity and app-access endpoints, auth's service-token endpoint, auth's
  * `GET /authz/users/holders`, crm-api's `/system/companies`, `/system/deals` and `/system/contacts`,
  * estimai-api's `/system/estimates/{id}/summary`; all but the first three are specs/20261103-projects-handoff;
- * activities-api's desk tickets are in ./activitiesFake.ts, specs/20261221-service-desk-portal), and a
+ * activities-api's desk tickets are in ./activitiesFake.ts and notify-api's guest emails in
+ * ./notifyEmailFake.ts, specs/20261221-service-desk-portal), and a
  * reset between tests. Every contact in here is synthetic (T18 L2).
  *
  * The environment is set by the `bun test` preload (./env.ts) before this module, or
@@ -13,7 +14,8 @@
 
 import { spyOn } from "bun:test";
 import { setupTestAuth } from "./testAuth";
-import { TEST_ACTIVITIES_URL, TEST_CRM_URL, TEST_ESTIMAI_URL, TEST_ISSUER } from "./env";
+import { TEST_ACTIVITIES_URL, TEST_CRM_URL, TEST_ESTIMAI_URL, TEST_ISSUER, TEST_NOTIFY_URL } from "./env";
+import { fakeNotifyEmails, resetNotifyEmailFake } from "./notifyEmailFake";
 import { fakeActivities, resetActivitiesFake } from "./activitiesFake";
 import type { ResolvedPermission } from "../authz/resolveClient";
 import type { Prisma } from "../lib/generated/prisma/client";
@@ -26,7 +28,11 @@ const { db } = await import("../lib/db");
 const { __resetAuthzCacheForTests } = await import("../auth/authz.middleware");
 const { __resetIdentityCacheForTests } = await import("../lib/identities");
 const { advanceTeamsClockForTests, resetTeamReaderForTests } = await import("../lib/teams");
-const { advanceTeamLimitersForTests, resetTeamLimiters } = await import("../lib/rateLimiter");
+const { advanceSignInLimitersForTests, advanceTeamLimitersForTests, resetSignInLimiters, resetTeamLimiters } = await import(
+  "../lib/rateLimiter"
+);
+const { resetEmailSenderForTests } = await import("../lib/notifyEmail");
+const { __resetPortalForTests, advancePortalClockForTests } = await import("../desk/portal/runtime");
 
 export { app, db };
 export { activities } from "./activitiesFake";
@@ -505,6 +511,8 @@ export async function attachTeam(projectId: string, teamId: string): Promise<voi
 export function advanceTime(ms: number): void {
   advanceTeamsClockForTests(ms);
   advanceTeamLimitersForTests(ms);
+  advanceSignInLimitersForTests(ms);
+  advancePortalClockForTests(ms);
 }
 
 const strictTeamIds = /^[A-Za-z0-9_-]{1,64}$/;
@@ -636,6 +644,7 @@ spyOn(globalThis, "fetch").mockImplementation((async (url: unknown, init?: Reque
     return fakeEstimaiSummary(id, authorization);
   }
   if (href.startsWith(`${TEST_ACTIVITIES_URL}/system/`)) return fakeActivities(new URL(href), init, SERVICE_JWT);
+  if (href === `${TEST_NOTIFY_URL}/system/emails`) return fakeNotifyEmails(init, SERVICE_JWT);
   return realFetch(url as string, init);
 }) as typeof fetch);
 
@@ -721,9 +730,15 @@ export async function call(method: string, path: string, options: CallOptions = 
 /** Puts the world back to its start: the tables (children first), caches, switches and fakes. */
 export async function resetWorld(): Promise<void> {
   resetActivitiesFake();
+  resetNotifyEmailFake();
+  resetEmailSenderForTests();
+  __resetPortalForTests();
+  resetSignInLimiters();
   // a desk, its list and its guests hold RESTRICT keys on the project: they go first (specs/20261221-service-desk)
   await db.serviceDeskEntry.deleteMany();
   await db.serviceDesk.deleteMany();
+  await db.guestSignInCode.deleteMany();
+  await db.guestSession.deleteMany();
   await db.deskGuest.deleteMany();
   await db.attachedTeam.deleteMany();
   await db.projectTermsPosition.deleteMany();
