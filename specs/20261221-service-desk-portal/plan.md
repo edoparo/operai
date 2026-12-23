@@ -7,7 +7,7 @@ approved: 2026-12-23
 
 # Plan: Service desk portal: a guest signs in, sees their desk and opens tickets
 
-Spec: `specs/20261221-service-desk-portal/spec.md` (40 ACs since D45, 2026-12-23). Ledger: `../20261221-service-desk/ledger.md`.
+Spec: `specs/20261221-service-desk-portal/spec.md` (51 ACs since D50 and D51, 2026-12-23). Ledger: `../20261221-service-desk/ledger.md`.
 Design: `design.md`.
 Branch `feat/service-desk-portal`, on top of `feat/service-desk` (the base, built, pull request 15 open on 2026-12-23). The plan
 was drafted before the base was built and was checked against the built code on 2026-12-23 (§ Changes since the draft).
@@ -18,6 +18,10 @@ was drafted before the base was built and was checked against the built code on 
 **Amended again on 2026-12-23** with what the design and the first tasks established. These changes carry a task's id: `R-T7` is what
 T7 established, and a point of the design carries the task that builds it. No acceptance criterion changes (§ Amendments after the
 design and the first tasks).
+
+**Amended a third time on 2026-12-23** for the title guests see (US-10, D50, D51; 40 to 51 criteria), after most of the feature was
+built (T1 to T22, T26 and T27). The whole change is told in one place, **§ The title guests see (US-10)**, which can be read on its
+own. The other sections were corrected to match it, and point to it with "US-10".
 
 One of four plans split on 2026-12-21 from the single S1 plan reviewed at gate 2 (D31). The design is unchanged. The base plan
 (`../20261221-service-desk/plan.md`) holds the desk, the list, the guest identity and wellD-side tickets. This plan holds the
@@ -61,7 +65,7 @@ on that route. A ticket a guest or an application opens has no author, and a fil
 
 The **portal** is a new standalone frontend, `desk-portal`. It is a Vite + React app on its own Vercel project and domain. It is
 not a remote and not inside the shell (A4). It compiles `@operai/ui` itself and serves its own fonts (D44, R-G1). Every page
-carries the name "Service desk by wellD" and a link to wellD's privacy notice (AC-3.11, R-G10).
+carries a title, the desk's own or the default one (US-10), and a link to wellD's privacy notice (AC-3.11, R-G10).
 
 **operai-ui** gains a few optional members the portal and the ticket drawer need, and its font import is split from its rules
 (R-G1, R-G3, R-G7, R-G8, R-G12). With none of them used, every screen looks and behaves as today.
@@ -76,12 +80,12 @@ auth does **not** learn about guests.
 
 | Component | Change | groma / owner id |
 |---|---|---|
-| `projects-api` | `src/desk/portal/*` (sign-in, codes, sessions, portal API), `src/desk/deskTickets.ts` (the desk-ticket path, activities-api client), access email on add, `src/desk/desk.contacts.ts` (the client's CRM contacts for the add form), `src/lib/sourceAddress.ts`, `src/lib/withoutGuestData.ts` (moved out of `desk.guests.ts`, R-N10), `src/lib/rateLimiter.ts` (a cost per attempt and the guest write limits, R-B6), `src/lib/{env,serviceToken}.ts`, `src/index.ts` (CORS, body size); 1 migration | projects-api (`groma/` not present in the tree: no ids to cite) |
+| `projects-api` | `src/desk/portal/*` (sign-in, codes, sessions, portal API), `src/desk/deskTickets.ts` (the desk-ticket path, activities-api client), access email on add, `src/desk/desk.contacts.ts` (the client's CRM contacts for the add form), `src/lib/sourceAddress.ts`, `src/lib/withoutGuestData.ts` (moved out of `desk.guests.ts`, R-N10), `src/lib/rateLimiter.ts` (a cost per attempt and the guest write limits, R-B6), `src/lib/{env,serviceToken}.ts`, `src/index.ts` (CORS, body size), a desk's title and the default one (`src/desk/deskTitle.ts`, US-10); 2 migrations | projects-api (`groma/` not present in the tree: no ids to cite) |
 | `activities-api` | Nullable author for tickets, file uploader may be a guest, `ActivityView.author` and `FileView` for those, new `src/system/deskTickets.routes.ts`, the closed description schema `src/files/editorDoc.ts` (R-B5), `src/index.ts` (body size, R-B2), `src/lib/storage.ts` (a time limit on HEAD and DELETE, R-B3), the notification actor as a person's name or `{en, it}` (R-T3); 1 migration | activities-api |
-| `notify-api` | Templates `desk_access` and `desk_sign_in_code`, an `EMAIL_TEMPLATE_POLICY` entry for each with `keepAddress: false` (no address and no provider text stored, R-N4), `email_delivery.to` nullable, `DESK_PORTAL_URL`; 1 migration | notify-api |
+| `notify-api` | Templates `desk_access` and `desk_sign_in_code`, an `EMAIL_TEMPLATE_POLICY` entry for each with `keepAddress: false` (no address and no provider text stored, R-N4), `email_delivery.to` nullable, `DESK_PORTAL_URL`; the title as sender name, header and footer of the two (`src/channels/senderName.ts`, US-10); 1 migration | notify-api |
 | `auth` | `KNOWN_SERVICE_SCOPES += desk-tickets.write`; `DOCUMENTED_CLIENT_SCOPES["projects-api"] += emails.send desk-tickets.write` | auth |
-| `projects-ui` | Desk card: access-email result, CRM contact field in the add dialog (R-G14); TaskDrawer: guest-visibility note, null author, and "From a guest" on an attachment a guest uploaded (R-G7, R-T16); `activitiesApi.ts` types; strings en/it | projects-ui |
-| `desk-portal` (new) | Sign-in (email, code), desk switcher, a desk's tickets (open / done), one ticket, new ticket, edit own open ticket; own fonts and content policy (R-G1, R-G8); name and privacy link on every page (R-G10); en/it | new app |
+| `projects-ui` | Desk card: access-email result, CRM contact field in the add dialog (R-G14), the Title section and its dialog (US-10); TaskDrawer: guest-visibility note, null author, and "From a guest" on an attachment a guest uploaded (R-G7, R-T16); `activitiesApi.ts` types; strings en/it | projects-ui |
+| `desk-portal` (new) | Sign-in (email, code), desk switcher, a desk's tickets (open / done), one ticket, new ticket, edit own open ticket; own fonts and content policy (R-G1, R-G8); the title (US-10) and the privacy link on every page (R-G10); en/it | new app |
 | `operai-ui` | `src/styles/tokens.css` split into the font import and `tokens.core.css` (R-G1), with the path two tests of inventory-ui and admin-ui read (R-T13); `AttachmentItem` gains optional `note` (R-G7) and `removable`, and `DeferredFile` optional `removable` (R-G3); `RichTextEditor` and `RichTextFilesField` gain optional `injectStyles` (R-G8); `Menu` scrolls when taller than the window (R-G12) | @operai/ui |
 | `shell` | No source change. Rebuilt from the release commit: remotes take the library's components and the one stylesheet from it | — |
 | infra | `lerna.json`, `mise.toml` dev tasks, `tools/env-doctor/manifest.ts` + production templates, `.github/workflows/changeset-check.yml` paths, `shell/playwright.config.ts` (portal preview `5188`), activities bucket CORS (`infra/README.md` § activities-api), Vercel project + DNS `desk.operai.welld.io`, `desk-portal/vercel.json` CSP, `scripts/check-single-replica.ts` (R-B6). **No new Railway service** (`.railway/railway.ts` unchanged) and **no new compose service** | — |
@@ -193,7 +197,7 @@ ADR candidate C5.
 **P8 (portal half). The access email.** An entry added to an active desk gets `desk_access` once, after the commit (AC-2.4). A
 removed entry added back is re-opened in place (base plan) and gets the access email again. Reactivating a desk sends no email
 (AC-1.9). The base already refuses adds to a deactivated desk (409 `desk_inactive`), so every entry added from this plan on got
-its email when it was added. Entries added before this plan shipped did not: Risks R11.
+its email when it was added. Entries added before this plan shipped did not: Risks R11. The email carries the desk's title (US-10).
 
 **P15. A CRM contact fills the add form; the server never links the two (D41, D42).** Two reads on projects-api, through the
 contact client that already serves a purchase order's referent (`src/lib/crm.ts`, scope `crm.contacts.read`). The add itself does
@@ -356,6 +360,10 @@ Notes:
 - Expired codes and sessions are deleted for a guest when that guest signs in again. A row that remains is inert because every
   check compares `expiresAt`. There is no sweep (ADR 20260714-invitation-lifecycle-derived-expiry-state).
 
+### projects-api: migration `20261223140000_service_desk_title` (US-10)
+
+After the built `20261223130000_desk_guest_sign_in`. One nullable column on `service_desk`; its SQL is in § The title guests see.
+
 ### activities-api: migration `<timestamp>_desk_ticket_authors` (after the base's `20261221120000_desk_tickets`)
 
 ```sql
@@ -430,6 +438,11 @@ POST   /projects/{id}/desk/guests                {email, name?}                 
   uses the same function, and notify-api accepts the same shape for these emails (R-T2, § notify-api). Entries already stored are
   not changed.
 
+### projects-api: `GET`, `POST` and `PATCH /projects/{id}/desk` (base routes) gain the title (US-10)
+
+`DeskView` gains `title: string | null` (the desk's own) and `defaultTitle: string`. `PATCH` takes `title?: string | null`. `POST`
+does not take it (400, A29). The contract is in § The title guests see.
+
 ### projects-api: the client's CRM contacts for the add form (`src/desk/desk.contacts.ts`, user JWT)
 
 ```
@@ -452,6 +465,7 @@ GET /projects/{id}/desk/contacts/{contactId}    → 200 {name, email: string | n
 POST /portal/v1/sign-in/code     {email}            → 202 {"sent": true}            (always; floor 400 ms)
 POST /portal/v1/sign-in/verify   {email, code}      → 200 {desks: PortalDesk[]} + Set-Cookie | 401 sign_in_failed (one body)
 POST /portal/v1/sign-out                            → 204 + expired cookie          (no session: still 204)
+GET  /portal/v1/title                               → 200 {title: string}           (the default title; no session asked, US-10)
 GET  /portal/v1/me                                  → 200 {email, desks: PortalDesk[]} | 401 sign_in_required | 403 no_desk (AC-3.9)
 GET  /portal/v1/desks/{deskId}/tickets?state=open|done&cursor=&limit=≤50  → 200 {items: PortalTicketSummary[], nextCursor: string|null}
 POST /portal/v1/desks/{deskId}/tickets              NewTicket → 201 {ticket: PortalTicket, uploads: Upload[]} | 200 the same shape (same ticketId again) | 409 id_taken   (R-G4)
@@ -466,6 +480,7 @@ DELETE /portal/v1/desks/{deskId}/tickets/{ticketId}/files/{fileId}            �
 
 ```ts
 type PortalDesk = { id: string; name: string /* the project's name */;
+                    title: string /* what guests see: the desk's own title, else the default (US-10) */;
                     acceptsTickets: boolean /* the desk is active and the project is neither closed nor cancelled (R-G2) */ };
 type Owner = { kind: "guest"; name: string | null; email: string }   // AC-4.3
            | { kind: "former" }                                      // the guest was erased: AC-9.2 (erasure plan)
@@ -746,8 +761,9 @@ editor with every node and mark must pass, so an editor that gains a node fails 
 desk_access:       { callers: ["system:projects-api"], keepAddress: false },
 desk_sign_in_code: { callers: ["system:projects-api"], keepAddress: false },
 // emails.schemas.ts: two members of SendEmailRequestSchema's union, each with its closed `data`
-desk_access       data: z.strictObject({ deskName: z.string().min(1).max(200) })
-desk_sign_in_code data: z.strictObject({ code: z.string().regex(/^\d{8}$/), validMinutes: z.literal(10) })
+desk_access       data: z.strictObject({ deskName: z.string().min(1).max(200), title: DeskTitle.optional() })
+desk_sign_in_code data: z.strictObject({ code: z.string().regex(/^\d{8}$/), validMinutes: z.literal(10), title: DeskTitle.optional() })
+// DeskTitle = z.string().min(1).max(120): wide enough for every title projects-api accepts (US-10)
 ```
 
 - Both are addressed by `to`: neither sets `allowRecipientId`, so a `recipientId` is a 400, as for every other template.
@@ -759,7 +775,7 @@ desk_sign_in_code data: z.strictObject({ code: z.string().regex(/^\d{8}$/), vali
 - Both templates are Italian first, then English, in one body and one subject: "Accesso al service desk / Access to the service
   desk" and "Il tuo codice / Your sign-in code" (AC-2.4, AC-8.2).
 - The link is built by notify-api from its own `DESK_PORTAL_URL`. The caller never sends a URL (ADR 20261117 notify policy).
-- `deskName` is escaped and clipped.
+- `deskName` is escaped and clipped. `title` is escaped and never clipped. It is also the sender name (US-10).
 - Idempotency keys: `desk-access:<deskId>:<guestId>:<addedAt epoch ms>` and `desk-code:<codeId>`. No address appears in either.
 - notify-api logs only template, caller and status.
 - **No `DESK_PORTAL_URL` (R-B7):** a `desk_*` template answers 200 `{status: "skipped", reason: "not_configured"}`, as
@@ -777,6 +793,7 @@ desk_sign_in_code data: z.strictObject({ code: z.string().regex(/^\d{8}$/), vali
 | projects-api | `DESK_PORTAL_URL` | Exact origin of the portal, with no path and no final slash. `https`, or `http` only on a loopback host (`localhost`, `127.0.0.1`): `http://localhost:5188` locally. The rule is the same in production, because the compose service runs as production (R-T7). The portal CORS origin. **Required at start in production** |
 | projects-api | `DESK_CODE_PEPPER` | **Secret**, ≥ 32 bytes in standard base64 (`openssl rand -base64 32`); the URL-safe alphabet is refused (R-T7). Only in the uncommitted `projects-api/.env` locally. **Required at start in production**. Elsewhere, absence makes sign-in answer 503 `desk_unconfigured` |
 | projects-api | `ENABLE_TEST_AUTH` | auth's pattern, new on this service. When `true` and not production, `POST /test/desk-session {email}` mints a guest session for the e2e. Refused at startup in production |
+| projects-api | `DESK_DEFAULT_TITLE` | **Optional** (US-10). The default title. Absent, empty or only spaces: "Service desk WellD". A value that breaks the title rule stops the start, naming the variable and the rule, never the value. No other service or app holds it, so there is nothing for env-doctor to compare |
 | notify-api | `DESK_PORTAL_URL` | Same value as projects-api's (`SHARED_VARS`). Optional at start: without it a `desk_*` template is `skipped` / `not_configured` (R-B7) |
 | desk-portal | `VITE_PROJECTS_API_URL` | Build-time, public. The build fails without it |
 | desk-portal | `VITE_PRIVACY_NOTICE_URL` | Build-time, public. The https address of wellD's privacy notice, linked on every page (AC-3.11, R-G10). **Every build fails without a valid https URL**, so no page can go out without the link. `ui:check`, the `dev` tasks and the e2e pass `https://example.invalid/privacy`, and a production build refuses that host. The real address and text come from management (§ Go-live items) |
@@ -819,6 +836,7 @@ env-doctor (`tools/env-doctor/manifest.ts` and `templates/production/*.env`):
     with the list closed it closes the dialog, as in every dialog.
 - **Desk card** (base): after Add, the `accessEmail` result; on `failed`, "the access email could not be sent; remove and add
   again to retry".
+- **Desk card, Title section** (US-10, design W5): the title guests see, with **Change** for a manager.
 - **TaskDrawer** on a ticket:
   - a note: "The desk's guests see this ticket's title, description and files";
   - a ticket without an author shows its owner and no author; an attachment a guest uploaded shows "From a guest" after its size,
@@ -836,7 +854,8 @@ env-doctor (`tools/env-doctor/manifest.ts` and `templates/production/*.env`):
 - Sign out.
 - Every string is en/it.
 - No Operai chrome and no link into Operai (AC-3.10).
-- **The frame of every page (AC-3.11, R-G10).** The header shows the name "Service desk by wellD", not translated. The footer links
+- **The frame of every page (AC-3.11, R-G10).** The header shows the title, not translated: the desk's on a desk's pages, else the
+  default (US-10, § The title guests see). The footer links
   "Privacy notice" / "Informativa sulla privacy" to `VITE_PRIVACY_NOTICE_URL`, in a new tab, `rel="noreferrer"`. `PortalFrame` is the
   root route's component, so the sign-in, no-access, not-found and error pages have it too.
 - **New ticket is offered only when the desk's `acceptsTickets` is true (R-G2).** The server still refuses by itself.
@@ -869,6 +888,227 @@ type RichTextFilesFieldProps = { /* as today */ injectStyles?: boolean };
   arrow keys reach the last desk, because focus scrolls it into view.
 - An older live shell ignores `note` and `removable`: the ticket drawer works, without the words "From a guest", until the shell is
   rebuilt.
+
+---
+
+## The title guests see (US-10)
+
+Added on 2026-12-23 (D50, D51, A28 to A32; AC-10.1 to AC-10.11, and AC-2.4, AC-3.11, AC-8.2 as changed). It changes code that is
+built: the fixed name "Service desk by wellD" (T17, T27) becomes a title. This section is complete in itself. Looks, words and
+states are `design.md` (W5 and § Which title, when).
+
+### In short
+
+- A desk may have a title of its own, in one new nullable column of projects-api. A project manager sets it in the Desk card.
+- The **default title** is known to projects-api only. The portal asks projects-api for it. notify-api is given the title with each
+  email.
+- A desk's own title leaves projects-api by three ways only: the desk's routes for colleagues, `/me` and `verify` for a guest
+  listed on that active desk, and the access email.
+- No new service, no new push, no variable that must be set.
+
+### Where the default title lives
+
+**In projects-api, in the optional variable `DESK_DEFAULT_TITLE`, and nowhere else.** `src/lib/env.ts` passes it through the title rule
+below. Absent, empty or only spaces gives "Service desk WellD"; a value the rule refuses stops the start (A28). It is not one of the
+`PRODUCTION_DESK_KEYS`, so what is deployed today keeps starting without it.
+
+- **The portal asks for it:** `GET /portal/v1/title`, the only new route. It needs no session, reads no database, and answers the
+  same constant to everyone. The portal asks at start, at the same time as `/me`. The sign-in page can only appear after `/me` has
+  answered, so the title is normally there by then and the question adds no wait of its own.
+- **notify-api is told it** in the `data` of the code email, and in that of the access email when the desk has no title of its own.
+- **"Service desk WellD" is also written, as a last resort, in the portal** (`desk-portal/src/lib/title.ts`, and `<title>` of `index.html`)
+  **and in notify-api** (for a caller that sends no title). These are constants of the spec, not settings. On a deployment that sets
+  no default, every place shows the same words in every case.
+- **What remains (R28).** On a deployment that does set another default, the portal shows "Service desk WellD" while projects-api
+  cannot be reached, and in the browser tab until the first answer. Nobody sets one today.
+
+*Rejected:*
+- **A build variable of the portal, held equal to the server's by env-doctor** (what the design assumed). Two settings, in Vercel and
+  in Railway, changed at different moments: until both are changed and the portal rebuilt, the sign-in page and the email it sends
+  show different names, and nothing fails. env-doctor sees it only when a person runs it on real values; CI reads only templates. It
+  would close R28, and it can be added later without changing anything here.
+- **The default title inside the refusals of `/me`.** It would need no route, but it puts a changing member in answers that are
+  compared byte for byte, and a `/me` that fails would leave the portal without it.
+- **A column with the default written on each desk.** A changed setting would not reach the desks that have no title of their own.
+
+### The title rule (`projects-api/src/desk/deskTitle.ts`)
+
+```ts
+export const BUILT_IN_TITLE = "Service desk WellD";
+export const TITLE_MAX = 60;                                   // Unicode code points: [...text].length
+const REFUSED = /[\p{Cc}\p{Cs}\u2028\u2029]/u;                 // tested on the raw value, before trimming
+/** `title: null` = none (empty or only spaces). */
+export function parseDeskTitle(raw: string):
+  | { ok: true; title: string | null }
+  | { ok: false; reason: "character" | "too_long" };
+```
+
+In this order: a refused character anywhere, then `trim()`, then empty is "none", then the count. One function serves the setting and
+`PATCH`. Nothing is cut, replaced or normalised.
+
+- **Which control characters.** All of Unicode's (`Cc`): `\x00` to `\x1f`, `\x7f`, **and `\x80` to `\x9f`**, with U+2028 and U+2029.
+  AC-10.4 says "a line break or another control character", and three of these are line breaks (U+0085, U+2028, U+2029). A guest's
+  name lets them through today; that is not changed here. Half a surrogate pair (`Cs`) is no character and cannot be stored.
+- **What counts as 60.** Code points, not `.length`. `.length` counts an emoji twice, so a title of 60 emoji would be refused against
+  AC-10.4. Postgres's `char_length` counts the same way. A30 takes from a guest's name the trimming and the control characters; its
+  120 is counted by `.length`, and stays so.
+- **Characters that reverse the reading direction** (U+061C, U+200E, U+200F, U+202A to U+202E, U+2066 to U+2069) are accepted and
+  stored, since AC-10.4 accepts "any other characters". The portal and the Desk card isolate the title with `<bdi>`. **The two emails
+  leave them out**, in all three places: a mail program shows the address right after the sender's name, and an unclosed override
+  would show it reversed. They have no shape of their own, so no visible character is lost. Only these are left out:
+  `stripControlsAndBidi`, used for the desk's name, removes every format character and would split joined emoji.
+- **A title of invisible characters only** (a zero-width space) is accepted, as the spec says, and shows as nothing. The plan does not
+  add a refusal the spec excludes. It is reported as drift with a proposed sentence; if the sentence is approved, it is one more line in
+  this function, and no other place changes.
+
+### Data (`projects-api`, migration `20261223140000_service_desk_title`)
+
+```sql
+ALTER TABLE "service_desk" ADD COLUMN "title" TEXT;                          -- NULL: no title of its own
+ALTER TABLE "service_desk" ADD CONSTRAINT "service_desk_title_length"
+  CHECK ("title" IS NULL OR char_length("title") BETWEEN 1 AND 60);
+```
+
+`ServiceDesk` in `schema.prisma` gains `title String?`. No row is rewritten and no title is made up for an existing desk. The code
+before it does not notice the column, so a rollback of projects-api needs nothing and loses no title. `migration.purchaseOrder.test.ts`
+lists the migrations and changes with it. *Rejected:* the empty string for "none", which would be a second way to say it.
+
+### Contracts
+
+**Colleagues (projects-api, user JWT):**
+
+```
+GET   /projects/{id}/desk      → DeskView
+POST  /projects/{id}/desk      unchanged; a `title` member is 400 validation_failed (A29)
+PATCH /projects/{id}/desk      {active?, defaultAssigneeId?, title?: string | null}  + If-Match → 200 DeskView + ETag
+
+DeskView gains:  title: string | null     // the desk's own; null = none
+                 defaultTitle: string     // the deployment's; what guests see while `title` is null
+```
+
+- `title` as `null`, `""` or only spaces removes the desk's title. At least one member must be present, as today.
+- Refused title: 400 `validation_failed` with `field: "title"`, the title not repeated in the answer. Nothing is written.
+- Everything else is the desk's `PATCH` as it is: 403 `forbidden` / `out_of_scope`, 404, 428 without `If-Match`, 409
+  `project_not_open` before 409 `version_conflict`, the state checked again under `lockProjectOpen`, `version` one higher.
+- **`deactivationOnly` in `desk.routes.ts` must also ask that `title` is absent.** Today it reads `active === false` and no
+  `defaultAssigneeId`; left so, `{active: false, title: "x"}` would change the title on a closed project, against AC-10.6.
+- A deactivated desk of an open project takes a title. Activation, deactivation and reactivation do not touch it.
+
+**Guests (projects-api, `/portal/v1/*`):**
+
+```
+GET /portal/v1/title  → 200 {title: string}          no session; the default title, always; no-store, the portal's CORS
+PortalDesk gains        title: string                 in GET /me and POST /sign-in/verify: the desk's own, else the default
+```
+
+`guestDeskRows` (`src/desk/portal/desks.ts`) is the one place that reads a desk for a guest. It already reads only current entries on
+active desks, so AC-10.11's last sentence holds by its query. The project's name stays in `name`. No other portal route answers a title.
+
+**notify-api, `POST /system/emails`:** `data` of `desk_access` is `{deskName, title?}` and of `desk_sign_in_code` `{code, validMinutes, title?}`.
+`title` is a string of 1 to 120 UTF-16 units: enough for every title projects-api accepts, so notify-api never refuses one, and still
+bounded. projects-api always sends it. Absent: "Service desk WellD".
+
+- **Access email:** the title comes from the `UPDATE … RETURNING` that ends the add's transaction (`desk.guests.ts` selects `version`
+  there today, and now `title` too). The desk's row is locked at that moment, so the email carries the title the desk has when it is
+  sent (AC-10.8), not the one read before the lock. A later change sends nothing.
+- **Code email:** `requestCode` sends the default. It knows the guest and no desk, and stays so (AC-10.9).
+- Both emails: header, footer and sender name show the title once each, whole, escaped, not translated. `EmailFrame.brand` carries it.
+  With a `brand`, the header cell and the brand line let a long word break. `DESK_BRAND` becomes the last-resort constant.
+- The title is written in no log line and no key of notify-api.
+
+### The sender name (`notify-api/src/channels/senderName.ts`, D50)
+
+Today `sendEmail` posts `from: env.RESEND_FROM`, which may be `address` or `Name <address>`. `EmailSendInput` and `SendEmailInput` gain an
+optional `senderName`, set by the route for the two `desk_*` templates only. Absent: `from` is `RESEND_FROM`, byte for byte, as for every
+other email. Present:
+
+1. **The address** is what stands between the last `<` and a final `>` of `RESEND_FROM`, else the whole value, trimmed. A name already in
+   the setting is dropped. If that is not exactly one address, `RESEND_FROM` is used unchanged, with one log line that does not hold it:
+   a setting that works today must not stop working.
+2. **The name** loses every control character and line separator (the receiver does not rely on the sender's rule) and the direction
+   characters above. Then five characters are replaced by their full-width twins: `"` ＂, `\` ＼, `<` ＜, `>` ＞, `@` ＠. An empty name
+   gives the address alone.
+3. **The result** is `Name <address>` when the name is only letters, digits and spaces (the form Resend documents; the default title is
+   one), else `"Name" <address>`.
+
+**Why no title can change the address or add a recipient or a header.** After step 2 the name holds no line break, no quote, no
+backslash, no angle bracket and no at sign. So the whole string has exactly one `@`, one `<` and one
+`>`, all from notify-api's own setting, and quotes only at its two ends. Whatever way a reader splits it, also at a comma inside the
+quotes, there is no second address to find. The recipient is another member of the JSON body and is not built from the title. Tried on
+300 000 random hostile titles on 2026-12-23: none broke it; the same property is a test.
+
+*Rejected:*
+- **Escaping with backslashes, as the mail standard has it.** The safety would rest on how Resend reads them, which it does not
+  document, and a `from` it refuses would silently stop every access email of that desk.
+- **Encoding the name ourselves (`=?UTF-8?…?=`).** If Resend encodes too, guests read the code instead of the name.
+- **Refusing the five characters when the title is saved.** AC-10.4 accepts them.
+- **A sender name any caller may send.** Then every service with `emails.send` could mail under any name.
+
+The five replacements are seen only in the sender name; pages, header and footer show the title as written. AC-10.3 says "shown as
+written" without an exception for a sender name, so this is a reading of it, reported as such.
+
+### The portal
+
+- `SessionProvider` asks `/title` with the first `/me`, and again with each later `/me` until it has been answered once. A failure, a 404
+  (an older projects-api) or 5 s without an answer gives the last-resort constant. While it is not yet known, the header is empty (design)
+  and the tab keeps what `index.html` has. Nothing is stored in the browser.
+- `DeskShell`, once it has found the desk in `/me`, tells the frame that desk's title, and takes it back when it leaves the page (in a layout
+  effect, so no page is painted with the wrong one). `PortalFrame` and `useTabTitle` read it from there. So only a desk page that is
+  really shown can show a desk's title: not an address, not a "not found" under `/d/{id}/…`, not "desk not available".
+- While a page restored by Back or Forward asks `/me` again (`checking`), the header is empty and the tab has the default.
+- Signing in again over a form (S8) leaves the page mounted, so its title stays.
+- `/me` is read on entering each desk page, as built (`DeskShell`). Two more reads are needed for AC-10.10: on the change between **Not
+  done** and **Done** (`DeskPage`) and on **Edit** (`TicketPage`), which stay on the same page. A read never unmounts a form.
+- A desk without `title` in the answer (an older projects-api) shows the default.
+- `frame.product` leaves both string catalogs. The title is text: `<bdi>`, never HTML, never a link.
+
+### When the two sides are not the same version
+
+One push deploys the services in no fixed order. No guest exists before the whole service desk is out (D40), so each row is a matter of
+minutes, seen by nobody outside.
+
+| New | Still old | What happens |
+|---|---|---|
+| notify-api | projects-api | no `title` in `data`: both emails say "Service desk WellD" |
+| projects-api | notify-api | `title` is an unknown member: 400. The access email is `failed` and the card says so; a code is not sent (`desk.sign_in_not_sent`). See R27 for a later rollback of notify-api alone |
+| projects-api | projects-ui, portal | they ignore the new members; the portal shows the old fixed name |
+| projects-ui | projects-api | no `defaultTitle`: no Title section, the rest of the card as today |
+| portal | projects-api | `/title` is 404 and desks have no `title`: "Service desk WellD" everywhere |
+
+`title` is optional in notify-api for the first row and for a rollback of projects-api. *Rejected:* requiring it, which would turn that
+rollback into "nobody can sign in".
+
+### What proves AC-10.11
+
+- **`projects-api/src/desk/portal/portal.title.test.ts`.** Desks are given a title found nowhere else. The test takes every
+  `/portal/v1/*` route from the assembled app, not from a list, and fails if one has no case, so a later route cannot be forgotten. Each
+  is called with no cookie, a made-up one, an expired session, a signed-out session, the session of an erased guest and that of a guest
+  removed from the only desk. No status, body or header holds the title. `sign-in/code` for a listed, an unlisted and an over-limit
+  address, and `verify` with a wrong code, answer the same bytes as before the desk had a title.
+- **Same file, signed in.** A guest of desk A meets desk B's title in no answer, on any route, with B's id in the path; nor that of a
+  deactivated desk, nor of a desk they were removed from.
+- **Same file, the emails.** The `data` the fake notify-api receives for a code never holds a desk's title, also when the guest's only
+  desk has one; that for desk A's access email holds A's only.
+- **`desk-portal/src/router.test.tsx`.** Signed out, at the address of every desk page, the header and `document.title` hold the default.
+  After a sign-out and on a restored page, the title of the desk just left is in neither. `boundaries.test.ts` already holds that only
+  the language is stored.
+
+### How the design fits
+
+The plan meets what `design.md` asks of it (its § Gaps), with these differences, for the designer to take over. Neither the copy nor a
+screen changes:
+
+1. The default title is not a build setting: the portal asks `/portal/v1/title`. So "default, at once" on the sign-in page means "as soon
+   as `/title` has answered, and the built-in title if it does not", and `index.html` has the built-in title.
+2. The dialog counts characters, not `.length`: 60 emoji fit, and `{n}` is that count. "As for a guest's name today" is true of the
+   control characters and the trimming only, and the dialog refuses `\x80` to `\x9f`, U+2028 and U+2029 as well.
+3. A page that breaks while drawing shows the default title, since the desk page is gone (AC-10.9), not what the header had.
+4. The emails leave out the direction characters.
+
+### Built on, and what changes in it
+
+T17 (frame, tab), T18 (`/me`, desks), T21 (Edit), T27 (`brand`), T8 and T9 (`PortalDesk`, code and access emails), T15 (Desk card). T12's
+routes answer no title and do not change; the AC-10.11 test calls them.
 
 ---
 
@@ -905,7 +1145,7 @@ type RichTextFilesFieldProps = { /* as today */ injectStyles?: boolean };
 | AC | Level | Test file : what proves it |
 |---|---|---|
 | AC-1.7 | integration | `portal.gate.test.ts`: deactivate → next desk request 404 `desk_not_found`, `/me` 403 `no_desk` when last |
-| AC-2.4 | integration | `desk.guests.test.ts`: fake notify receives `desk_access` with `deskName`, `to`, no URL in data; answer `accessEmail` `sent` / `failed` / `skipped`, `skipped` also when notify answers `not_configured` (R-B7); a re-opened entry gets it again; inactive desk (409) and reactivation send nothing; `notify-api/src/system/emails.desk.test.ts`: body holds IT and EN, link from `DESK_PORTAL_URL` |
+| AC-2.4 | integration | `desk.guests.test.ts`: fake notify receives `desk_access` with `deskName`, `to`, no URL in data; answer `accessEmail` `sent` / `failed` / `skipped`, `skipped` also when notify answers `not_configured` (R-B7); `data.title` is the desk's title or the default (AC-10.8); a re-opened entry gets it again; inactive desk (409) and reactivation send nothing; `notify-api/src/system/emails.desk.test.ts`: body holds the desk's name, the title, IT and EN, link from `DESK_PORTAL_URL` |
 | AC-2.5 | integration | `portal.gate.test.ts`: remove entry → next desk request 404 |
 | base AC-1.10 (D39) | integration + component | `desk.guests.test.ts`, `it.each` over `closed` and `cancelled`: remove → 200, `removedAt` set, version bumped; add still 409 `project_not_open`; `DeskGuests.test.tsx`: Remove offered on a closed project, Add not |
 | AC-2.6 | integration | `portal.gate.test.ts`: guest on desks A and B, removed from A → B still 200 |
@@ -927,7 +1167,7 @@ type RichTextFilesFieldProps = { /* as today */ injectStyles?: boolean };
 | AC-3.8 | integration + e2e | `portal.session.test.ts`: `/me` lists both desks, a reactivated one included (the base's AC-1.9, guest side); `desk-portal.spec.ts`: switch desk without signing in |
 | AC-3.9 | integration + component | `portal.gate.test.ts`: last desk removed → `/me` 403 `no_desk`; `desk-portal/src/pages/NoAccessPage.test.tsx` |
 | AC-3.10 | integration + e2e | `portal.signIn.test.ts`: auth fake receives no call during sign-in; `desk-portal.spec.ts`: guest session cookie gives 401 on shell routes and an Operai API (`/projects`), and no shell URL is reached |
-| AC-3.11 | component + e2e | `desk-portal/src/router.test.tsx`, `it.each` over every route of the route tree, signed in and signed out, plus the no-access, not-found, loading and failed states: the name "Service desk by wellD" and one link whose address is `VITE_PRIVACY_NOTICE_URL`, in en and it (a route added without a case fails the test); `desk-portal/src/buildConfig.test.ts`: a build without the variable, with a non-https one, or a production build with the placeholder host fails; `desk-portal.spec.ts`: both on the sign-in page and on a ticket |
+| AC-3.11 | component + e2e | `desk-portal/src/router.test.tsx`, `it.each` over every route of the route tree, signed in and signed out, plus the no-access, not-found, loading and failed states: the title that AC-10.7 or AC-10.9 asks for (the header holds none only while it is not yet known, design § Which title, when) and one link whose address is `VITE_PRIVACY_NOTICE_URL`, in en and it (a route added without a case fails the test); `desk-portal/src/buildConfig.test.ts`: a build without the variable, with a non-https one, or a production build with the placeholder host fails; `desk-portal.spec.ts`: the title and the link on the sign-in page and on a ticket |
 | AC-4.1 | integration + e2e | `portal.tickets.test.ts`: tickets of the guest, another guest, a colleague (base AC-6.5) and one opened through `openDeskTicket` without a session (as the webhook does) all listed with title, state, openedAt; `desk-portal.spec.ts` |
 | AC-4.2 | integration | `portal.tickets.test.ts` + `deskTickets.routes.test.ts`: `state=open` returns open + in_progress, `state=done` done only |
 | AC-4.3 | integration | `portal.tickets.test.ts`: GET one has title, description, files, state, owner, openedAt; owner is `former` only for an erased guest (fixture) and `unknown` when no entry is found (R-A1) |
@@ -944,9 +1184,20 @@ type RichTextFilesFieldProps = { /* as today */ injectStyles?: boolean };
 | AC-5.9 | integration | `portal.tickets.test.ts`: project closed → list and get 200 |
 | AC-5.10 | integration | `portal.tickets.test.ts`: project closed/cancelled → create, PATCH, each file route 409 `project_not_open` with no `state` member, no activities call |
 | AC-8.1 | component | `desk-portal/src/strings/strings.test.ts` and `projects-ui/src/strings/*.test.ts`: `catalogGaps` empty, no hardcoded copy in `.tsx`. The webhook and erasure plans keep the same projects-ui test green for their screens |
-| AC-8.2 | integration | `notify-api/src/system/emails.desk.test.ts`: both templates contain IT and EN text in subject and body |
+| AC-8.2 | integration | `notify-api/src/system/emails.desk.test.ts`: both templates contain IT and EN text in subject and body, and one title, the same in both languages (once in the header, once in the footer) |
+| AC-10.1 | unit + integration + component | `projects-api/src/lib/env.test.ts`: `DESK_DEFAULT_TITLE` absent, empty and only spaces → exactly "Service desk WellD", and the service starts in production without it; 61 characters, a tab, a line break → refused naming the variable, the value not echoed; `portal.title.test.ts` with another default set: it is what `/portal/v1/title`, `/me`, `DeskView.defaultTitle` and both emails' `data.title` carry; `desk-portal/src/router.test.tsx`: `/title` answers another default → the sign-in page and its tab show it |
+| AC-10.2 | integration + component | `projects-api/src/desk/desk.title.test.ts`: a new desk answers `title: null` and `defaultTitle`; `title` in the activation body → 400; `PATCH` sets, changes, empties; `projects-ui/src/components/DeskCard.title.test.tsx`: "Title" / "Titolo", the default and its line while the desk has none, own title without it, `null` sent for an emptied field |
+| AC-10.3 | unit + integration + component + e2e | `projects-api/src/desk/deskTitle.test.ts`: outer spaces go before the count (60 characters between spaces accepted), empty and only spaces → none; `desk.title.test.ts`: `"  "` and `null` both read back as `null`, inner spaces, case and accents kept; `router.test.tsx`: the same title in en and it, whole in the page's text; `desk-portal.spec.ts`: a 60-character unbroken title at 320 px is whole and the page has no sideways scroll |
+| AC-10.4 | unit + integration + component | `deskTitle.test.ts`: 60 and 61 characters, 60 emoji accepted, each of `\n`, `\r`, `\t`, NUL, DEL, U+0085, U+2028 refused at the start, middle and end; `desk.title.test.ts`: each refusal is 400 `validation_failed` with `field: "title"`, and title and version are unchanged; `DeskCard.title.test.tsx`: 61 characters pasted stay whole in the field, the reason is shown, nothing is sent; markup: `emails.desk.test.ts` and `router.test.tsx` with `<b>x</b> https://x.test` → text, no element and no link; sender: `notify-api/src/channels/senderName.test.ts` (below) |
+| AC-10.5 | integration + component | `desk.title.test.ts`: a reader reads the title; their `PATCH` and that of another entity's manager → 403, nothing changed; a stale `If-Match` → 409 `version_conflict`, none → 428, nothing changed; `DeskCard.title.test.tsx`: a reader sees the title and no **Change**; a stale card closes the dialog and says so |
+| AC-10.6 | integration + component | `desk.title.test.ts`, `it.each` over `closed` and `cancelled`: set, change, empty, and `{active: false, title}` together → 409 `project_not_open`, nothing changed; a project closed between read and write → the same; deactivated desk of an open project → 200; deactivate and reactivate keep the title; `DeskCard.title.test.tsx`: **Change** unavailable on a closed project, available on a deactivated desk |
+| AC-10.7 | integration + component | `portal.title.test.ts`: `/me` and `verify` answer each desk's `title` and `name`; `router.test.tsx`: on every desk route the header and `document.title` hold the desk's title, the h1 and the desk menu the project's name; moving to the other desk changes both |
+| AC-10.8 | integration + unit | `desk.guests.test.ts`: `data.title` is the title at the time of the add: changed just before → the new one; none → the default; a `PATCH` of the title calls notify-api zero times; `emails.desk.test.ts`: header, footer and sender name; `email.channel.resend.test.ts`: the real client posts the title as the name in `from`, the address of `RESEND_FROM` byte for byte, `to` unchanged; without a sender name `from` is `RESEND_FROM` unchanged |
+| AC-10.9 | integration + component | `portal.signIn.test.ts`: a guest whose only desk has a title gets a code email with the default as `data.title`; `emails.desk.test.ts`: the code email's sender name, header and footer; `router.test.tsx`: sign-in (email and code step), no access, desk not available, not found (also under a desk's address), `/me` failed → the default, with a titled desk in `/me` where there is one |
+| AC-10.10 | component + e2e | `DeskPage.test.tsx`, `TicketPage.test.tsx`: `/me` is read again on entering each page of a desk, on **Not done** / **Done** and on **Edit**, and the header follows; `editTicket.test.tsx`: a new title arriving over an open form keeps the text and the chosen files; `desk-portal.spec.ts`: title changed in the Desk card → the guest reloads, sees it and is still signed in |
+| AC-10.11 | integration + component | `portal.title.test.ts` and `router.test.tsx`, § What proves AC-10.11 |
 
-**Mapped: 40 / 40** (plus the base's amended AC-1.10). Every AC has at least one test that can fail.
+**Mapped: 51 / 51** (plus the base's amended AC-1.10). Every AC has at least one test that can fail.
 
 Further checks:
 - The base's AC-6.4 matrix (`activities-api/src/activities/rules.ticket.test.ts`) gains a ticket with a **null author**, opened
@@ -1001,6 +1252,13 @@ Further checks:
   stands without an address (R-T18); a picture that was alone in a quote, or in the whole text, leaves no empty container in what is
   sent (R-T4); no **New ticket** when `acceptsTickets` is false;
   the 16 px rule in the built sheet (R-G11); the editor has no placeholder in either language (R-G13).
+- **Sender name (US-10)**, `senderName.test.ts`: `RESEND_FROM` as a bare address, `Name <address>` and `"Name" <address>` give the same
+  address; titles `a" <x@evil.test>, "b`, `<x@evil.test>`, `x\`, `a,b;c:d`, one with every character of U+0020 to U+007E, and one
+  with a right-to-left override each give a string with exactly one `@`, one `<`, one `>` and the address last; a `RESEND_FROM`
+  that is not one address → used unchanged, one log line without its value.
+- **Older peers (US-10):** notify-api without `title` in `data` → both emails say "Service desk WellD"; the portal with `/title` 404 and
+  desks without `title` → "Service desk WellD"; projects-ui with a `DeskView` without `defaultTitle` → no Title section, the rest as today.
+- **Other emails (US-10):** `emailBrand.test.ts` stays green: every other template and its `from` are byte for byte as before.
 - `mise run env:doctor` stays green on the production templates.
 - `mise run replicas:check` holds projects-api at 1, with the code, verify, add-guest and guest-write limiters named in its `why` (R-B6).
 - `mise run ui:check` builds and tests desk-portal, with the six consumers it has today. inventory-ui and admin-ui are not among them:
@@ -1031,6 +1289,9 @@ Further checks:
 | R23 | The object is deleted and then the commit fails: the row still names a file that is gone (R-B3) | Deleting again succeeds, since deleting a missing object is not an error. A download in between answers as for any missing file. The other order would leave bytes that nobody can reach (ADR 20261113) |
 | R24 | The library's font split or its new optional members change a screen of another tool (R-G1, R-G3, R-G7, R-G8, R-G12) | Built sheets compared before and after; each member absent = today; `mise run ui:check` over every consumer it lists, and the suites of inventory-ui and admin-ui, which it does not (R-T13) |
 | R25 | The address or text of wellD's privacy notice is not there at release (AC-3.11) | The portal's production build fails without the address, so the portal cannot go out first. § Go-live items |
+| R26 | Resend's documentation gives only the form `Name <address>` for `from`. How it reads quotes or characters outside ASCII is not written (US-10) | The name never holds a character that could end it (§ The sender name), so a wrong reading can only spoil how the name looks. Two real sends before the first guest (§ Go-live items) |
+| R27 | notify-api older than US-10 refuses `title` (400), so no code leaves and nobody signs in (US-10) | Only while the two deploy, before the first guest (D40), or if notify-api alone is rolled back later: roll projects-api back first. `infra/README.md` § Rollback says so |
+| R28 | On a deployment that sets another default title, the portal shows "Service desk WellD" in two cases: projects-api cannot be reached, and the browser tab before the first answer (US-10) | No deployment sets one today. § Where the default title lives says what would close it |
 
 ---
 
@@ -1053,6 +1314,7 @@ critical, whatever its size:
 | `activities-api/src/system/deskTickets.routes.ts`, `src/index.ts`, `src/files/*` with their migration | writes without an Operai person, the open and owner checks, the closed description schema, files from outside |
 | `auth/src/system/serviceClients.ts` | which service may write tickets |
 | `notify-api/src/system/emails.*` and the email channel | sends the code; must keep no address |
+| `notify-api/src/channels/*`, `src/lib/resend.ts` (US-10) | text a colleague writes becomes part of every guest email's sender |
 | `desk-portal/vercel.json`, `desk-portal/src/lib/api.ts` | the content policy, and requests that carry the cookie |
 
 Recommend `owasp-reviewer` at the **frontier** tier, in parallel with QE. Surfaces:
@@ -1073,6 +1335,9 @@ Recommend `owasp-reviewer` at the **frontier** tier, in parallel with QE. Surfac
 7. auth: the new scope.
 8. `projects-api/src/desk/desk.contacts.ts`: a client's contacts shown to people who may have no CRM access (company from the row,
    identical 404, no address in the list, nothing logged).
+9. US-10: the sender name built from a manager's text (`notify-api/src/channels/senderName.ts`): no title may change the address or add
+   one; the title escaped in both emails; `GET /portal/v1/title`, the one new route without a session, answers a constant; no
+   answer without a session, and none to a guest of another desk, holds a desk's own title (AC-10.11).
 
 ---
 
@@ -1108,6 +1373,9 @@ plan.
 7. env-doctor, `lerna.json`, `mise.toml`, `changeset-check.yml`, `shell/playwright.config.ts` changes go with the step that
    needs them. `desk-portal` joins `lerna.json`, both `paths` lists of `changeset-check.yml` and `ui:check` by name.
 
+**US-10 adds no step and no push.** Its parts ship with the step of their service: notify-api in 2, projects-api in 4b, projects-ui in
+5b, the portal in 6. No variable has to be set.
+
 **Changesets:** one file for the feature, as the base did. It selects `@operai/auth`, `@operai/notify-api`, `@operai/activities-api`,
 `@operai/projects-api`, `@operai/projects-ui`, `@operai/ui`, `@operai/shell` (rebuilt with the library: patch) and the new
 `@operai/desk-portal`; minor for the others. An app that lands in an earlier PR takes its line with it.
@@ -1135,9 +1403,13 @@ Variables 3 to 6 are harmless to the code that runs before push 2, which does no
 resolved copy of the environment. `SERVICE_CLIENT_ID`, `SERVICE_CLIENT_SECRET` and `NOTIFY_INTERNAL_URL` on projects-api are not new:
 env-doctor already asks for them in production.
 
+**Optional, at any time:** `DESK_DEFAULT_TITLE` on projects-api, only if wellD wants a default title other than "Service desk WellD"
+(US-10). A wrong value: the new deployment does not start, names the variable, and Railway keeps the old one serving.
+
 To undo: a rollback of projects-api or of the portal needs no variable removed. **auth is different:** before it goes back past push 1,
 a person takes `desk-tickets.write` out of `SERVICE_CLIENTS`, or the old auth does not start. activities-api does not go back once a
-guest has opened a ticket: the old code expects every task to have an author.
+guest has opened a ticket: the old code expects every task to have an author. notify-api does not go back past US-10 while projects-api
+stays: it would refuse the title and no code would leave (R27).
 
 ### Go-live items
 
@@ -1145,6 +1417,7 @@ guest has opened a ticket: the old code expects every task to have an author.
 |---|---|
 | The address and the text of wellD's privacy notice (AC-3.11, D45). Without the address the production build fails | management |
 | Resend's retention of delivered email metadata (R6) | the owner of the meetings and hours sign-offs |
+| Two real emails to a mailbox wellD controls outside its own domains, with a desk titled `Città, "S&A" <Test> 🙂`: the access email and a code. The sender's address is the one of `RESEND_FROM` and each name reads as § The sender name says (R26) | whoever does the release, with the first sign-in check of `infra/README.md` |
 
 ### What the webhook plan must change at its own gate
 
@@ -1217,6 +1490,12 @@ Where each rule is written; the reasons are there, and in `decisions.md`.
 | R-T18 | no address on the no-access page | § UI surface |
 | R-T20 | `id_taken` on a changed form; a form lost with its desk | § Opening a ticket twice, § UI surface |
 
+### Amendment for US-10 (2026-12-23)
+
+§ The title guests see (US-10) is the whole of it. Corrected to match: the count of criteria, § Architecture, § Data model, § API
+contracts, § Environment, § UI surface, § Test strategy, § Risks (R26 to R28), § Security, § Delivery order, § ADR candidates and §
+Glossary candidates. D49's fixed name (T27) and D45's (T17) are replaced; the code they added is what is changed.
+
 ---
 
 ## Decisions (delegated, recorded)
@@ -1288,6 +1567,10 @@ Not preauthorized, each one asked:
 - **Amendment, not a new ADR:** 20261105-handoff-take-and-purchase-order-receive-…, point 7: a third contact route
   (`GET /projects/{id}/desk/contacts`, and one contact by id) under the same rules, and one allowed copy, a contact's name and
   address into a desk entry when a manager chooses it (D41). Plan § P15.
+- **Amendment, not a new ADR (US-10):** 20261117-notify-api-system-routes-protect-against-repeats-…, points 5 and 7: a template bound to
+  one caller may set the sender's **name** from a bounded member of its closed `data`; the address is always notify-api's own.
+  *Rejected:* a `fromName` any `emails.send` caller may send, which would let every service mail under any name. It is one
+  sentence for whoever writes the next template; nothing else in US-10 binds another feature. Plan § The sender name.
 - **C1, C4 and C5 are written** (2026-12-23), at the paths above. Two of them already carry the corrections, with no new ADR (R-T6):
   - C4, decision 3: every file write takes a lock on the ticket's row before the bucket is touched (R-B3). *Rejected:*
     a condition on `activity_file`, which cannot see the ticket's state; the object deleted after the commit, which leaves bytes
@@ -1302,7 +1585,10 @@ Not preauthorized, each one asked:
 - **desk name**: the project's name, as the portal and the emails show it.
 - **declared file**: a file named in the request that opens a ticket; it may be confirmed, or get a new upload link, for 1 hour,
   whatever the ticket's state (R-B1, R-B4).
-- **Service desk by wellD**: the portal's product name, never translated (AC-3.11).
+- **title** (of a desk): the name guests see at the top of the portal and on their emails, as written, never translated: the desk's
+  **own title** when it has one, else the **default title**. Not a ticket's title, and not the **desk name** above. It replaces the
+  entry **Service desk by wellD**, which the glossary has since D45.
+- **default title**: "Service desk WellD", or what the deployment sets; always the one on the sign-in page and the code's email (D51).
 
 ## Self-critique
 
@@ -1325,6 +1611,11 @@ Second pass, on the corrections of 2026-12-23. Fixed:
 Third pass, on the amendments that carry a task's id. Fixed:
 - R8 and the webhook list still said that every token failure is `desk_unconfigured` and writes nothing.
 - Dropping an empty container could have left an edit with no way to send an emptied description: it sends one empty paragraph.
+
+Fourth pass, on US-10. Fixed:
+- `{active: false, title}` would have changed the title of a closed project: `deactivationOnly` is named, with a test.
+- The title of the access email was first the one read before the lock; it is the one the add's own update returns.
+- A rollback of notify-api alone would have stopped every sign-in without a word in the plan: R27 and the rollback notes.
 
 Kept deliberately: security flag YES with frontier review; the shared desk-ticket path written once here rather than in the base,
 so the base stays shippable with no dead code.
