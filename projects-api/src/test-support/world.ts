@@ -3,7 +3,8 @@
  * permission sets, a request helper over the ASSEMBLED app, fakes for the things outside the
  * system (auth's identity and app-access endpoints, auth's service-token endpoint, auth's
  * `GET /authz/users/holders`, crm-api's `/system/companies`, `/system/deals` and `/system/contacts`,
- * estimai-api's `/system/estimates/{id}/summary`; all but the first three are specs/20261103-projects-handoff), and a
+ * estimai-api's `/system/estimates/{id}/summary`; all but the first three are specs/20261103-projects-handoff;
+ * activities-api's desk tickets are in ./activitiesFake.ts, specs/20261221-service-desk-portal), and a
  * reset between tests. Every contact in here is synthetic (T18 L2).
  *
  * The environment is set by the `bun test` preload (./env.ts) before this module, or
@@ -12,7 +13,8 @@
 
 import { spyOn } from "bun:test";
 import { setupTestAuth } from "./testAuth";
-import { TEST_CRM_URL, TEST_ESTIMAI_URL, TEST_ISSUER } from "./env";
+import { TEST_ACTIVITIES_URL, TEST_CRM_URL, TEST_ESTIMAI_URL, TEST_ISSUER } from "./env";
+import { fakeActivities, resetActivitiesFake } from "./activitiesFake";
 import type { ResolvedPermission } from "../authz/resolveClient";
 import type { Prisma } from "../lib/generated/prisma/client";
 
@@ -27,6 +29,7 @@ const { advanceTeamsClockForTests, resetTeamReaderForTests } = await import("../
 const { advanceTeamLimitersForTests, resetTeamLimiters } = await import("../lib/rateLimiter");
 
 export { app, db };
+export { activities } from "./activitiesFake";
 
 /** Forgets cached display names (60 s cache), so the next read asks `auth` again. */
 export const forgetIdentities = () => __resetIdentityCacheForTests();
@@ -632,6 +635,7 @@ spyOn(globalThis, "fetch").mockImplementation((async (url: unknown, init?: Reque
     const id = decodeURIComponent(new URL(href).pathname.split("/")[3] ?? "");
     return fakeEstimaiSummary(id, authorization);
   }
+  if (href.startsWith(`${TEST_ACTIVITIES_URL}/system/`)) return fakeActivities(new URL(href), init, SERVICE_JWT);
   return realFetch(url as string, init);
 }) as typeof fetch);
 
@@ -716,6 +720,7 @@ export async function call(method: string, path: string, options: CallOptions = 
 
 /** Puts the world back to its start: the tables (children first), caches, switches and fakes. */
 export async function resetWorld(): Promise<void> {
+  resetActivitiesFake();
   // a desk, its list and its guests hold RESTRICT keys on the project: they go first (specs/20261221-service-desk)
   await db.serviceDeskEntry.deleteMany();
   await db.serviceDesk.deleteMany();
