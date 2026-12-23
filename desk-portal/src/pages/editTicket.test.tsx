@@ -20,7 +20,7 @@ import {
   TICKET,
 } from '../test-support/editTicket'
 import { BUCKET, editorBox, textFile, titleBox, write } from '../test-support/newTicket'
-import { ACME, problem, renderPortal, reply, signedOut } from '../test-support/portal'
+import { ACME, deferred, headerTitle, problem, renderPortal, reply, signedIn, signedOut } from '../test-support/portal'
 import { file } from '../test-support/tickets'
 
 const t = catalogs.en.editTicket
@@ -564,5 +564,35 @@ describe('other refusals keep the form', () => {
     await api.user.click(busy)
     expect(titleBox().closest('[inert]')).toBeTruthy()
     expect(api.count(PATCH)).toBe(1)
+  })
+})
+
+describe('a new title arriving over the open form (AC-10.10)', () => {
+  it('changes the header and keeps the text and the chosen files', async () => {
+    const answer = deferred()
+    const api = held()
+    api.routes['GET /me'] = signedIn({ ...ACME, title: 'First' })
+    const { user } = renderPortal(AT)
+    const press = await editButton()
+    await waitFor(() => expect(api.count('GET /me')).toBe(2))
+    // The read of **Edit** answers only once something is typed and chosen.
+    api.routes['GET /me'] = () => answer.promise as Promise<Response>
+    await user.click(press)
+    await rename(user, 'Still being written')
+    attach(textFile('more.txt'))
+    await screen.findByText(new RegExp(t.pending))
+    const box = titleBox()
+    expect(headerTitle()).toBe('First')
+
+    await act(async () =>
+      answer.resolve(reply(200, { email: 'ann@client.example', desks: [{ ...ACME, title: 'Second' }] })),
+    )
+
+    await waitFor(() => expect(headerTitle()).toBe('Second'))
+    // The same form, not a new one.
+    expect(titleBox()).toBe(box)
+    expect(box.value).toBe('Still being written')
+    expect(screen.getByText(/more\.txt/)).toBeTruthy()
+    expect(screen.getByText(new RegExp(t.pending))).toBeTruthy()
   })
 })

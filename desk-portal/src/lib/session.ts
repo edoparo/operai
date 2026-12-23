@@ -23,6 +23,8 @@ export type ReadOutcome = 'signed_in' | 'no_desk' | 'unauthorized' | 'failed'
 
 export type Session = {
   state: SessionState
+  /** The deployment's default title (US-10); `null` until the server has been heard, or given up on. */
+  defaultTitle: string | null
   /** The page came back from the Back cache and `/me` has not answered yet: show nothing of the guest. */
   checking: boolean
   /** A read of `/me` failed while a page was on screen. */

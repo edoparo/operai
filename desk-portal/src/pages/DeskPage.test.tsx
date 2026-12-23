@@ -13,6 +13,7 @@ import {
   deferred,
   fakeApi,
   frameHeader,
+  headerTitle,
   me,
   problem,
   renderPortal,
@@ -66,7 +67,7 @@ describe('the gate', () => {
     const { router } = renderPortal('/')
     await title(ACME.name)
     expect(router.state.location.pathname).toBe(`/d/${ACME.id}`)
-    expect(document.title).toBe('Tickets · Service desk by wellD')
+    expect(document.title).toBe('Tickets · Service desk WellD')
   })
 
   it('shows the signed-in address, in full, and Sign out', async () => {
@@ -337,5 +338,32 @@ describe('a page restored by the Back cache', () => {
     const before = api.count('GET /me')
     await restore(false)
     expect(api.count('GET /me')).toBe(before)
+  })
+})
+
+describe('a title changed while the guest is here (AC-10.10)', () => {
+  const titled = (title: string) => signedIn({ ...ACME, title })
+
+  it('is read with /me on entering the desk and on each change between Not done and Done', async () => {
+    const api = fakeApi({ 'GET /me': titled('First') })
+    const { user } = renderPortal(`/d/${ACME.id}`)
+    await waitFor(() => expect(headerTitle()).toBe('First'))
+    // The session's first read, and the one of entering the desk.
+    await waitFor(() => expect(api.count('GET /me')).toBe(2))
+
+    api.routes['GET /me'] = titled('Second')
+    await user.click(screen.getByRole('link', { name: t.tickets.done }))
+    await waitFor(() => expect(headerTitle()).toBe('Second'))
+    expect(api.count('GET /me')).toBe(3)
+
+    api.routes['GET /me'] = titled('Third')
+    await user.click(screen.getByRole('link', { name: t.tickets.notDone }))
+    await waitFor(() => expect(headerTitle()).toBe('Third'))
+    expect(api.count('GET /me')).toBe(4)
+    expect(document.title).toBe(`${t.desks.tabTitle} · Third`)
+
+    // The tab already shown is not a change.
+    await user.click(screen.getByRole('link', { name: t.tickets.notDone }))
+    expect(api.count('GET /me')).toBe(4)
   })
 })

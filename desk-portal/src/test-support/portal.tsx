@@ -10,6 +10,8 @@ import { createPortalRouter } from '../router'
 
 export type Reply = Response | Error
 const NO_TICKETS = { items: [], nextCursor: null }
+/** What `GET /title` answers where a test says nothing else. */
+const TITLE = { title: 'Service desk WellD' }
 type Handler = Reply | ((body: unknown, url: URL) => Reply | Promise<Reply>)
 
 export const reply = (status: number, body?: unknown, headers: Record<string, string> = {}) =>
@@ -33,8 +35,8 @@ export const signedOut = () => problem(401, 'sign_in_required')
 
 /**
  * `routes` is keyed `METHOD /path` (after `/portal/v1`) and may be changed while the test runs: that is how a
- * session ends or a desk closes. A request with no entry fails the test by name, save one: a desk's tickets, which
- * every desk screen asks for, are an empty list unless the test says otherwise.
+ * session ends or a desk closes. A request with no entry fails the test by name, save two that every screen makes:
+ * a desk's tickets are an empty list and the default title is the built-in one unless the test says otherwise.
  */
 export function fakeApi(routes: Record<string, Handler>) {
   const calls: { request: string; search?: string; body: unknown }[] = []
@@ -47,8 +49,13 @@ export function fakeApi(routes: Record<string, Handler>) {
       const body: unknown =
         typeof init?.body === 'string' ? JSON.parse(init.body) : init?.body instanceof FormData ? init.body : undefined
       calls.push({ request, ...(url.search && { search: url.search }), body })
-      const handler =
-        routes[request] ?? (/^GET \/desks\/[\w-]+\/tickets$/.test(request) ? reply(200, NO_TICKETS) : undefined)
+      const otherwise =
+        request === 'GET /title'
+          ? reply(200, TITLE)
+          : /^GET \/desks\/[\w-]+\/tickets$/.test(request)
+            ? reply(200, NO_TICKETS)
+            : undefined
+      const handler = routes[request] ?? otherwise
       if (!handler) throw new Error(`no fake answer for ${request}`)
       const answer = await (typeof handler === 'function'
         ? handler(body, url)
@@ -76,6 +83,9 @@ export function deferred() {
  * banner, which a browser does not.
  */
 export const frameHeader = () => screen.getAllByRole('banner').find((header) => !header.closest('main'))!
+
+/** The title in the portal's header, or `null` while it has none. */
+export const headerTitle = () => frameHeader().querySelector('bdi')?.textContent ?? null
 
 /** `browser`: the history of a real window, where Back and closing the tab can be stopped; a memory one cannot. */
 export function renderPortal(address = '/', { browser = false } = {}) {

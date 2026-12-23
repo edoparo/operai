@@ -24,7 +24,7 @@ export function DeskPage() {
   useTabTitle(t.desks.tabTitle)
 
   return (
-    <DeskShell deskId={deskId} titleRef={heading}>
+    <DeskShell deskId={deskId} again={tab} titleRef={heading}>
       {(desk) => (
         <>
           <PageHeader

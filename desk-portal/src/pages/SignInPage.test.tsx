@@ -43,7 +43,7 @@ describe('the email step', () => {
     expect([box.type, box.autocomplete, box.getAttribute('aria-required')]).toEqual(['email', 'email', 'true'])
     expect(screen.queryByText(catalogs.en.session.ended)).toBeNull()
     expect(screen.queryByText(catalogs.en.session.signedOut)).toBeNull()
-    expect(document.title).toBe(`${t.title} · Service desk by wellD`)
+    expect(document.title).toBe(`${t.title} · Service desk WellD`)
   })
 
   it.each(['', 'ann', 'ann@client', 'a b@client.example'])(

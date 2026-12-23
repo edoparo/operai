@@ -32,7 +32,7 @@ describe('strings', () => {
     expect(catalogGaps(namespace?.en, namespace?.it)).toEqual([])
   })
 
-  it('the Italian is a translation: only the product name and the one word for a ticket are the same', () => {
+  it('the Italian is a translation: only the one word for a ticket is the same', () => {
     const texts = (catalog: unknown, path = ''): [string, string][] =>
       typeof catalog === 'string'
         ? [[path, catalog]]
@@ -42,17 +42,13 @@ describe('strings', () => {
       texts(en)
         .filter(([path, text]) => italianTexts.get(path) === text)
         .map(([path]) => path),
-    ).toEqual(['.frame.product', '.tickets.tabTitle'])
+    ).toEqual(['.tickets.tabTitle'])
   })
 
+  // The title is not copy: it comes from the server, and is the same in both languages (lib/title).
   it('says what the design fixes for the frame', () => {
-    expect([en.frame.product, en.frame.privacyNotice, en.frame.skipToContent]).toEqual([
-      'Service desk by wellD',
-      'Privacy notice',
-      'Skip to content',
-    ])
-    expect([italian.frame.product, italian.frame.privacyNotice, italian.frame.skipToContent]).toEqual([
-      'Service desk by wellD',
+    expect([en.frame.privacyNotice, en.frame.skipToContent]).toEqual(['Privacy notice', 'Skip to content'])
+    expect([italian.frame.privacyNotice, italian.frame.skipToContent]).toEqual([
       'Informativa sulla privacy',
       'Vai al contenuto',
     ])

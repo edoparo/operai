@@ -4,7 +4,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { openDownload } from '../lib/download'
 import { catalogs } from '../strings'
-import { ACME, fakeApi, problem, renderPortal, reply, signedIn } from '../test-support/portal'
+import { ACME, fakeApi, headerTitle, problem, renderPortal, reply, signedIn } from '../test-support/portal'
 import { file, summary, ticket } from '../test-support/tickets'
 
 vi.mock('../lib/download', async (actual) => ({
@@ -51,7 +51,7 @@ describe('what is shown (AC-4.3, AC-4.4)', () => {
     expect(screen.getByRole('button', { name: 'Download export.log' })).toBeTruthy()
     expect(document.body.textContent).not.toMatch(/Colleague Name|2027/)
     expect(screen.getByRole('heading', { level: 1, name: ACME.name })).toBeTruthy()
-    expect(document.title).toBe('Ticket · Service desk by wellD')
+    expect(document.title).toBe('Ticket · Service desk WellD')
     // No control changes a ticket here (AC-5.8), and a file is not removed from this page.
     expect(screen.queryByRole('button', { name: /remove|edit|start|done/i })).toBeNull()
     expect(screen.queryByRole('combobox')).toBeNull()
@@ -254,7 +254,8 @@ describe('a ticket that is not there (AC-4.5, AC-6.8)', () => {
     const api = fakeApi({ 'GET /me': signedIn() })
     renderPortal(`/d/${ACME.id}/t/${id}`)
     await waitFor(() => expect(document.body.textContent).toMatch(/not available|not found/))
-    expect(api.calls.filter((call) => call.request !== 'GET /me')).toEqual([])
+    // `/me` and the default title are what every screen asks for.
+    expect(api.calls.filter((call) => !['GET /me', 'GET /title'].includes(call.request))).toEqual([])
   })
 })
 
@@ -316,5 +317,23 @@ describe('moving between the list and a ticket', () => {
     await screen.findByText('In progress')
     expect(api.count(TICKET)).toBe(2)
     expect(api.count('GET /me')).toBeGreaterThan(before)
+  })
+})
+
+describe('a title changed while the guest is on a ticket (AC-10.10)', () => {
+  it('is read with /me on pressing Edit, and the header follows', async () => {
+    const { api, user } = show(ticket({ mine: true, editable: true }), {
+      'GET /me': signedIn({ ...ACME, title: 'First' }),
+    })
+    await title()
+    await waitFor(() => expect(headerTitle()).toBe('First'))
+    await waitFor(() => expect(api.count('GET /me')).toBe(2))
+
+    api.routes['GET /me'] = signedIn({ ...ACME, title: 'Second' })
+    await user.click(screen.getByRole('button', { name: catalogs.en.editTicket.edit }))
+
+    await waitFor(() => expect(headerTitle()).toBe('Second'))
+    expect(api.count('GET /me')).toBe(3)
+    expect(document.title).toBe(`${t.tabTitle} · Second`)
   })
 })

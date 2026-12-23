@@ -3,6 +3,7 @@ import { StatePanel, buttonClassName } from '@operai/ui'
 import { Link, Outlet, useRouter, type ErrorComponentProps } from '@tanstack/react-router'
 import { useStrings } from '../lib/localeContext'
 import { useScreenFocus } from '../lib/screens'
+import { useClaimTitle } from '../lib/title'
 import { PortalFrame } from './PortalFrame'
 import { RetryLoad } from './RetryLoad'
 import { Screen } from './Screen'
@@ -14,6 +15,8 @@ import { StartingView } from './StartingView'
  */
 export function FailedView({ reset }: ErrorComponentProps) {
   const router = useRouter()
+  // The page that had a title of its own is gone (AC-10.9).
+  useClaimTitle(null)
   return (
     <RetryLoad
       onRetry={() => {
@@ -28,6 +31,7 @@ export function NotFoundView() {
   const t = useStrings().states
   // Recorded as a screen, so that the way back focuses the heading it returns to.
   useScreenFocus('not-found')
+  useClaimTitle(null)
   return (
     <Screen>
       <StatePanel

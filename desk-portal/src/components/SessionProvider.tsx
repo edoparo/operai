@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ApiError, portalApi, type ApiRequest } from '../lib/api'
 import { SessionContext, type ReadOutcome, type Session, type SessionState } from '../lib/session'
+import { readDefaultTitle } from '../lib/title'
 import type { Me } from '../lib/types'
 
 const isRefusal = (error: unknown, status: number, code: string) =>
@@ -29,6 +30,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const generation = useRef(0)
   const holds = useRef(0)
   const signOutRunning = useRef(false)
+  const [defaultTitle, setDefaultTitle] = useState<string | null>(null)
+  /** `/title` is asked beside `/me` until it has answered once; never two questions at a time. */
+  const title = useRef({ asking: false, answered: false })
+
+  const askTitle = useCallback(() => {
+    if (title.current.asking || title.current.answered) return
+    title.current.asking = true
+    void readDefaultTitle((signal) => portalApi<unknown>('/title', { signal })).then((heard) => {
+      title.current = { asking: false, answered: heard.answered }
+      setDefaultTitle(heard.title)
+    })
+  }, [])
 
   const put = useCallback((next: SessionState) => {
     current.current = next
@@ -48,6 +61,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     } else if (before.status !== 'signed_out') {
       // A first visit: there was no session to speak of.
       put({ status: 'signed_out', notice: null })
+    } else {
+      // A restored sign-in page, told again that there is no session: there was nothing to check.
+      setChecking(false)
     }
   }, [put])
 
@@ -59,6 +75,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const read = useCallback(async (): Promise<ReadOutcome> => {
     const question = ++reads.current
+    askTitle()
     try {
       const me = await portalApi<Me>('/me')
       if (question !== reads.current) return 'signed_in'
@@ -76,7 +93,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       else setStale(true)
       return outcome
     }
-  }, [put, ended, noDesk])
+  }, [put, ended, noDesk, askTitle])
 
   const retry = useCallback(() => {
     put({ status: 'loading' })
@@ -157,8 +174,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [read])
 
   const session = useMemo(
-    () => ({ state, checking, stale, signingOut, read, retry, signOut, request, hold }),
-    [state, checking, stale, signingOut, read, retry, signOut, request, hold],
+    () => ({ state, defaultTitle, checking, stale, signingOut, read, retry, signOut, request, hold }),
+    [state, defaultTitle, checking, stale, signingOut, read, retry, signOut, request, hold],
   )
   return <SessionContext.Provider value={session}>{children}</SessionContext.Provider>
 }

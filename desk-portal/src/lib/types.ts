@@ -5,6 +5,8 @@ export type PortalDesk = {
   id: string
   /** The project's name. */
   name: string
+  /** What guests see in the header and the tab (US-10). Absent from a projects-api older than that. */
+  title?: string
   /** False on a closed or cancelled project, without saying which (R-G2). */
   acceptsTickets: boolean
 }

@@ -49,7 +49,7 @@ export function TicketPage() {
 }
 
 function Ticket({ deskId, ticketId }: { deskId: string; ticketId: string }) {
-  const { request, state: session } = useSession()
+  const { request, state: session, read: readMe } = useSession()
   const t = useStrings()
   const load = useCallback(
     async (signal: AbortSignal) => readTicket(await request(ticketPath(deskId, ticketId), { signal }), ticketId),
@@ -134,7 +134,12 @@ function Ticket({ deskId, ticketId }: { deskId: string; ticketId: string }) {
           ticket={read.data}
           heading={heading}
           onGone={reload}
-          onEdit={(ticket) => (store.get(key).run ? setAsking(true) : void edit(ticket))}
+          onEdit={(ticket) => {
+            // The form stays on this page: `/me` is read here so that a new title is seen (AC-10.10).
+            void readMe()
+            if (store.get(key).run) setAsking(true)
+            else void edit(ticket)
+          }}
         />
       ) : (
         <>
