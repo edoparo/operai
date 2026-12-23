@@ -83,6 +83,7 @@ Decided (the user chose):
   - the pages of a desk and the access email of a desk (sender name included) show that desk's title, or the default; the project's name stays where it is today, beside the title;
   - the sign-in page and the email with the code (sender name included) always show the default — before signing in, anyone holding a link would learn which project it is of, and a guest may be on several desks, so a code belongs to none of them
   - Rejected: a name fixed in the code; a spec of its own after the portal; an admin screen for the default
+- D52 A title with no character that can be seen (only spaces or invisible characters) counts as empty, so guests see the default — user, 2026-12-23. It changes AC-10.1 and AC-10.3. Rejected: accepting it, which would leave the portal's header blank
 Delegated (the user deferred to the recommendation):
 Found (read from the repo, not asked):
 - F1 Service desk was left out of the projects spec as a later spec (D1); the SLA of a maintenance project records two priorities, high and normal, each with a take-in-charge time in working days (default 1 and 3), "the future service desk will measure against these numbers" (D10) — specs/20261103-projects/ledger.md, spec.md Non-goals

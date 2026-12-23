@@ -19,7 +19,7 @@ Decision ledger: `../20261221-service-desk/ledger.md`
 
 > **Amended 2026-12-23** (D43): US-2 gains AC-2.10 to AC-2.14, choosing a guest among the CRM's contacts (34 to 39 criteria).
 > **Amended 2026-12-23** (D45): US-3 gains AC-3.11, the portal's name and the link to wellD's privacy notice (39 to 40 criteria).
-> **Amended 2026-12-23** (D50, D51): the portal's fixed name becomes a title a desk may set; US-10 is added (AC-10.1 to AC-10.11), and AC-2.4, AC-3.11 and AC-8.2 change (40 to 51 criteria).
+> **Amended 2026-12-23** (D50, D51): the portal's fixed name becomes a title a desk may set; US-10 is added (AC-10.1 to AC-10.11), and AC-2.4, AC-3.11 and AC-8.2 change (40 to 51 criteria). The same day (D52): a title with nothing to see counts as empty (AC-10.1, AC-10.3).
 
 ## Problem
 
@@ -163,14 +163,15 @@ client's people read a name that fits them.
 
 - AC-10.1 The default title is "Service desk WellD", spelled so. A deployment can set another one,
   with no Operai screen, and it then applies wherever this spec says the default title. A setting
-  that is empty or only spaces means "Service desk WellD"; one that AC-10.4 would refuse is
+  that AC-10.3 counts as empty means "Service desk WellD"; one that AC-10.4 would refuse is
   refused when the deployment starts, and is never shown (D51, A28).
 - AC-10.2 Given a project with a desk, then its Desk card has an optional field, "Title" ("Titolo"
   in Italian), where a holder of the manage-projects capability for the project's entity saves,
   changes or empties the desk's own title. While the desk has none, the card shows the default title
   as what guests see. A newly activated desk has none; activating asks for none (D8, D51, A29).
 - AC-10.3 Spaces at the start and end of a title are removed before it is counted and saved. A title
-  that is empty or only spaces leaves the desk with no title of its own: the field reads empty and
+  that is empty, or holds no character that can be seen (only spaces or invisible characters, D52),
+  leaves the desk with no title of its own: the field reads empty and
   guests see the default title. A saved title is shown as written, the same in English and Italian,
   and in full on a portal page, also on a narrow phone screen (D51).
 - AC-10.4 A title of 60 characters is accepted. One of more than 60, or one holding a line break or

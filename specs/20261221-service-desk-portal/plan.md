@@ -937,13 +937,14 @@ below. Absent, empty or only spaces gives "Service desk WellD"; a value the rule
 export const BUILT_IN_TITLE = "Service desk WellD";
 export const TITLE_MAX = 60;                                   // Unicode code points: [...text].length
 const REFUSED = /[\p{Cc}\p{Cs}\u2028\u2029]/u;                 // tested on the raw value, before trimming
-/** `title: null` = none (empty or only spaces). */
+const SEEN = /[^\p{Default_Ignorable_Code_Point}\p{Cf}\p{White_Space}\u2800]/u;   // at least one character that can be seen (D52)
+/** `title: null` = none (empty, or nothing in it can be seen). */
 export function parseDeskTitle(raw: string):
   | { ok: true; title: string | null }
   | { ok: false; reason: "character" | "too_long" };
 ```
 
-In this order: a refused character anywhere, then `trim()`, then empty is "none", then the count. One function serves the setting and
+In this order: a refused character anywhere, then `trim()`, then a title in which nothing can be seen is "none", the empty one included, then the count. One function serves the setting and
 `PATCH`. Nothing is cut, replaced or normalised.
 
 - **Which control characters.** All of Unicode's (`Cc`): `\x00` to `\x1f`, `\x7f`, **and `\x80` to `\x9f`**, with U+2028 and U+2029.
@@ -957,9 +958,11 @@ In this order: a refused character anywhere, then `trim()`, then empty is "none"
   leave them out**, in all three places: a mail program shows the address right after the sender's name, and an unclosed override
   would show it reversed. They have no shape of their own, so no visible character is lost. Only these are left out:
   `stripControlsAndBidi`, used for the desk's name, removes every format character and would split joined emoji.
-- **A title of invisible characters only** (a zero-width space) is accepted, as the spec says, and shows as nothing. The plan does not
-  add a refusal the spec excludes. It is reported as drift with a proposed sentence; if the sentence is approved, it is one more line in
-  this function, and no other place changes.
+- **A title in which nothing can be seen** (a zero-width space, a soft hyphen, direction marks, a Hangul filler, a blank Braille
+  cell, spaces, alone or together) is "none", as the empty one is (D52, AC-10.3): it would leave the header blank. One visible
+  character is enough to keep the title exactly as typed, its invisible ones included, so a joined emoji stays whole. The rule comes
+  before the count, so sixty-one invisible characters are "none" and not "too long". The Desk card holds the same rule
+  (`projects-ui/src/lib/desk.ts`), and the two are tested on the same cases.
 
 ### Data (`projects-api`, migration `20261223140000_service_desk_title`)
 

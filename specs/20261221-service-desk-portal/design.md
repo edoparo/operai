@@ -812,8 +812,8 @@ No design decision waits on the user: G1 to G14 are decided and worked in above.
   the card's other settings.
 - **AC-10.4, a line break.** A one-line input cannot hold one: the browser removes it or turns it into a space when pasted,
   so the screen never gets to refuse it. The refusal is the server's, for any other caller. A tab is refused on screen.
-- **AC-10.3 and AC-10.4, "any other characters".** A title made only of invisible characters (a zero-width space) is not
-  empty: it is saved and the header and card show nothing. Refusing it needs a spec change.
+- **A title with nothing to see** counts as empty since D52: **Save** sends `null`, is disabled when the desk has no title of its own, and
+  the card shows the default.
 - **AC-10.9, "a page that could not be loaded".** Read as: the portal does not know which desk. A desk's page whose tickets
   fail to load keeps the desk's title, or it would swap back on **Try again**. A page that breaks while drawing
   shows the default.
