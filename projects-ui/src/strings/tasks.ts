@@ -52,6 +52,12 @@ const en = {
     /** The owner's entry was erased: only the fact that there was a guest remains (AC-9.2). */
     formerGuest: 'Former guest',
     ownerUnknown: 'Owner could not be read',
+    /** On a ticket's drawer and in its form's description hint (specs/20261221-service-desk-portal design W4). */
+    guestsSee: 'The desk’s guests see this ticket’s title, description and files.',
+    /** After the size of an attachment a guest uploaded; the guest is not named again here. */
+    fromGuest: 'From a guest',
+    /** Added to the delete confirmation of a ticket. */
+    deleteNote: 'The desk’s guests will no longer see it.',
     /** Added to a card's accessible name right after the subject. */
     cardLabel: 'ticket',
     filter: 'Tickets only',
@@ -282,6 +288,9 @@ const it: typeof en = {
     owner: 'Titolare del ticket',
     formerGuest: 'Ex ospite',
     ownerUnknown: 'Impossibile leggere il titolare',
+    guestsSee: 'Gli ospiti del desk vedono titolo, descrizione e file di questo ticket.',
+    fromGuest: 'Da un ospite',
+    deleteNote: 'Gli ospiti del desk non lo vedranno più.',
     cardLabel: 'ticket',
     filter: 'Solo ticket',
     showingOnly: 'Mostro solo i ticket.',

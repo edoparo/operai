@@ -176,6 +176,9 @@ export default function TaskFormDialog({
   const tk = strings.tasks.ticket.form
   // Offered for a new task only: an edit never names an owner (AC-6.6).
   const ticketField = ticketOwnerField(task === undefined ? desk : undefined, ticketFor, goneId)
+  // What the desk's guests will read is said where it is written (design W4): a ticket being edited, or a new task once
+  // "Ticket for" holds a guest.
+  const readByGuests = task !== undefined ? isTicket(task) : ticketFor !== null
   const chooseTicketOwner = (id: string) => {
     setTicketFor(ticketField.options.find((option) => option.id === id) ?? null)
     setGoneId(null)
@@ -261,7 +264,7 @@ export default function TaskFormDialog({
         </Field>
         <RichTextFilesField
           label={tf.description}
-          hint={tf.hint}
+          hint={readByGuests ? `${tf.hint} ${strings.tasks.ticket.guestsSee}` : tf.hint}
           error={errors.description}
           initialValue={description}
           onChange={(doc) => setDescription(doc)}

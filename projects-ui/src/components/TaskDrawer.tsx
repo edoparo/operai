@@ -1,7 +1,17 @@
 import { Fragment, useId, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
-import { Badge, Banner, Button, ConfirmDialog, Drawer, StatusBadge, buttonClassName, formatDate } from '@operai/ui'
+import {
+  Badge,
+  Banner,
+  Button,
+  ConfirmDialog,
+  Drawer,
+  Icon,
+  StatusBadge,
+  buttonClassName,
+  formatDate,
+} from '@operai/ui'
 import { RichTextFilesView } from '@operai/ui/rich-text'
 import { deleteTask } from '../lib/activitiesApi'
 import type { MyTask, ProjectTask } from '../lib/activitiesApi'
@@ -22,21 +32,24 @@ import type { TaskBoardMode } from './TaskModel'
 /**
  * TaskDrawer — everything about one task, opened from its card on the board, in a fixed order:
  *
- * 1. Its badges (Pre-sales, the state), then its PRIMARY actions as two full-width buttons: Start / Stop
- *    (`secondary`) and Mark done (`primary`) / Mark not done, under the task's own `may.complete` (the server decided
- *    it for this caller, AC-3.2, AC-3.3, AC-3.8). A blocked task's buttons stay reachable, `aria-disabled` and
- *    described by the "Waiting on …" warning right under them, and do nothing (AC-4.2). They are the same writes as
- *    dragging the card (`moveTask`). The confirmation of a write and a refusal show right there.
- * 2. Its facts as a labelled list: project (My tasks), or company and deal (a pre-sales task); due date; assignee;
+ * 1. Its badges (Ticket, Pre-sales, the state) and, on a ticket, the note that the desk's guests read its title,
+ *    description and files (specs/20261221-service-desk-portal design W4); then its PRIMARY actions as two full-width
+ *    buttons: Start / Stop (`secondary`) and Mark done (`primary`) / Mark not done, under the task's own `may.complete`
+ *    (the server decided it for this caller, AC-3.2, AC-3.3, AC-3.8). A blocked task's buttons stay reachable,
+ *    `aria-disabled` and described by the "Waiting on …" warning right under them, and do nothing (AC-4.2). They are the
+ *    same writes as dragging the card (`moveTask`). The confirmation of a write and a refusal show right there.
+ * 2. Its facts as a labelled list: a ticket's owner first (a ticket a guest opened has no author, and no author is shown
+ *    for any task); project (My tasks), or company and deal (a pre-sales task); due date; assignee;
  *    participants, one per line; in progress since / done, with by whom.
- * 3. Its description and files, under a heading, when it has any (or the "details are restricted" note).
+ * 3. Its description and files, under a heading, when it has any (or the "details are restricted" note); a file a guest
+ *    uploaded says "From a guest" after its size.
  * 4. "More": Start a meeting (a project task, for a holder of `meetings:access`, specs/20261104-meetings A18), Open in
  *    CRM (a pre-sales task with a company, AC-7.3), Record hours — hours-ui's widget, for the task's assignee and
  *    participants (`mayRecordOnTask`), done tasks included (specs/20261116-record-hours-in-place AC-3.1 – AC-3.6; not
  *    a `may` flag, hours-api decides) —, Edit and, last and set apart, Delete. Edit and Delete only on the project page,
  *    under `may.edit` / `may.delete` (My tasks never offered them: a pre-sales task is the CRM's, AC-7.3). Delete asks
- *    first, in a `ConfirmDialog` stacked on the drawer (the drawer holds no form, ADR 20261118 on dialogs); Edit is the
- *    board's `TaskFormDialog`, opened beside the drawer.
+ *    first (of a ticket it also says that the guests lose it), in a `ConfirmDialog` stacked on the drawer (the drawer
+ *    holds no form, ADR 20261118 on dialogs); Edit is the board's `TaskFormDialog`, opened beside the drawer.
  *
  * The drawer stays mounted while the board reads its lists again after a write, so its error and the widget's own
  * message survive the re-read (design S3). A refusal that means the flags were stale (`forbidden`, `task_blocked`,
@@ -220,6 +233,13 @@ export default function TaskDrawer({
           <StatusBadge status={TASK_STATE_MEANING[state]}>{strings.tasks.state[state]}</StatusBadge>
         </div>
 
+        {isTicket(task) && (
+          <p className="m-0 flex items-start gap-2 text-sm text-soft" data-testid={`${prefix}-guests-see`}>
+            <Icon name="info" className="mt-0.5 shrink-0" />
+            <span>{strings.tasks.ticket.guestsSee}</span>
+          </p>
+        )}
+
         {task.may.complete && (
           <div className="flex flex-col gap-2">
             <div
@@ -303,7 +323,12 @@ export default function TaskDrawer({
                 doc={task.task.description ?? null}
                 attachments={(task.task.files ?? [])
                   .filter((file) => file.kind === 'attachment')
-                  .map((file) => ({ id: file.id, name: file.fileName, sizeBytes: file.sizeBytes }))}
+                  .map((file) => ({
+                    id: file.id,
+                    name: file.fileName,
+                    sizeBytes: file.sizeBytes,
+                    ...(file.uploadedByGuest ? { note: strings.tasks.ticket.fromGuest } : {}),
+                  }))}
                 resolveImageUrl={taskFileUrlResolver(task.id)}
                 onDownload={(item) => {
                   void openTaskFile(task.id, item.id).then((opened) => {
@@ -407,7 +432,9 @@ export default function TaskDrawer({
           onCancel={() => setConfirming(false)}
           testIdPrefix="project-task-delete"
         >
-          {strings.tasks.deleteDialog.body}
+          {isTicket(task)
+            ? `${strings.tasks.deleteDialog.body} ${strings.tasks.ticket.deleteNote}`
+            : strings.tasks.deleteDialog.body}
         </ConfirmDialog>
       )}
     </Drawer>
