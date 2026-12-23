@@ -4044,7 +4044,7 @@ deployment is `Ready`.
   dashboard's Variables tab for `projects-api` (`railway variables --service projects-api --kv` prints every variable of the service: run it only where that is acceptable).
 - **Every other environment (local, staging, e2e):** add the same variable to `projects-api`'s own uncommitted per-service dotenv file, with the value `auth` uses there
   (`projects-api/README.md` lists it, `welld.ch,welld.it`; not a secret, but never in a committed `.envrc`). `mise run dev` stops `projects-api` at start naming it when it is
-  absent; the rest of the stack keeps running. The example dotenv file does not list it yet, so copying that file as it is leaves the variable missing.
+  absent; the rest of the stack keeps running. The example dotenv file lists it with that value.
 - **`tools/env-doctor`** holds the contract: `ALLOWED_SIGNUP_DOMAINS` is required on `projects-api`, its production template carries auth's literal, and the two services must
   carry equal values (`mise run env:doctor`; CI runs it). Change the value in both services or in neither.
 - Nothing to run by hand after the deploy: no script, no seed, no backfill, no grant. No desk exists until a person who manages a project activates one.
