@@ -130,3 +130,15 @@ Left as they are, for the security review to judge:
 Left as it is, for the security review to judge:
 - With the database failing while a code is entered, a listed address answers 500 and one that is not listed 401.
 - Wrong entries sent at the same instant are compared before the first is counted, so a burst can try more than 5 on one code; the 30 entries per address per 10 minutes bound it.
+
+## T17 · frontend-dev · 2026-12-23
+- assumption: a production build is one with `VERCEL_ENV=production`; there the placeholder privacy address and a local projects-api are refused, elsewhere they are allowed — why: `ui:check` and the e2e also run Vite in production mode — where: `desk-portal/vite.config.ts`, `desk-portal/buildConfig.ts`
+- default: `VITE_PROJECTS_API_URL` is an https origin with no path, or http on localhost or 127.0.0.1; any `.invalid` host counts as the placeholder — why: fail at the build, not in a guest's browser — where: `buildConfig.ts`
+- default: the one thing kept in the browser is the language, `desk-portal-locale` in `localStorage`, written only when the guest switches — where: `desk-portal/src/lib/locale.ts`
+- default: the preview puts `http://localhost:8086` (or the variable) and `http://localhost:9000` in place of the policy's two outside hosts — where: `vite.config.ts`
+- assumption: the loading text is "Loading…" / "Caricamento…" — why: the design gives none — where: `desk-portal/src/strings/states.ts`
+- scope: the TipTap packages are declared now, though the editor comes with T20 — why: the check of `prosemirror.css` reads them — where: `desk-portal/package.json`
+- default: an empty icon in `index.html` — why: the browser asked for one that is not there, and the design names none
+- default: routine — `.prettierignore`, names, layout, fixtures (4)
+- for T18: `/` has no page yet and says "Page not found"; the portal is not to be deployed before it has one
+- for the go-live: the Vercel project's root is `desk-portal` and its build reads `../operai-ui`, so files outside the root must be included
