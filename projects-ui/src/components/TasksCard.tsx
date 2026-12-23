@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Button, Card } from '@operai/ui'
+import { Button, Card, VisuallyHidden } from '@operai/ui'
 import { listProjectTasks } from '../lib/activitiesApi'
 import type { DeskView } from '../lib/deskApi'
+import { isClosedState } from '../lib/domain'
 import type { Project } from '../lib/types'
 import type { ResourceState } from '../hooks/useResource'
 import { useTaskLists } from '../hooks/useTaskLists'
@@ -35,7 +36,7 @@ export default function TasksCard({
   const t = strings.tasks
   const [saved, setSaved] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
-  const writable = project.state !== 'closed' && project.state !== 'cancelled'
+  const writable = !isClosedState(project.state)
   const canAdd = canManage && writable
 
   // Nothing is cached across visits: a new visit, or another project, reads afresh; a re-read after a write keeps the
@@ -93,9 +94,9 @@ export default function TasksCard({
             </label>
           </div>
         )}
-        <p role="status" className="sr-only" data-testid="project-tasks-filter-status">
+        <VisuallyHidden live data-testid="project-tasks-filter-status">
           {announce === 'only' ? t.ticket.showingOnly : announce === 'all' ? t.ticket.showingAll : ''}
-        </p>
+        </VisuallyHidden>
         <TaskBoard
           mode="project"
           lists={lists}

@@ -575,6 +575,48 @@ describe('F4: the default assignee is no longer on the project (AC-1.6)', () => 
   })
 })
 
+describe('AC-1.6 through a deactivation: the answer reads no team, so its `onProject: null` is not a failed read', () => {
+  const deactivateWith = async (before: DeskView['defaultAssignee']) => {
+    server.desk = deskView({ defaultAssignee: before })
+    install({
+      'PATCH /projects/p1/desk': () => ({
+        status: 200,
+        body: deskView({
+          active: false,
+          deactivatedAt: '2026-12-22T09:00:00.000Z',
+          version: 5,
+          defaultAssignee: { ...before, onProject: null },
+        }),
+      }),
+    })
+    await renderCard()
+    click('project-desk-toggle')
+    click('project-desk-toggle-dialog-confirm')
+    await screen.findByText('Service desk deactivated.')
+  }
+
+  it('keeps saying the default assignee is no longer on the project', async () => {
+    await deactivateWith({ id: 'u-dan', name: 'Dan Departed', onProject: false })
+    expect(screen.getByTestId('project-desk-off-project').textContent).toContain(
+      'Dan Departed is no longer on the project',
+    )
+    expect(screen.queryByTestId('project-desk-assignee-unknown')).toBeNull()
+  })
+
+  it('raises no warning about someone who is on it, through a team for example', async () => {
+    await deactivateWith({ id: 'u-ada', name: 'Ada Lovelace', onProject: true })
+    expect(screen.queryByTestId('project-desk-assignee-unknown')).toBeNull()
+    expect(screen.queryByTestId('project-desk-off-project')).toBeNull()
+  })
+
+  it('still says it could not check when that was so before, without claiming nothing changed', async () => {
+    await deactivateWith({ id: 'u-ada', name: 'Ada Lovelace', onProject: null })
+    const banner = screen.getByTestId('project-desk-assignee-unknown')
+    expect(banner.textContent).toContain('Could not check whether Ada Lovelace is on the project')
+    expect(banner.textContent).not.toContain('Nothing was changed')
+  })
+})
+
 describe('F9, D-9: a desk on a closed or cancelled project (AC-1.10, AC-1.11)', () => {
   const closedNote = () => screen.getByTestId('project-desk-closed-note')
 

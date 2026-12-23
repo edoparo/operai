@@ -12,7 +12,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { DeskProvider } from '../hooks/useDesk'
 import { getProject } from '../lib/projectsApi'
 import { ADA, fakeApi, problem, projectDetail } from '../test-support/fakeApi'
-import type { FakeHandler } from '../test-support/fakeApi'
+import type { FakeAnswer, FakeHandler } from '../test-support/fakeApi'
 import type { DeskEntry, DeskView } from '../lib/deskApi'
 import type { Person, Project } from '../lib/types'
 
@@ -170,7 +170,9 @@ describe('the list: label and email (AC-2.9, D-1)', () => {
   it('invites a manager to add guests when the list is empty', async () => {
     install()
     await renderCard()
-    expect(within(card()).getByText("No guests yet. Add the email addresses of the client's people.")).not.toBeNull()
+    const empty = within(card()).getByTestId('project-desk-guests-empty')
+    expect(within(empty).getByRole('heading', { level: 4, name: 'No guests yet' })).not.toBeNull()
+    expect(within(empty).getByText("Add the email addresses of the client's people.")).not.toBeNull()
   })
 
   it('never puts an email address in a test id', async () => {
@@ -473,8 +475,8 @@ describe('R-D33: the answered version is the one the card holds next', () => {
   it('a Remove followed by a Deactivate sends the removal’s version', async () => {
     server.desk = deskView({ guests: [guest('g1', 'a@client.test')] })
     install({
-      'DELETE /projects/p1/desk/guests/g1': () => ({ status: 200, body: { version: 9 } }),
-      'PATCH /projects/p1/desk': () => ({ status: 200, body: deskView({ active: false, version: 10 }) }),
+      'DELETE /projects/p1/desk/guests/g1': () => ({ status: 200, body: { version: 5 } }),
+      'PATCH /projects/p1/desk': () => ({ status: 200, body: deskView({ active: false, version: 6 }) }),
     })
     await renderCard()
     fireEvent.click(screen.getByRole('button', { name: 'Remove a@client.test' }))
@@ -483,7 +485,71 @@ describe('R-D33: the answered version is the one the card holds next', () => {
     click('project-desk-toggle')
     fireEvent.click(screen.getByTestId('project-desk-toggle-dialog-confirm'))
     await screen.findByText('Service desk deactivated.')
-    expect(writes().map((call) => call.ifMatch)).toEqual([null, '"9"'])
+    expect(writes().map((call) => call.ifMatch)).toEqual([null, '"5"'])
+  })
+
+  it.each(['add', 'remove'] as const)(
+    'when a colleague wrote in between (the version jumped), a guest %s reads the desk again and shows their change',
+    async (write) => {
+      const g1 = guest('g1', 'a@client.test')
+      const g9 = guest('g9', 'b@client.test')
+      server.desk = deskView({ guests: [g1] })
+      // The colleague's change of default assignee made version 5 while this card held 4; this write makes 6.
+      const after = (guests: DeskEntry[]) => {
+        server.desk = deskView({
+          guests,
+          version: 6,
+          defaultAssignee: { id: 'u-bob', name: 'Bob Builder', onProject: true },
+        })
+      }
+      install({
+        'POST /projects/p1/desk/guests': () => {
+          after([g1, g9])
+          return { status: 201, body: { entry: g9, version: 6 } }
+        },
+        'DELETE /projects/p1/desk/guests/g1': () => {
+          after([])
+          return { status: 200, body: { version: 6 } }
+        },
+      })
+      await renderCard()
+      expect(within(screen.getByTestId('project-desk-assignee')).queryByText('Bob Builder')).toBeNull()
+      if (write === 'add') {
+        openAdd()
+        type(addEmail, 'b@client.test')
+        submitAdd()
+        await screen.findByText('Guest added.')
+      } else {
+        fireEvent.click(screen.getByRole('button', { name: 'Remove a@client.test' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Remove guest' }))
+        await screen.findByText('Guest removed.')
+      }
+      expect(await within(screen.getByTestId('project-desk-assignee')).findByText('Bob Builder')).not.toBeNull()
+      expect(reads('/projects/p1/desk')).toBe(2)
+    },
+  )
+
+  it('until that second read lands, the next change still carries the version the card really saw', async () => {
+    let reads = 0
+    install({
+      'GET /projects/p1/desk': () =>
+        reads++ === 0 ? { status: 200, body: server.desk } : new Promise<FakeAnswer>(() => undefined),
+      'POST /projects/p1/desk/guests': () => ({
+        status: 201,
+        body: { entry: guest('g9', 'b@client.test'), version: 6 },
+      }),
+      'PATCH /projects/p1/desk': () => problem(409, 'version_conflict', { currentVersion: 6 }),
+    })
+    await renderCard()
+    openAdd()
+    type(addEmail, 'b@client.test')
+    submitAdd()
+    await screen.findByText('Guest added.')
+    expect(rowLabels()).toEqual(['b@client.test'])
+    click('project-desk-toggle')
+    fireEvent.click(screen.getByTestId('project-desk-toggle-dialog-confirm'))
+    expect(await screen.findByTestId('project-desk-stale-write')).not.toBeNull()
+    expect(writes().map((call) => call.ifMatch)).toEqual([null, '"4"'])
   })
 })
 
@@ -505,11 +571,13 @@ describe('what the card offers follows what the server will accept (AC-1.10, D-9
     },
   )
 
-  it('on a closed project with an empty list says only that there are no guests', async () => {
+  it('on a closed project with an empty list says that there are no guests, and invites nobody to add any', async () => {
     server.project = clientProject({ state: 'closed' })
     install()
     await renderCard()
-    expect(within(card()).getByText('No guests on the list.')).not.toBeNull()
+    const empty = screen.getByTestId('project-desk-guests-empty')
+    expect(within(empty).getByRole('heading', { name: 'No guests on the list' })).not.toBeNull()
+    expect(empty.textContent).toContain('Guests cannot be added while the project is closed or cancelled.')
   })
 
   it('on a deactivated desk of an open project Add guest is aria-disabled and says to reactivate', async () => {

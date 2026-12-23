@@ -57,6 +57,18 @@ function TaskListFailure({ error, onRetry, testIdBase }: { error: unknown; onRet
   )
 }
 
+/**
+ * The board's card for a task: the library's button around our `TaskCard`, found by the id `TaskCard` writes on itself. The
+ * copy drawn under the pointer during a drag is no button, so it is never the one found.
+ */
+function cardOf(board: HTMLElement | null, taskId: string): HTMLElement | null {
+  for (const drawn of board?.querySelectorAll<HTMLElement>('[data-task-card]') ?? []) {
+    const card = drawn.dataset.taskCard === taskId ? drawn.closest<HTMLElement>('[role="button"]') : null
+    if (card !== null) return card
+  }
+  return null
+}
+
 /** The one accepted move whose card is waiting to be brought into view (AC-6.12, AC-6.13, plan P14). */
 type PendingReveal = {
   id: string
@@ -179,10 +191,7 @@ export default function TaskBoard({
     // The card that opened the drawer may have moved lanes meanwhile (a new element): focus it there.
     window.setTimeout(() => {
       if (id === null || (document.activeElement && document.activeElement !== document.body)) return
-      const card = [...document.querySelectorAll<HTMLElement>('[data-testid]')].find(
-        (element) => element.dataset.testid === `${cardTestIdPrefix}-${id}`,
-      )
-      card?.focus()
+      cardOf(root.current, id)?.focus()
     }, 0)
   }
 
@@ -219,14 +228,12 @@ export default function TaskBoard({
     }
     if ([active, done].some((list) => list.status !== 'ready' || list.refreshing)) return
     pending.current = null
-    const within = [...(root.current?.querySelectorAll<HTMLElement>('[data-testid]') ?? [])].find(
-      (element) => element.dataset.testid === `${testIdBase}-lane-${reveal.lane}`,
-    )
-    const card = [...(within?.querySelectorAll<HTMLElement>('[data-testid]') ?? [])].find(
-      (element) => element.dataset.testid === `${cardTestIdPrefix}-${reveal.id}`,
-    )
-    if (within === undefined || card === undefined) return
-    revealInList(card, within)
+    const moved = items.find((task) => task.id === reveal.id)
+    if (moved === undefined || taskStatus(moved) !== reveal.lane) return
+    const card = cardOf(root.current, reveal.id)
+    const lane = card?.closest<HTMLElement>('section')
+    if (!card || !lane) return
+    revealInList(card, lane)
     if (reveal.focus) focusMovedCard(card)
   })
 
