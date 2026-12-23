@@ -33,6 +33,11 @@
  *    email-notice env group unset -> 200 `skipped` / `not_configured`. None of these has an address, so none writes
  *    a delivery row.
  *
+ * Guest emails (specs/20261221-service-desk-portal T2): `desk_access` and `desk_sign_in_code` are bound to
+ * `system:projects-api`, take `to` only, link to notify-api's own DESK_PORTAL_URL (absent: 200 `skipped` /
+ * `not_configured`, no row) and are `keepAddress: false` — `email_delivery.to` NULL and a failure recorded and
+ * answered as `send_failed` (R-A2, R-N4).
+ *
  * Body-size cap (413): the payload is small by construction (an email address,
  * an enum, a handful of short strings) — 16 KiB is a generous-but-bounded
  * envelope cap, mirroring raise.routes.ts's precedent.
@@ -67,6 +72,8 @@ const SYSTEM_EMAILS_BODY_SIZE_LIMIT = 16 * 1024; // 16 KiB
 export type EmailTemplatePolicy = {
   readonly callers?: readonly string[];
   readonly allowRecipientId?: boolean;
+  /** `false`: the address is used for the send and kept nowhere (`email_delivery.to` NULL). Absent = kept. */
+  readonly keepAddress?: boolean;
 };
 
 /**
@@ -76,6 +83,8 @@ export type EmailTemplatePolicy = {
  */
 export const EMAIL_TEMPLATE_POLICY: Readonly<Record<string, EmailTemplatePolicy>> = {
   legal_entity_change: { callers: ["system:auth"], allowRecipientId: true },
+  desk_access: { callers: ["system:projects-api"], keepAddress: false },
+  desk_sign_in_code: { callers: ["system:projects-api"], keepAddress: false },
 };
 
 /** What the route needs beyond the channel; injected in tests, production reads the env. */
@@ -84,12 +93,15 @@ export type SystemEmailsDeps = {
   /** `null` = the email-notice env group is not configured: every `recipientId` send is `skipped`. */
   contacts: UserContactClient | null;
   appBaseUrl: string | undefined;
+  /** notify-api's DESK_PORTAL_URL; `undefined` = every `desk_*` send is `skipped` / `not_configured`. */
+  deskPortalUrl: string | undefined;
 };
 
 const defaultDeps = (): SystemEmailsDeps => ({
   policy: EMAIL_TEMPLATE_POLICY,
   contacts: userContact,
   appBaseUrl: env.APP_BASE_URL,
+  deskPortalUrl: env.DESK_PORTAL_URL,
 });
 
 const EmailProblemSchema = ProblemSchema.extend({ code: z.string().optional() });
@@ -141,7 +153,9 @@ export const createSystemEmailsRouter = (
       "`deliveryId` and sends nothing. A template may be bound to specific callers (403 `template_not_allowed`) and " +
       "may be addressed by `recipientId` (an auth user id) instead of `to` — exactly one of the two. " +
       "`legal_entity_change` is bound to `system:auth`, takes a closed typed `data` (no value beyond an IBAN's last 4 " +
-      "characters) and is the only template that accepts `recipientId`.",
+      "characters) and is the only template that accepts `recipientId`. `desk_access` and `desk_sign_in_code` " +
+      "(service desk guests) are bound to `system:projects-api`, take a closed `data`, keep no address and store a " +
+      "failed send as `send_failed` only.",
     request: {
       body: {
         required: true,
@@ -155,7 +169,8 @@ export const createSystemEmailsRouter = (
           "Send attempted — status reflects the outcome (sent or failed); a repeat of a sent key answers `sent` " +
           "with the first attempt's deliveryId. With `recipientId`: `skipped` (recipient_inactive, not_configured) " +
           "or `failed` (contact_lookup_failed), with no deliveryId. `legal_entity_change` is `skipped` / " +
-          "`not_configured` when notify-api has no APP_BASE_URL.",
+          "`not_configured` when notify-api has no APP_BASE_URL; `desk_access` and `desk_sign_in_code` when it has no " +
+          "DESK_PORTAL_URL.",
       },
       400: {
         content: { "application/json": { schema: EmailProblemSchema } },
@@ -243,13 +258,26 @@ export const createSystemEmailsRouter = (
       return c.json({ status: "skipped" as const, reason: "not_configured" as const }, 200);
     }
 
-    const { subject, html } = renderEmailTemplate(body, { appBaseUrl: deps.appBaseUrl });
+    // The same for the guest emails and notify-api's own DESK_PORTAL_URL (specs/20261221-service-desk-portal R-B7):
+    // no row, nothing sent, and the service starts without the variable.
+    if (
+      (body.template === "desk_access" || body.template === "desk_sign_in_code") &&
+      deps.deskPortalUrl === undefined
+    ) {
+      return c.json({ status: "skipped" as const, reason: "not_configured" as const }, 200);
+    }
+
+    const { subject, html } = renderEmailTemplate(body, {
+      appBaseUrl: deps.appBaseUrl,
+      deskPortalUrl: deps.deskPortalUrl,
+    });
 
     const result = await emailChannel.send({
       to,
       template: body.template,
       subject,
       html,
+      keepAddress: policy?.keepAddress,
       idempotency,
     });
 

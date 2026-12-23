@@ -126,6 +126,10 @@ export type LegalEntityChangeTemplateData = {
   iban?: { old: LegalEntityIbanToken; new: LegalEntityIbanToken } | undefined;
 };
 
+/** The desk guest's emails (specs/20261221-service-desk-portal T2). The shape is the closed zod `data`. */
+export type DeskAccessTemplateData = { deskName: string };
+export type DeskSignInCodeTemplateData = { code: string; validMinutes: number };
+
 export type RenderedEmail = { subject: string; html: string };
 
 export type EmailTemplateName =
@@ -135,7 +139,9 @@ export type EmailTemplateName =
   | "refund_decision_approved"
   | "refund_decision_rejected"
   | "notification_notice"
-  | "legal_entity_change";
+  | "legal_entity_change"
+  | "desk_access"
+  | "desk_sign_in_code";
 
 /**
  * An ISO datetime in the suite's format, `dd.mm.yyyy HH:mm UTC` (the server knows no reader time zone, so it says
@@ -524,6 +530,98 @@ const renderLegalEntityChange = (
   return { subject, html };
 };
 
+// ─── Service desk guests (specs/20261221-service-desk-portal T2) ─────────────
+
+/** The portal's root: where a guest signs in. notify-api's own configuration, never the caller's. */
+const portalRoot = (deskPortalUrl: string): string => `${deskPortalUrl.replace(/\/+$/, "")}/`;
+
+const DESK_NAME_MAX = 200; // projects-api `project.name`
+
+/**
+ * The desk's name as a mail shows it: one line, no control or bidi characters, clipped by whole code points. The
+ * blocks it goes into escape it.
+ */
+const clippedDeskName = (deskName: string): string =>
+  Array.from(stripControlsAndBidi(deskName.replace(/\s+/g, " ")))
+    .slice(0, DESK_NAME_MAX)
+    .join("");
+
+/**
+ * `desk_access` (AC-2.4, AC-8.2): sent once to an address added to a desk's list. Italian first, then English, because
+ * a guest's language is unknown (A24). It names the desk and says how to sign in. The address it is sent to is never
+ * part of the text.
+ */
+const renderDeskAccess = (data: DeskAccessTemplateData, deskPortalUrl: string): RenderedEmail => {
+  const subject = "Accesso al service desk / Access to the service desk";
+  const url = portalRoot(deskPortalUrl);
+  const deskName = clippedDeskName(data.deskName);
+
+  const html = renderFrame({
+    lang: "it",
+    title: subject,
+    preheader: "Puoi accedere al service desk. / You can now sign in to the service desk.",
+    tool: "Service desk",
+    body: [
+      heading("Accesso al service desk · Access to the service desk"),
+      languageTag("Italiano"),
+      paragraph(["Ora puoi accedere al service desk ", strong(deskName), "."]),
+      paragraph(
+        "Per accedere apri il portale e inserisci l'indirizzo email a cui hai ricevuto questo messaggio: ti mandiamo un codice. Non serve una password.",
+      ),
+      button(url, "Apri il service desk"),
+      divider(),
+      languageTag("English"),
+      paragraph(["You can now sign in to the service desk ", strong(deskName), "."]),
+      paragraph(
+        "To sign in, open the portal and enter the email address this message was sent to: we send you a code. There is no password.",
+      ),
+      button(url, "Open the service desk"),
+    ],
+    footer: [
+      "Se non ti aspettavi questo messaggio, puoi ignorarlo.",
+      "If you did not expect this message, you can ignore it.",
+    ],
+  });
+
+  return { subject, html };
+};
+
+/**
+ * `desk_sign_in_code` (AC-3.1, AC-8.2): the code a guest asked for. Italian first, then English. The code is in the
+ * body only, never in the subject or the preview line, so it does not show in an inbox list or a lock-screen banner.
+ */
+const renderDeskSignInCode = (data: DeskSignInCodeTemplateData, deskPortalUrl: string): RenderedEmail => {
+  const subject = "Il tuo codice / Your sign-in code";
+  const url = portalRoot(deskPortalUrl);
+
+  const html = renderFrame({
+    lang: "it",
+    title: subject,
+    preheader: "Il codice che hai chiesto per il service desk. / The service desk code you asked for.",
+    tool: "Service desk",
+    body: [
+      heading("Il tuo codice · Your sign-in code"),
+      languageTag("Italiano"),
+      paragraph("Inserisci questo codice per accedere al service desk."),
+      facts([["Codice", data.code]]),
+      paragraph(`Vale ${data.validMinutes} minuti e si usa una sola volta.`),
+      button(url, "Apri il service desk"),
+      divider(),
+      languageTag("English"),
+      paragraph("Enter this code to sign in to the service desk."),
+      facts([["Code", data.code]]),
+      paragraph(`It is valid for ${data.validMinutes} minutes and works once.`),
+      button(url, "Open the service desk"),
+    ],
+    footer: [
+      "Se non hai chiesto questo codice, puoi ignorare questa email.",
+      "If you did not ask for this code, you can ignore this email.",
+    ],
+  });
+
+  return { subject, html };
+};
+
 /**
  * A single correlated `{template, data}` pair per template — deliberately
  * ONE parameter (not two) so a discriminated-union caller (emails.routes.ts
@@ -540,12 +638,16 @@ export type EmailTemplateRequest =
   | { template: "refund_decision_approved"; data: RefundDecisionApprovedTemplateData }
   | { template: "refund_decision_rejected"; data: RefundDecisionRejectedTemplateData }
   | { template: "notification_notice"; data: NotificationNoticeTemplateData }
-  | { template: "legal_entity_change"; data: LegalEntityChangeTemplateData };
+  | { template: "legal_entity_change"; data: LegalEntityChangeTemplateData }
+  | { template: "desk_access"; data: DeskAccessTemplateData }
+  | { template: "desk_sign_in_code"; data: DeskSignInCodeTemplateData };
 
 /** What a render may need beyond the request itself. */
 export type RenderContext = {
   /** notify-api's own APP_BASE_URL: the link of `legal_entity_change` is built from it, never from the caller. */
   appBaseUrl?: string | undefined;
+  /** notify-api's own DESK_PORTAL_URL: the link of the `desk_*` templates, never from the caller. */
+  deskPortalUrl?: string | undefined;
 };
 
 export const renderEmailTemplate = (
@@ -553,6 +655,12 @@ export const renderEmailTemplate = (
   context: RenderContext = {},
 ): RenderedEmail => {
   switch (request.template) {
+    case "desk_access":
+      if (context.deskPortalUrl === undefined) throw new Error("desk_access needs DESK_PORTAL_URL");
+      return renderDeskAccess(request.data, context.deskPortalUrl);
+    case "desk_sign_in_code":
+      if (context.deskPortalUrl === undefined) throw new Error("desk_sign_in_code needs DESK_PORTAL_URL");
+      return renderDeskSignInCode(request.data, context.deskPortalUrl);
     case "legal_entity_change":
       if (context.appBaseUrl === undefined) throw new Error("legal_entity_change needs APP_BASE_URL");
       return renderLegalEntityChange(request.data, context.appBaseUrl);
