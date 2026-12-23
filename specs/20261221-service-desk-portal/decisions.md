@@ -1,0 +1,13 @@
+# Decisions — Service desk portal
+
+Choices the agents made that the spec, plan and tasks did not dictate. Disagree with one?
+It is drift: amend the spec/plan and re-sync tasks — do not quietly edit the code.
+
+## Design · designer · 2026-12-23
+- reinterpretation: on `id_taken` after the guest changed the form, the portal says "This ticket had already been sent" and offers **Open the ticket**, instead of opening it at once — why: opening it would drop the guest's changes without a word — where: design.md § Flows, plan § Opening a ticket twice (R-G4), to be aligned
+- reinterpretation: "From a guest" marks attachments only, not pictures inside the text — why: `note` exists on attachment rows — where: design.md W4
+- scope: the no-access page does not show the guest's address after a reload — why: `/me` answers `no_desk` without it — where: design.md S3
+- scope: a desk that closes to the guest while a form is open drops the typed text — why: the plan re-reads `/me` and chooses a page (R-N8) — where: design.md § Flows, US-3 step 8
+- default: an upload link held 45 s or more is renewed before use — why: links last 60 s — where: design.md § Flows, US-5
+- default: files that failed to upload can be left out, and editing with files outstanding asks first — where: design.md S5, S7
+- default: the guest-visibility hint also shows when a colleague creates a ticket for a guest — where: design.md W4
