@@ -225,3 +225,18 @@ The user allowed the change of the production templates. They hold references an
 - default: the pepper is a Railway Shared Variable that only projects-api references — why: as the suite's other secrets that have no 1Password item; the runbook now says so — where: `tools/env-doctor/templates/production/projects-api.env`, `infra/README.md`
 - default: desk-portal's template leaves the privacy notice's address out, commented — why: management has not given it, and a production build refuses to run without it — where: `templates/production/desk-portal.env`
 - the user also chose D48 (T26) and D49 (T27), and the five glossary terms
+
+## T21 · frontend-dev · 2026-12-23
+- assumption: the edit screen's heading is "Edit ticket" / "Modifica il ticket" — why: the design gives none and the focus must announce the mode — where: `desk-portal/src/strings/editTicket.ts`
+- assumption: copy the design does not give: "Some of your changes were not saved.", "Already removed: …", "Already added: …", a limit reached while saving the text, the titles of the two confirms — why: "Your changes were not saved" is false once a removal went through — where: `strings/editTicket.ts`
+- reinterpretation: a ticket refused at Save that already holds everything being saved reads "Changes saved" — why: an earlier save whose answer was lost did it — where: `desk-portal/src/lib/saveTicket.ts`
+- reinterpretation: a title or text sent in an unanswered save is sent again even if typed back to the original — why: the server may hold it — where: `saveTicket.ts`
+- reinterpretation: a file uploaded by a failed attempt and then removed from the form is deleted at the next Save — where: `saveTicket.ts`
+- scope: "Edit anyway" with uploads outstanding reads the ticket again before the form opens — why: files that had arrived would look like a colleague's change — where: `desk-portal/src/pages/TicketPage.tsx`
+- default: a limit or `desk_unconfigured` on the read before the save has its own sentence — why: nothing was written — where: `saveTicket.ts`
+- default: after a limit, a full ticket or a storage failure no more files are tried and the text is still saved — where: `saveTicket.ts`
+- assumption: the text is sent with headings at level 3, and nodes the editor does not know reduced to their words — why: the closed schema takes nothing else — where: `desk-portal/src/lib/editTicket.ts`
+- scope: the discard dialog's sentence changed for both forms ("not sent or saved") — where: `strings/newTicket.ts`
+- default: routine — file split, names, fixtures
+- limits: a guest who edits a text a colleague wrote with links or other heading levels loses that formatting; after a partial save the file that failed is added again with Edit; a save already on its way when the guest cancels can still land
+- seen in a real browser with a simulated API (320, 360, 1280 px, light, dark, Italian); its test-first evidence for the screen is weak (one batch), made up for by five deliberate breaks
