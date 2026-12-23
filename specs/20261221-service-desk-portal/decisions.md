@@ -142,3 +142,12 @@ Left as it is, for the security review to judge:
 - default: routine — `.prettierignore`, names, layout, fixtures (4)
 - for T18: `/` has no page yet and says "Page not found"; the portal is not to be deployed before it has one
 - for the go-live: the Vercel project's root is `desk-portal` and its build reads `../operai-ui`, so files outside the root must be included
+
+## T22, first part · devops · 2026-12-23
+- default: the portal's origin is refused in every backend's `ALLOWED_ORIGINS`, not only projects-api's — why: no service is to trust an outsider's page, and auth takes its trusted origins from that list — where: `tools/env-doctor/check.ts`
+- default: env-doctor holds notify-api's `DESK_PORTAL_URL` to projects-api's exact rule, though notify-api's own check is looser — why: the two must be equal — where: `check.ts`
+- scope: checks the plan did not list: the pepper's form, `ENABLE_TEST_AUTH` in production, the form of the portal's two build addresses — why: the contract says what the services do — where: `check.ts`
+- default: compose sets the two desk variables that are no secret; the pepper comes from projects-api's own dotenv file — where: `compose.yaml`
+- default: Vercel's Preview gets its own two build variables — why: without them the portal's pull request previews fail to build — where: `infra/README.md`
+- scope: the first check of R1 is split: CORS and the 401 as soon as the hosts are live, the sign-in after the go-live items — why: D40 forbids a guest before then — where: `infra/README.md`
+- open: the commit that REQUIRES the new variables and scopes waits: the four production templates must change with it, and a guard refused a command that read them
