@@ -287,3 +287,11 @@ The user allowed the change of the production templates. They hold references an
 - default: routine — test ids, typographic apostrophes in Italian (2)
 - seen in a real browser (Chromium, light theme, a harness around the real card): 320, 360 and 1280 px; not in the running shell nor against projects-api, which T23 covers
 - one test outside this feature failed once under load and not again (3 runs alone, 1 full run): `ProjectsShell.test.tsx`, "To start"
+
+## T29 · backend-dev · 2026-12-23
+- reinterpretation: a desk's change on a closed project passes only when `active: false` is its one member, not merely when `title` is absent — why: the same result today, and a member added later cannot slip through — where: `projects-api/src/desk/desk.routes.ts`
+- default: `env.DESK_DEFAULT_TITLE` holds the default already resolved, and `deskTitle.ts` reads no configuration — why: one place decides it, with no import cycle — where: `projects-api/src/lib/env.ts`
+- default: saving the title a desk already has still raises `version` — why: the desk's other members behave so — where: `desk.routes.ts`
+- scope: `db.constraints.test.ts` clears desks before each test — why: a desk left by another file failed the whole file — where: that file
+- default: routine — test fixtures, wording of refusals and runbook (3)
+- tests that fail when the computer is busy, not because of this change: `desk.guests.test.ts` "the limit is the person's…" (base spec; it leaves one second of real time for 60 adds; corrected in T30) and `projects/teams.pageLimit.test.ts` (specs/20261126-teams, same cause, not touched here)

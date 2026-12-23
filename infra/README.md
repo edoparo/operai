@@ -4427,7 +4427,7 @@ If the cookie is not sent, stop: the fallback (`SameSite=Lax`) weakens the prote
 |---|---|
 | The address and the text of wellD's privacy notice (AC-3.11, D45). Without the address the portal's production build fails | management |
 | Resend's retention of delivered email metadata, a guest's address included (R6) | the owner of the meetings and hours sign-offs |
-| Two real emails to a mailbox wellD controls outside its own domains, with a desk titled `Città, "S&A" <Test> 🙂`: the access email and a sign-in code. In both the sender's address is the one of `RESEND_FROM`. The access email's sender name is that title, with `"`, `<`, `>` (and `\` and `@`) shown as their full-width look-alikes; header and footer show it as written. The code email carries the default title, never the desk's. Resend documents no more than `Name <address>`, so only a real send shows how it reads the rest (R26) | whoever does the release, with the first sign-in check above |
+| Two real emails to a mailbox wellD controls outside its own domains, with a desk titled `Città, "S&A" <Test> 🙂 =?utf-8?q?x=40y?=`: the access email and a sign-in code. In both the sender's address is the one of `RESEND_FROM`. The access email's sender name is that title, with `"`, `<`, `>` (and `\`, `@` and an `=` before a `?`) shown as their full-width look-alikes, and no `x@y` anywhere; header and footer show it as written. The code email carries the default title, never the desk's. Resend documents no more than `Name <address>`, so only a real send shows how it reads the rest (R26) | whoever does the release, with the first sign-in check above |
 
 `projects-api`'s sign-in limits are held in memory: it must stay at **one replica** (R5).
 
