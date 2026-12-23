@@ -60,3 +60,13 @@ It is drift: amend the spec/plan and re-sync tasks — do not quietly edit the c
 ## T13, second part · frontend-dev · 2026-12-23
 - scope: in the two tests outside the library only the path and the comments change; four titles and messages still say `tokens.css` — why: no assertion was to change — where: `inventory-ui/src/a11y.test.tsx`, `admin-ui/src/pages/LegalEntitiesPage.a11y.test.tsx`
 - default: routine — comment wording (1)
+
+## T5 · backend-dev · 2026-12-23
+- reinterpretation: a replay compares the ids of the declared files, not their name, type or size — why: the plan says "every declared file among its own" — where: `activities-api/src/system/deskTickets.ts`
+- assumption: a description the database's own size check refuses is 400 `validation_failed` on `description` — why: Postgres counts a space after every `:` and `,`, so a document of many short paragraphs under 128 KiB can be too long for it — where: `deskTickets.ts`
+- scope: `activities-api/src/matrix.test.ts`, outside T5's files, lists the four routes and their caller — why: its inventory fails on a route it does not know — where: `matrix.test.ts`
+- default: links on a replay need the file declared at creation, still pending, and the ticket under 1 hour old, whatever its state — where: `deskTickets.ts`
+- default: a malformed `cursor` is 400 and an absent `state` lists every ticket — where: `activities-api/src/system/deskTickets.routes.ts`
+- default: routine — label length, names, fixtures, file order (5)
+- for T11: `projects-api/src/test-support/activitiesFake.ts` differs from the real route: it compares the whole body on a replay (real: trimmed title, normalised description, file ids), returns a link for every declared file (real: only those pending within the hour), answers an empty document for `{ text }` (real: one paragraph per line, or null), does not trim the title
+- found, not fixed (outside this feature): the colleagues' own routes answer 500 for that same oversize description — where: `activities-api/src/files/description.ts`
