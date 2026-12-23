@@ -113,3 +113,20 @@ Left as they are, for the security review to judge:
 - A guest who adds a file, deletes it and then uses the link still open for 60 s leaves an object no row names, as on the colleagues' routes today. The 60 declarations an hour bound it.
 - An edit that adds a picture while the same guest deletes it can leave the text naming nothing; the next save says `image_not_found`.
 - A colleague's edit keeps the default 5 s of a transaction: behind two guest writes on a slow bucket it could answer 500.
+
+## T8 · backend-dev · 2026-12-23
+- reinterpretation: the local part of an address is the plan's set of characters, with no backtick, and non-ASCII is refused before lower-casing, so the Kelvin sign cannot become `k`; an address already stored that fails the new rule could not sign in — why: plan "Address shape" — where: `projects-api/src/desk/guestEmail.ts`
+- default: under `/portal/v1/` anything but a GET without `Content-Type: application/json` is 415 `unsupported_media_type`, with or without a body; JSON that does not parse is 400 `validation_failed` — why: the plan says "refused" without a status — where: `projects-api/src/desk/portal/http.ts`
+- default: when a listed address's code cannot be stored the answer is still 202, with one log line — why: a 500 would tell that the address is listed (AC-3.2) — where: `projects-api/src/desk/portal/signIn.ts`
+- default: a new code deletes the guest's earlier ones under a lock on the guest's row, and entering one looks at the newest only — why: two requests at once must not leave two live codes (A22) — where: `signIn.ts`
+- default: a request refused by the guest's or the total limit spends neither; the per-address windows remember 10 000 addresses, then new ones share one — why: A21, bounded memory — where: `projects-api/src/lib/rateLimiter.ts`
+- default: `POST /test/desk-session` answers 404 `guest_not_listed` for whoever is not on an active desk's list and creates no guest — where: `projects-api/src/desk/portal/testSession.routes.ts`
+- scope: the reads of `desk.guests.ts` go through `withoutGuestData` too — why: R-N10 — where: `projects-api/src/desk/desk.guests.ts`
+- scope: the list of migrations in `projects-api/src/migration.purchaseOrder.test.ts`, outside T8's files, was updated at integration — why: it counts the folders
+- assumption: the desk step of the gate is tested on a route that only the test mounts — why: the `{deskId}` routes come with T11 — where: `projects-api/src/desk/portal/portal.gate.test.ts`
+- default: routine — split of the files, log names, fixtures, the "Portal" tag, the tests' portal address and pepper (6)
+- for T11 and T12: `requireGuest, requireDesk` on every `{deskId}` route
+
+Left as it is, for the security review to judge:
+- With the database failing while a code is entered, a listed address answers 500 and one that is not listed 401.
+- Wrong entries sent at the same instant are compared before the first is counted, so a burst can try more than 5 on one code; the 30 entries per address per 10 minutes bound it.
