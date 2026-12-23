@@ -70,3 +70,12 @@ It is drift: amend the spec/plan and re-sync tasks — do not quietly edit the c
 - default: routine — label length, names, fixtures, file order (5)
 - for T11: `projects-api/src/test-support/activitiesFake.ts` differs from the real route: it compares the whole body on a replay (real: trimmed title, normalised description, file ids), returns a link for every declared file (real: only those pending within the hour), answers an empty document for `{ text }` (real: one paragraph per line, or null), does not trim the title
 - found, not fixed (outside this feature): the colleagues' own routes answer 500 for that same oversize description — where: `activities-api/src/files/description.ts`
+
+## T15 · frontend-dev · 2026-12-23
+- assumption: the wait after a 429 is read from the `Retry-After` header only — why: the plan names the header, not a body member — where: `projects-ui/src/components/DeskGuests.tsx`
+- scope: a result count for screen readers ("1 contact" / "{n} contacts", "1 contatto" / "{n} contatti") — why: the design asks for it and gives no copy — where: `projects-ui/src/strings/desk.ts`
+- reinterpretation: while the field holds the chosen contact's name, reopening the list shows every contact and does not filter by that name — why: otherwise choosing another means erasing the text first — where: `projects-ui/src/components/GuestContactField.tsx`
+- reinterpretation: when a contact read is refused for the whole desk (deactivated, closed, forbidden), the contact field goes away and the dialog's own error says why — why: the design says only "the base dialog refusal" — where: `GuestContactField.tsx`
+- default: after `contact_not_found` the field's text is cleared — where: `GuestContactField.tsx`
+- default: a list or a contact that could not be read is a polite warning, not a field error — why: a field error would mark an optional field invalid and take the focus — where: `GuestContactField.tsx`
+- default: routine — test ids, prop names, singular "1 minute" (3)
