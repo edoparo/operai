@@ -162,3 +162,17 @@ Left as it is, for the security review to judge:
 - default: routine — fakes, names, test shapes (3)
 - for the security review to judge: refused adds are not limited; a `failed` access email may still have left (notify-api finishing after the 5 s), and "remove and add again" then sends a second one
 - for T10: `projects-api/src/projects/projectState.ts` still says a closed project takes no desk write except a deactivation; for T24: AGENTS.md says the same
+
+## T18 · frontend-dev · 2026-12-23
+- assumption: copy the design does not give, and its Italian: the failed request ("That did not work. Check your connection and try again."), "Change desk" with no current desk, "Close", "1 minute", the tab titles, the title "Your session has ended" — where: `desk-portal/src/strings/`
+- default: after a sign-out no path is carried to whoever signs in next — why: a shared computer — where: `desk-portal/src/pages/GuestLayout.tsx`
+- default: `next` is a path of this portal and not `/sign-in` — why: no open redirect — where: `desk-portal/src/lib/next.ts`
+- default: when the session ends a form stays on screen only while it asks to (`useKeepOnSessionEnd`); any other page goes to sign-in — why: S8 is about typed content; T20 and T21 must ask — where: `desk-portal/src/lib/session.ts`
+- default: a `/me` that cannot be read again keeps the page and shows a retry; after Back the page stays hidden until `/me` answers — where: `components/SessionProvider.tsx`, `pages/GuestLayout.tsx`
+- default: each entry to a desk reads `/me` again — where: `pages/DeskPage.tsx`
+- assumption: once the "session ended" dialog is closed, the header still shows the address and Sign out, so that the guest can clear what they typed — where: `components/PortalFrame.tsx`
+- default: the no-access page shows an address only if the page already held it — why: the refusal carries none (R-T18)
+- default: routine — layout of components and hooks, test helpers (several)
+- open: signing in from a desk's link landed on the first desk once and did not repeat. The likely cause is the page still mounted after moving on, with `next` gone; the effect now acts only while the address is `/sign-in`. No test can fail for it: T23 checks it in a browser
+- for the security review to judge: two guests in two tabs of one browser share the cookie, so a form left open by the first is sent as the second when both see that desk
+- not changed: the library's `.tool-title` does not wrap one long word; the portal wraps the desk's name itself
