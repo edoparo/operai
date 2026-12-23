@@ -4084,6 +4084,132 @@ Both migrations are additive and a rollback does not undo them.
 - **`activities-api` (step 1):** redeploy the previous Railway deployment. A ticket's mark stays in its row and the previous code ignores the column. Roll `projects-api` back
   first: while it still serves desks, creating a ticket against the previous `activities-api` fails (422).
 
+## Service desk portal release (specs/20261221-service-desk-portal; plan § Delivery order, § Environment, § Go-live items, § Risks)
+
+The service desk gets its guests' side: a standalone app, `desk-portal`, at `https://desk.operai.welld.io` (ADR 20261221-the-desk-portal-is-a-standalone-app-outside-the-shell-that-compiles-operai-ui-itself),
+where a listed guest signs in with an emailed code and opens and follows tickets. It adds one Vercel project, one DNS record, one CORS origin on the `activities`
+bucket, three variables on `projects-api`, one on `notify-api`, two scopes on `projects-api`'s service client and migrations; no new Railway service and no new service
+client. It builds on § Service desk release above, which must be live first.
+
+### Order
+
+One push to `main` redeploys every connected Railway service in no fixed order, so auth's scope needs an **earlier push of its own**, and every variable is set
+**before** the push that reads it. Three pushes:
+
+| Push | Carries | Delivery steps of the plan |
+|---|---|---|
+| 1 | `auth` knows the scope `desk-tickets.write`, and nothing that needs a new variable | 1 |
+| 2 | `notify-api`, `activities-api`, `projects-api`, `projects-ui` and the shared library | 2 to 5 |
+| 3 | `desk-portal` (only once the app has its pages) | 6 |
+
+### What a person sets in production, in this order
+
+Values are never written in the repository. Railway variables are unmanaged in `.railway/railway.ts` and are set by hand.
+
+| # | When | Where | Set | If missed or wrong |
+|---|---|---|---|---|
+| 1 | Push 1 (delivery step 1 only) | `auth` | Nothing to set. Wait until the `auth` deployment with the new scope is live | |
+| 2 | After 1, before the first use | `auth` | `SERVICE_CLIENTS`: add `emails.send desk-tickets.write` to the `scope` of `projects-api`; change nothing else in the value | Added before push 1 is live: `auth` does not start and Railway keeps the old deployment. Not added: the portal's and the webhook's ticket routes answer 503 `desk_unconfigured`, access emails show `failed`, no sign-in code leaves |
+| 3 | Before push 2 (delivery steps 2 to 5) | `notify-api` | `DESK_PORTAL_URL=https://desk.operai.welld.io` | The service starts; every `desk_*` email is `skipped` / `not_configured` and no guest is told. Set it, then remove and add again the guests who missed the email |
+| 4 | Before push 2 | `projects-api` | `ACTIVITIES_INTERNAL_URL=http://${{activities-api.RAILWAY_PRIVATE_DOMAIN}}:${{activities-api.PORT}}` | The new `projects-api` does not start and names the variable; the old one keeps serving. Its migration has already run and only adds |
+| 5 | Before push 2 | `projects-api` | `DESK_PORTAL_URL`, the **same** value as 3: the exact origin, `https`, no path, no final slash | Missing, a path, a final slash or plain `http`: as 4. Different from 3: env-doctor reports it. An origin that is not the portal's: the browser refuses every request of the portal |
+| 6 | Before push 2 | `projects-api` | `DESK_CODE_PEPPER`: a **secret**, new, random, at least 32 bytes in standard base64 (`openssl rand -base64 32`; URL-safe is refused). Made by the person and typed only into Railway | As 4. Lost or replaced later: the codes of the last 10 minutes stop working, sessions do not |
+| 7 | Before push 3 (delivery step 6) | Vercel, DNS | The new project `desk-portal`, its two variables, its domain and the DNS record (below) | A variable missing: the build fails and nothing is published. The domain missing: the session cookie cannot work on another domain, so nobody can sign in |
+| 8 | Before the first guest | Bucket `activities` | CORS gains `https://desk.operai.welld.io` with the methods and headers it has for the shell (below) | Tickets are created and their files never arrive, in production only |
+| 9 | Before the first guest | people | The go-live items below are closed. Until then the portal is not opened and no guest is added | |
+
+Variables 3 to 6 are harmless to the code that runs before push 2. `SERVICE_CLIENT_ID`, `SERVICE_CLIENT_SECRET` and `NOTIFY_INTERNAL_URL` on `projects-api` are not new.
+`mise run env:doctor -- --env production --dir <resolved>` (one file per service, kept outside the repository) checks 2 to 6 on the real values; CI checks the committed
+templates only. It cannot check the order, the bucket, Vercel or DNS. `ENABLE_TEST_AUTH` is never set on production `projects-api` (it refuses to start).
+
+After push 2, before going on:
+
+```bash
+curl -s https://projects-api.operai.welld.io/openapi.json | jq -e '.paths | has("/portal/v1/me")'   # true: projects-api is on the release
+railway deployment list --service <svc>   # auth, notify-api, activities-api, projects-api: newest row SUCCESS, with the release's commit
+```
+
+### The Vercel project and DNS (step 7)
+
+`infra/provision-tool.sh` does not apply: it provisions a tool's backend and a remote of the shell, and this is a standalone app. By hand:
+
+1. A new Vercel project `desk-portal` on the GitHub repository, framework **Vite**, root directory `desk-portal`, Node 24, production branch `main`.
+2. Keep **Include source files outside of the Root Directory in the Build Step** on: the build compiles `../operai-ui`.
+3. Variables, read at build time (public, not secrets):
+   - Production: `VITE_PROJECTS_API_URL=https://projects-api.operai.welld.io` and `VITE_PRIVACY_NOTICE_URL=<the https address management gives>`. A production build refuses
+     a missing variable, `http`, a path, `localhost` and any `.invalid` host.
+   - Preview (so that pull request previews build): the same two names; `VITE_PRIVACY_NOTICE_URL` may be `https://example.invalid/privacy`. A preview's origin is not
+     `DESK_PORTAL_URL`, so it cannot sign anyone in against production.
+4. Add the domain `desk.operai.welld.io` to the project, then create at once the record Vercel asks for in the `welld.io` zone: CNAME `desk.operai` to the target Vercel
+   reports, **DNS only** (never proxied), like every Operai record. Do not open the hostname before the record is live (a missing name is cached for up to 30 minutes).
+5. The content policy and the other headers are in `desk-portal/vercel.json`; nothing to set. It names `https://projects-api.operai.welld.io` and `https://t3.storageapi.dev`.
+
+### The CORS rule of the `activities` bucket (step 8)
+
+The portal uploads to the bucket (a form `POST`) and reads from it (`GET`), as the shell does. Applying a rule **replaces the whole configuration**: read it first and keep
+what is there. With the bucket's credentials (the `ACTIVITIES_S3_*` values of `activities-api`) in the environment of these commands only, never on a command line:
+
+```bash
+aws s3api get-bucket-cors --endpoint-url <ACTIVITIES_S3_ENDPOINT> --region <ACTIVITIES_S3_REGION> --bucket <ACTIVITIES_S3_BUCKET>
+# add the portal's origin to the existing rule for the shell; with that rule as § activities-api describes it:
+aws s3api put-bucket-cors --endpoint-url <ACTIVITIES_S3_ENDPOINT> --region <ACTIVITIES_S3_REGION> --bucket <ACTIVITIES_S3_BUCKET> \
+  --cors-configuration '{"CORSRules":[{"AllowedOrigins":["https://operai.welld.io","https://desk.operai.welld.io"],"AllowedMethods":["POST","GET"],"ExposeHeaders":["ETag","Location"],"MaxAgeSeconds":3000}]}'
+aws s3api get-bucket-cors --endpoint-url <ACTIVITIES_S3_ENDPOINT> --region <ACTIVITIES_S3_REGION> --bucket <ACTIVITIES_S3_BUCKET> \
+  | jq -e '.CORSRules | any(.[]; (.AllowedOrigins | index("https://desk.operai.welld.io")) and (.AllowedOrigins | index("https://operai.welld.io")) and (.AllowedMethods | index("GET")) and (.AllowedMethods | index("POST")))'
+```
+
+If the rule that is there has `AllowedHeaders`, or other rules exist, keep them in the value you send. Refuse a rule that allows `*`. MinIO allows every origin, so dev and
+e2e cannot catch a mistake here.
+
+### The first check on the real domains (R1)
+
+The session cookie is `__Host-`, `SameSite=Strict`, sent with credentials from `desk.operai.welld.io` to `projects-api.operai.welld.io`. This rests on the two sharing the
+registrable domain `welld.io`, and nothing local or in the e2e can show it. Do it as soon as both hostnames are live:
+
+```bash
+curl -si -X OPTIONS https://projects-api.operai.welld.io/portal/v1/me -H 'Origin: https://desk.operai.welld.io' -H 'Access-Control-Request-Method: GET' \
+  | grep -i '^access-control-allow'   # allow-origin: https://desk.operai.welld.io, allow-credentials: true
+curl -si -X OPTIONS https://projects-api.operai.welld.io/portal/v1/me -H 'Origin: https://operai.welld.io' -H 'Access-Control-Request-Method: GET' \
+  | grep -ic '^access-control-allow-origin'   # 0: the shell's origin is not named on the portal's routes
+curl -s -o /dev/null -w '%{http_code}\n' https://projects-api.operai.welld.io/portal/v1/me   # 401
+```
+
+Then, **after the go-live items are closed and before any client's guest is added**, sign in once in a browser with a guest that wellD controls (a mailbox outside
+`welld.ch` and `welld.it`: those are refused on a desk's list), reload the page and confirm it is still signed in, in Chrome or Firefox **and in Safari**, then sign out.
+If the cookie is not sent, stop: the fallback (`SameSite=Lax`) weakens the protection and is the owner's decision, not a configuration change.
+
+### Go-live items (close all of them before the first guest, D40)
+
+| Item | Owner |
+|---|---|
+| The address and the text of wellD's privacy notice (AC-3.11, D45). Without the address the portal's production build fails | management |
+| Resend's retention of delivered email metadata, a guest's address included (R6) | the owner of the meetings and hours sign-offs |
+
+`projects-api`'s sign-in limits are held in memory: it must stay at **one replica** (R5).
+
+### Rollback of the portal release
+
+> **`activities-api` does not go back once a guest has opened a ticket.** Such a ticket has no author, and an `activities-api` older than the migration that allows it
+> expects every task to have one: it cannot read it.
+
+- **`projects-api` and `desk-portal`:** redeploy the previous deployment; no variable has to be removed.
+- **`auth`:** before it goes back past push 1, a person takes `desk-tickets.write` out of `SERVICE_CLIENTS`, or the old `auth` does not start.
+- **`notify-api`:** redeploy the previous deployment; `DESK_PORTAL_URL` may stay.
+- A rollback undoes no migration.
+
+### Local and e2e
+
+In each service's own uncommitted dotenv file (never a committed `.envrc`):
+
+- `projects-api`: `ACTIVITIES_INTERNAL_URL=http://localhost:8087`, `DESK_PORTAL_URL=http://localhost:5188`, `DESK_CODE_PEPPER` (`openssl rand -base64 32`),
+  `ENABLE_TEST_AUTH=true` (the e2e sign-in) and `ALLOWED_SIGNUP_DOMAINS` (auth's value). `ACTIVITIES_INTERNAL_URL` needs the `SERVICE_CLIENT_ID` /
+  `SERVICE_CLIENT_SECRET` pair `projects-api` already has.
+- `notify-api`: `DESK_PORTAL_URL=http://localhost:5188`.
+- `auth`: `SERVICE_CLIENTS` gives `projects-api` also `emails.send desk-tickets.write` (only once the `auth` that knows the scope is what runs).
+
+`mise run dev` serves the portal on `:5188` with its two build variables defaulted. `docker compose up projects-api` sets the portal's origin and the compose address of
+`activities-api` itself and takes `DESK_CODE_PEPPER` from `projects-api`'s dotenv file.
+
 ## Rollback & operations
 
 - **Rollback:** each Railway service and each Vercel project keeps its own
