@@ -295,3 +295,8 @@ The user allowed the change of the production templates. They hold references an
 - scope: `db.constraints.test.ts` clears desks before each test — why: a desk left by another file failed the whole file — where: that file
 - default: routine — test fixtures, wording of refusals and runbook (3)
 - tests that fail when the computer is busy, not because of this change: `desk.guests.test.ts` "the limit is the person's…" (base spec; it leaves one second of real time for 60 adds; corrected in T30) and `projects/teams.pageLimit.test.ts` (specs/20261126-teams, same cause, not touched here)
+
+## T33 · backend-dev · 2026-12-23
+- reinterpretation: for **Save**, a value the rule refuses is compared as typed, not as a parsed title — why: pressing Save must still say why it is refused — where: `projects-ui/src/components/DeskCard.tsx`
+- default: routine — choice of test cases, README wording (2)
+- known limit, accepted by the main loop: a title made only of a few rare signs is judged wrongly (Arabic number signs such as U+0600 count as nothing to see; U+16FE4, U+1D159, U+13441, U+13442 and noncharacters count as seen) — why: one more list in two places for a title nobody types; beside any other character the title is kept as typed
