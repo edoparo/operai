@@ -4,13 +4,37 @@ import { parseAllowedDomains } from "../desk/allowedDomains";
 // ─── Schema ──────────────────────────────────────────────────────────────────
 //
 // projects-api is an authorization-enforcing resource server (specs/20261103-projects, ADR 20260716-refund-api-authorization-enforcing-resource-server).
-// It reads CRM company names from crm-api with a service credential (ADR 20261103-projects-api-reads-crm-companies-with-scoped-service-credential), an
-// OPTIONAL group, all-or-nothing: without it the service starts, a company name is
-// `null` and the company picker answers 503 `crm_unavailable`, so a developer's local
-// setup keeps working before the group is configured. The production template lists
-// the group as required (tools/env-doctor).
+// It reads CRM company names from crm-api with a service credential (ADR 20261103-projects-api-reads-crm-companies-with-scoped-service-credential),
+// OPTIONAL: without CRM_INTERNAL_URL the service starts, a company name is `null` and the company picker answers 503
+// `crm_unavailable`, so a developer's local setup keeps working before it is configured. The same credential writes a
+// desk's tickets to activities-api (specs/20261221-service-desk-portal), which production requires. The production
+// template lists both (tools/env-doctor).
 
-const CRM_KEYS = ["CRM_INTERNAL_URL", "SERVICE_CLIENT_ID", "SERVICE_CLIENT_SECRET"] as const;
+/** The two halves of the service credential, and the two URLs that need it (specs/20261221-service-desk-portal R-N7). */
+const CREDENTIAL_KEYS = ["SERVICE_CLIENT_ID", "SERVICE_CLIENT_SECRET"] as const;
+
+/** What production cannot start without since the service desk portal (R-B7). Elsewhere the desk routes answer 503 instead. */
+const PRODUCTION_DESK_KEYS = ["ACTIVITIES_INTERNAL_URL", "DESK_PORTAL_URL", "DESK_CODE_PEPPER"] as const;
+
+const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(["localhost", "127.0.0.1"]);
+
+/**
+ * A bare origin, as a browser sends it in `Origin` (no path, no trailing slash): the portal's CORS answer matches it exactly.
+ * `https`, or `http` on a loopback host for a local run (the compose service runs with NODE_ENV=production).
+ */
+function isPortalOrigin(value: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  if (url.origin !== value) return false;
+  return url.protocol === "https:" || (url.protocol === "http:" && LOOPBACK_HOSTS.has(url.hostname));
+}
+
+/** At least 32 bytes, written in base64 (`openssl rand -base64 32`). */
+const isPepper = (value: string): boolean => /^[A-Za-z0-9+/]+={0,2}$/.test(value) && Buffer.from(value, "base64").length >= 32;
 
 const envSchema = z
   .object({
@@ -44,6 +68,24 @@ const envSchema = z
     CRM_INTERNAL_URL: z.string().url("CRM_INTERNAL_URL must be a valid URL").optional(),
     SERVICE_CLIENT_ID: z.string().min(1).optional(),
     SERVICE_CLIENT_SECRET: z.string().min(32, "SERVICE_CLIENT_SECRET must be at least 32 characters").optional(),
+    // ─── activities-api, written to as ITSELF (specs/20261221-service-desk-portal, the desk-ticket path) ──────────────
+    // Base URL of activities-api: `/system/v1/desk-tickets/*` with the same service credential (scope
+    // `desk-tickets.write`). Required in production; elsewhere every route that opens or changes a ticket answers 503
+    // `desk_unconfigured` without it.
+    ACTIVITIES_INTERNAL_URL: z.string().url("ACTIVITIES_INTERNAL_URL must be a valid URL").optional(),
+    // ─── The guests' portal (specs/20261221-service-desk-portal) ──────────────────────────────────────────────────────
+    // The portal's exact origin (`/portal/v1/*` CORS). Required in production.
+    DESK_PORTAL_URL: z
+      .string()
+      .refine(isPortalOrigin, "DESK_PORTAL_URL must be an https origin without a path (http only on localhost)")
+      .optional(),
+    // SECRET: keys the HMAC of a guest's sign-in code. Required in production; never echoed.
+    DESK_CODE_PEPPER: z.string().refine(isPepper, "DESK_CODE_PEPPER must be base64 of at least 32 bytes").optional(),
+    // `POST /test/desk-session`, which signs a guest in without a code, for the e2e. auth's pattern. Refused in production.
+    ENABLE_TEST_AUTH: z
+      .string()
+      .optional()
+      .transform((v) => v !== undefined && /^(true|1|yes)$/i.test(v)),
     // ─── estimai-api, read as ITSELF (specs/20261103-projects-handoff, ADR 20261104-estimai-api-first-system-route-estimate-man-days-for-a-service-credential) ───────────────────
     // Base URL of estimai-api: `GET /system/estimates/{id}/summary` with the same service
     // credential as crm-api's (scope `estimai.estimates.read`) gives the man-days the fixed-price
@@ -86,28 +128,64 @@ const envSchema = z
         message: "SERVICE_AUDIENCE must differ from AUTH_AUDIENCE (ADR 20261006-scoped-service-jwt-fourth-notify-caller)",
       });
     }
-    const set = CRM_KEYS.filter((key) => val[key] !== undefined);
-    if (set.length > 0 && set.length < CRM_KEYS.length) {
-      for (const key of CRM_KEYS.filter((k) => val[k] === undefined)) {
+    // R-N7: either of the two URLs needs both halves; a half needs the other; the pair needs one of the two URLs.
+    // NOTIFY_INTERNAL_URL and ESTIMAI_INTERNAL_URL ask for nothing, so a setup with only one of them still starts.
+    const needsPair = val.CRM_INTERNAL_URL !== undefined || val.ACTIVITIES_INTERNAL_URL !== undefined;
+    const halves = CREDENTIAL_KEYS.filter((key) => val[key] !== undefined).length;
+    if (needsPair || halves > 0) {
+      for (const key of CREDENTIAL_KEYS.filter((k) => val[k] === undefined)) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: [key],
-          message: `${key} is required when any of CRM_INTERNAL_URL, SERVICE_CLIENT_ID, SERVICE_CLIENT_SECRET is set`,
+          message: `${key} is required when CRM_INTERNAL_URL, ACTIVITIES_INTERNAL_URL or the other half of the credential is set`,
+        });
+      }
+    }
+    if (!needsPair && halves > 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["CRM_INTERNAL_URL"],
+        message: "CRM_INTERNAL_URL (or ACTIVITIES_INTERNAL_URL) is required when SERVICE_CLIENT_ID or SERVICE_CLIENT_SECRET is set",
+      });
+    }
+    if (val.NODE_ENV === "production") {
+      for (const key of PRODUCTION_DESK_KEYS.filter((k) => val[k] === undefined)) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: [key], message: `${key} is required in production` });
+      }
+      if (val.ENABLE_TEST_AUTH) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["ENABLE_TEST_AUTH"],
+          message: "ENABLE_TEST_AUTH must not be enabled in production",
         });
       }
     }
   });
 
-const result = envSchema.safeParse(process.env);
+export type Env = z.output<typeof envSchema>;
 
-if (!result.success) {
+type EnvResult = { ok: true; env: Env } | { ok: false; errors: Record<string, string[]> };
+
+/** The schema over `source`. A failure holds the variables' names and the rules' messages, never a received value. */
+export function parseEnv(source: Readonly<Record<string, string | undefined>>): EnvResult {
+  const parsed = envSchema.safeParse(source);
+  if (parsed.success) return { ok: true, env: parsed.data };
+  const errors: Record<string, string[]> = {};
+  for (const issue of parsed.error.issues) {
+    (errors[issue.path.map(String).join(".") || "(env)"] ??= []).push(issue.message);
+  }
+  return { ok: false, errors };
+}
+
+const result = parseEnv(process.env);
+
+if (!result.ok) {
   console.error("❌ Invalid environment variables — fix before starting:");
-  for (const [key, messages] of Object.entries(z.flattenError(result.error).fieldErrors)) {
+  for (const [key, messages] of Object.entries(result.errors)) {
     // Messages only — never echo a value (secrets live in this environment).
-    console.error(`  ${key}: ${messages?.join(", ")}`);
+    console.error(`  ${key}: ${messages.join(", ")}`);
   }
   process.exit(1);
 }
 
-export const env = result.data;
-export type Env = typeof env;
+export const env = result.env;

@@ -16,6 +16,8 @@ export const TEST_AUDIENCE = "operai-suite";
 export const TEST_KID = "operai-auth-rs256-v1-test";
 /** crm-api is faked by test-support/world.ts's fetch stub, at this origin. */
 export const TEST_CRM_URL = "http://crm.test";
+/** activities-api is faked by test-support/activitiesFake.ts, at this origin (specs/20261221-service-desk-portal). */
+export const TEST_ACTIVITIES_URL = "http://activities.test";
 /** estimai-api is faked by test-support/world.ts's fetch stub, at this origin (specs/20261103-projects-handoff). */
 export const TEST_ESTIMAI_URL = "http://estimai.test";
 
@@ -37,6 +39,11 @@ process.env["NODE_ENV"] = "test";
 process.env["ALLOWED_SIGNUP_DOMAINS"] = "welld.ch,welld.it";
 process.env["CRM_INTERNAL_URL"] = TEST_CRM_URL;
 process.env["ESTIMAI_INTERNAL_URL"] = TEST_ESTIMAI_URL;
+process.env["ACTIVITIES_INTERNAL_URL"] = TEST_ACTIVITIES_URL;
+// The portal's own values (specs/20261221-service-desk-portal): unset, so a developer's real ones cannot leak into assertions.
+delete process.env["DESK_PORTAL_URL"];
+delete process.env["DESK_CODE_PEPPER"];
+delete process.env["ENABLE_TEST_AUTH"];
 // Unset: projects-api's own /system/* routes then refuse every request (fail closed); their tests
 // inject the audience they need. A developer's real value must not leak into assertions.
 delete process.env["SERVICE_AUDIENCE"];

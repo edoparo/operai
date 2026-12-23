@@ -26,10 +26,10 @@ import type { AuthzVariables } from "../auth/authz.middleware";
 import { db } from "../lib/db";
 import { env } from "../lib/env";
 import { IdParams, IdSchema, commonErrors, hasNoNul, isUniqueViolation } from "../lib/http";
-import { isNulDatabaseError } from "../lib/nul";
 import { ProblemError, conflict, unprocessable, validationHook } from "../lib/problem";
 import type { Prisma } from "../lib/generated/prisma/client";
 import { assertProjectOpen, lockProjectOpen } from "../projects/projectState";
+import { withoutGuestData } from "../lib/withoutGuestData";
 import { isAllowedDomain } from "./allowedDomains";
 import { deskHeaders, deskNotFound, projectNotFound } from "./answers";
 import { GuestEntrySchema } from "./deskView";
@@ -73,20 +73,8 @@ const guestNotListed = () => new ProblemError({ status: 404, code: "guest_not_li
 const domainNotAllowed = () =>
   unprocessable("People who sign in to Operai are not guests of a desk", {}, "domain_not_allowed");
 
-/**
- * Lets the refusals through and turns anything else into an error that says only that a guest write failed, with the SQLSTATE or
- * Prisma code when there is one: the database's own message can quote the row it refused (an address, a name). A NUL refusal is
- * kept as it is: the global handler answers it from codes alone.
- */
-async function withoutGuestData<T>(work: () => Promise<T>): Promise<T> {
-  try {
-    return await work();
-  } catch (error) {
-    if (error instanceof ProblemError || isNulDatabaseError(error)) throw error;
-    const code = typeof (error as { code?: unknown } | null)?.code === "string" ? ` (${(error as { code: string }).code})` : "";
-    throw new Error(`A desk guest write failed${code}`);
-  }
-}
+/** What this list's failures say in the log (src/lib/withoutGuestData.ts keeps the database's own text out of it). */
+const GUEST_WRITE_FAILED = "A desk guest write failed";
 
 /** The guest of an address, if one exists (a lower-cased, trimmed address; erased guests hold none). */
 const guestFor = (tx: Prisma.TransactionClient, email: string) => tx.deskGuest.findFirst({ where: { email }, select: { id: true } });
@@ -193,6 +181,7 @@ deskGuestsRouter.openapi(addGuestRoute, async (c) => {
       const { version } = await tx.serviceDesk.update({ where: { id: desk.id }, data: { version: { increment: 1 } }, select: { version: true } });
       return { entry: { guestId: guest.id, email, name: name ?? null, addedAt: now.toISOString() }, version };
     }),
+    GUEST_WRITE_FAILED,
   );
   deskHeaders(c, added.version);
   return c.json(added, 201);
@@ -225,6 +214,7 @@ deskGuestsRouter.openapi(removeGuestRoute, async (c) => {
       if (changed.count !== 1) throw guestNotListed();
       return tx.serviceDesk.update({ where: { id: desk.id }, data: { version: { increment: 1 } }, select: { version: true } });
     }),
+    GUEST_WRITE_FAILED,
   );
   deskHeaders(c, removed.version);
   return c.json({ version: removed.version }, 200);
