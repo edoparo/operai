@@ -9,8 +9,15 @@
  * Every write of an existing desk sends the version the page holds (`If-Match`, ADR
  * 20260807-optimistic-concurrency-version-if-match-cas-amends-0004), and the answer carries the version to send next.
  * On a closed or cancelled project every write except deactivating is refused with 409 `project_not_open` (R-D32, P10).
- *   POST   /projects/{id}/desk/guests {email, name?} → 201 GuestAdded  (no precondition)
+ *   POST   /projects/{id}/desk/guests {email, name?} → 201 GuestAdded  (no precondition; 429 with `Retry-After`)
  *   DELETE /projects/{id}/desk/guests/{guestId}      → 200 GuestRemoved (no precondition)
+ *
+ *   GET    /projects/{id}/desk/contacts             → 200 DeskContacts      (specs/20261221-service-desk-portal P15)
+ *   GET    /projects/{id}/desk/contacts/{contactId} → 200 DeskContactDetail | 404 `contact_not_found`
+ *
+ * The contacts are the client's people as the CRM holds them: personal data, kept in the add dialog's memory only. Both
+ * reads are refused like an add (`forbidden`, `out_of_scope`, `project_not_open`, `desk_inactive`) and answer 503
+ * `crm_unavailable` when the CRM cannot be read.
  *
  * A guest write answers the desk's version after it (R-D33, `ETag` too) and the card holds that one next: there is no
  * `GET` between a guest write and the next desk write.
@@ -37,10 +44,22 @@ export type DeskView = {
   may: { manage: boolean }
 }
 
-/** R-D33: the entry just added and the desk's version after the add. */
-export type GuestAdded = { entry: DeskEntry; version: number }
+/** What became of the access email sent after an add (specs/20261221-service-desk-portal AC-2.4). */
+export type AccessEmail = 'sent' | 'failed' | 'skipped'
+
+/**
+ * R-D33: the entry just added and the desk's version after the add. `accessEmail` is absent from a projects-api older
+ * than the portal.
+ */
+export type GuestAdded = { entry: DeskEntry; version: number; accessEmail?: AccessEmail }
 /** R-D33: the desk's version after the removal. */
 export type GuestRemoved = { version: number }
+
+/** A contact as the list gives it: never with an address. */
+export type DeskContact = { id: string; name: string; jobTitle: string | null }
+export type DeskContacts = { items: DeskContact[]; truncated: boolean }
+/** The one contact chosen, with the address the CRM holds, if it holds one. */
+export type DeskContactDetail = { name: string; email: string | null }
 
 /** What a desk write may change; at least one member (the server refuses an empty body). */
 export type DeskPatch = { active?: boolean; defaultAssigneeId?: string }
@@ -64,6 +83,13 @@ export const updateDesk = (projectId: string, version: number, patch: DeskPatch)
 export const addGuest = (projectId: string, body: { email: string; name?: string }) =>
   sendJson<GuestAdded>(`${deskPath(projectId)}/guests`, 'POST', body)
 
+const contactsPath = (projectId: string) => `${deskPath(projectId)}/contacts`
+
+export const getDeskContacts = (projectId: string, init?: Init) => getJson<DeskContacts>(contactsPath(projectId), init)
+
+export const getDeskContact = (projectId: string, contactId: string, init?: Init) =>
+  getJson<DeskContactDetail>(`${contactsPath(projectId)}/${encodeURIComponent(contactId)}`, init)
+
 /** Remove an entry by its id. 404 `guest_not_listed` (somebody removed it first), 409 `project_not_open`. */
 export const removeGuest = (projectId: string, guestId: string) =>
   sendJson<GuestRemoved>(`${deskPath(projectId)}/guests/${encodeURIComponent(guestId)}`, 'DELETE')
@@ -85,6 +111,10 @@ export type DeskRefusal = (typeof DESK_REFUSALS)[number]
 
 export const deskRefusalOf = (error: unknown): DeskRefusal | null =>
   error instanceof ApiError ? (DESK_REFUSALS.find((code) => code === error.code) ?? null) : null
+
+/** The chosen contact left the CRM, or is no longer this client's: one answer for both. */
+export const isContactGone = (error: unknown): boolean =>
+  error instanceof ApiError && error.status === 404 && error.code === 'contact_not_found'
 
 /** A project with no desk answers 404 `desk_not_found`; any other 404 (`project_not_found`) is a failure. */
 export const isDeskNotFound = (error: unknown): boolean =>
