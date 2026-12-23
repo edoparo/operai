@@ -117,13 +117,14 @@ project's client can send their requests there.
   again (A9). *(That its guests can sign in to it again is observed through the portal: see
   AC-1.7 in `service-desk-portal`.)*
 - AC-1.10 Given a closed or cancelled project with a desk, when a manager reactivates the desk,
-  changes its default assignee, adds an entry to its list or removes one, then the action is refused
-  and nothing changes (D32).
+  changes its default assignee or adds an entry to its list, then the action is refused and nothing
+  changes (D32); an entry can still be removed (D39). *(Amended 2026-12-23: removal was refused too;
+  built with `service-desk-portal`.)*
 - AC-1.11 Given a closed or cancelled project with an active desk, when a manager deactivates the
   desk, then the desk is deactivated (D32).
 - AC-1.12 Given a deactivated desk, when someone adds an entry to its list or opens a ticket for one
-  of its guests, then the action is refused and nothing changes; on a project neither closed nor
-  cancelled, an entry can still be removed.
+  of its guests, then the action is refused and nothing changes; an entry can still be removed,
+  whatever the project's state (D39).
 
 Deactivating a desk is its manager's action (AC-1.3); what a deactivated desk does to its guests
 (AC-1.7) is a portal criterion.
@@ -144,8 +145,8 @@ desk, so that only the client's own people see its tickets.
   or the email address when there is no name (A8).
 
 The email that tells an added address how to sign in (AC-2.4) and what removal does to a guest's
-access (AC-2.5, AC-2.6, AC-2.8) are portal criteria. On a closed or cancelled project the list can
-be neither added to nor removed from (AC-1.10).
+access (AC-2.5, AC-2.6, AC-2.8) are portal criteria. On a closed or cancelled project an entry
+can be removed from the list but not added to it (AC-1.10).
 
 ### US-6 Tickets among the project's tasks
 As someone working on a project, I want client tickets among the project's tasks and marked as

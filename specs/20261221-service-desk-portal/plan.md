@@ -1,13 +1,15 @@
 ---
 spec: 20261221
 feature: 20261221-service-desk-portal
-status: draft
+status: approved
+approved: 2026-12-23
 ---
 
 # Plan: Service desk portal: a guest signs in, sees their desk and opens tickets
 
-Spec: `specs/20261221-service-desk-portal/spec.md` (approved 2026-12-21, 34 ACs). Ledger: `../20261221-service-desk/ledger.md`.
-Branch `feat/service-desk`, based on `feat/project-hours`. The plan follows the working tree as it is on that branch.
+Spec: `specs/20261221-service-desk-portal/spec.md` (39 ACs since D43, 2026-12-23). Ledger: `../20261221-service-desk/ledger.md`.
+Branch `feat/service-desk-portal`, on top of `feat/service-desk` (the base, built, pull request 15 open on 2026-12-23). The plan
+was drafted before the base was built and was checked against the built code on 2026-12-23 (§ Changes since the draft).
 
 One of four plans split on 2026-12-21 from the single S1 plan reviewed at gate 2 (D31). The design is unchanged. The base plan
 (`../20261221-service-desk/plan.md`) holds the desk, the list, the guest identity and wellD-side tickets. This plan holds the
@@ -61,11 +63,11 @@ auth does **not** learn about guests.
 
 | Component | Change | groma / owner id |
 |---|---|---|
-| `projects-api` | `src/desk/portal/*` (sign-in, codes, sessions, portal API), `src/desk/deskTickets.ts` (the desk-ticket path, activities-api client), access email on add, `src/lib/sourceAddress.ts`; 1 migration | projects-api (`groma/` not present in the tree: no ids to cite) |
+| `projects-api` | `src/desk/portal/*` (sign-in, codes, sessions, portal API), `src/desk/deskTickets.ts` (the desk-ticket path, activities-api client), access email on add, `src/desk/desk.contacts.ts` (the client's CRM contacts for the add form), `src/lib/sourceAddress.ts`; 1 migration | projects-api (`groma/` not present in the tree: no ids to cite) |
 | `activities-api` | Nullable author for tickets, file uploader may be a guest, `ActivityView.author` and `FileView` for those, new `src/system/deskTickets.routes.ts`, the notification actor as `{en, it}`; 1 migration | activities-api |
 | `notify-api` | Templates `desk_access` and `desk_sign_in_code`, an `EMAIL_TEMPLATE_POLICY` entry for each with `keepAddress: false`, `email_delivery.to` nullable, `DESK_PORTAL_URL`; 1 migration | notify-api |
 | `auth` | `KNOWN_SERVICE_SCOPES += desk-tickets.write`; `DOCUMENTED_CLIENT_SCOPES["projects-api"] += emails.send desk-tickets.write` | auth |
-| `projects-ui` | Desk card: access-email result; TaskDrawer: guest-visibility note, null author and guest uploader; `activitiesApi.ts` types; strings en/it | projects-ui |
+| `projects-ui` | Desk card: access-email result, CRM contact field in the add dialog; TaskDrawer: guest-visibility note, null author and guest uploader; `activitiesApi.ts` types; strings en/it | projects-ui |
 | `desk-portal` (new) | Sign-in (email, code), desk switcher, a desk's tickets (open / done), one ticket, new ticket, edit own open ticket; en/it | new app |
 | `operai-ui` | Nothing new is planned. The portal uses existing components and the `./rich-text` entry | — |
 | infra | `lerna.json`, `mise.toml` dev tasks, `tools/env-doctor/manifest.ts` + production templates, `.github/workflows/changeset-check.yml` paths, `shell/playwright.config.ts` (portal preview `5188`), activities bucket CORS (`infra/README.md` § activities-api), Vercel project + DNS `desk.operai.welld.io`, `desk-portal/vercel.json` CSP. **No new Railway service** (`.railway/railway.ts` unchanged) and **no new compose service** | — |
@@ -168,6 +170,19 @@ ADR candidate C5.
 removed entry added back is re-opened in place (base plan) and gets the access email again. Reactivating a desk sends no email
 (AC-1.9). The base already refuses adds to a deactivated desk (409 `desk_inactive`), so every entry added from this plan on got
 its email when it was added. Entries added before this plan shipped did not: Risks R11.
+
+**P15. A CRM contact fills the add form; the server never links the two (D41, D42).** Two reads on projects-api, through the
+contact client that already serves a purchase order's referent (`src/lib/crm.ts`, scope `crm.contacts.read`). The add itself does
+not change: it receives an address and a name and does not know where they came from, so AC-2.11, AC-2.12 and AC-2.14 hold by
+construction. **crm-api is not changed.** Its list by company carries no address on purpose (ADR 20261105-handoff-take-…, point 7),
+so the address is read for the one contact chosen.
+
+*Rejected:*
+- **The address in the list by company.** One call would then hand out a whole client's addresses, which that ADR rules out.
+- **Sending the contact's id to `POST …/guests`.** The add would depend on the CRM, and the manager could not correct the address.
+
+This adds a third contact route to the two that ADR lists and copies a contact's name and address into a desk entry when a person
+chooses to. Both go into a dated amendment of that ADR (§ ADR candidates).
 
 **P9 (portal half). The default assignee receives the desk's tickets.** `openDeskTicket` assigns a ticket a guest or an
 application opens to the stored default assignee **even when they have left the project**. AC-1.6 keeps them, and wellD reassigns
@@ -279,7 +294,7 @@ Dates are ISO 8601.
 ### projects-api: `POST /projects/{id}/desk/guests` (base route) gains the access email
 
 ```
-POST   /projects/{id}/desk/guests                {email, name?}                     → 201 {entry: DeskEntry, accessEmail: "sent"|"failed"|"skipped"}
+POST   /projects/{id}/desk/guests                {email, name?}                     → 201 {entry: GuestEntry, version, accessEmail: "sent"|"failed"|"skipped"} + ETag
 ```
 
 `accessEmail`:
@@ -289,6 +304,28 @@ POST   /projects/{id}/desk/guests                {email, name?}                 
 - A failed email never undoes the add. The UI says "the access email could not be sent; remove and add again to retry".
   There is no resend route.
 - A removed entry re-opened in place gets the access email again. Every refusal of the base route is unchanged and sends nothing.
+- `version` and the `ETag` are the base's (D33) and are unchanged: the email is sent after the commit and never touches the desk row.
+- **Limit on adds.** From this plan on an add sends mail to an outside address, so adds are limited per person: 60 per 10 min,
+  else 429 `too_many_requests` with `Retry-After`, nothing written and nothing sent (base security note A04).
+- **Address shape.** The local part is restricted to unquoted atoms (`[a-z0-9.!#$%&'*+/=?^_{|}~-]`, no leading, trailing or double
+  dot, 1 to 64 characters). Today `desk.guests.ts` accepts any printable ASCII there (base eval, security LOW). The sign-in route
+  uses the same function. Entries already stored are not changed.
+
+### projects-api: the client's CRM contacts for the add form (`src/desk/desk.contacts.ts`, user JWT)
+
+```
+GET /projects/{id}/desk/contacts                → 200 {items: [{id, name, jobTitle}], truncated}
+GET /projects/{id}/desk/contacts/{contactId}    → 200 {name, email: string | null}
+```
+
+- **Who and when:** the gates of `POST …/guests`, in the same order: `project:manage` for the project's entity (403 `forbidden` /
+  `out_of_scope`), 404 `desk_not_found`, 409 `project_not_open`, 409 `desk_inactive`. Contacts are readable only where a guest can
+  be added.
+- **Which:** the company is read from the project's row; no request names one. The second route accepts only a non-archived contact
+  of that company; an unknown, archived or other company's contact gets one identical 404 `contact_not_found`.
+- **Failure:** 503 `crm_unavailable`. `POST …/guests` makes no CRM call, so typing an address keeps working (AC-2.12).
+- `Cache-Control: no-store`; nothing is cached or stored; no name, address or contact id in a log or an error body.
+- `name` is first then last name, cut at the entry's 120 characters. `email` is the CRM's value as it is; the add validates it.
 
 ### projects-api: portal API (`/portal/v1/*`; guest session cookie; own CORS = `DESK_PORTAL_URL`, credentials, `no-store`)
 
@@ -337,7 +374,8 @@ are never deleted. If the entry is missing anyway, the label falls back to `{kin
 5. `{ticketId}` not a ticket of this desk's project → 404 `ticket_not_found`, identical to nonexistent (AC-4.5). An internal
    task, a ticket of another project and a deleted ticket (AC-6.8) all get that same 404.
 6. Writes (POST ticket, PATCH, files):
-   - project closed or cancelled → 409 `project_closed` (AC-5.10);
+   - project closed or cancelled → 409 `project_not_open` (AC-5.10), the code projects-api already uses for this fact (base P10,
+     R18), without the `state` member: a guest is not told whether the project was closed or cancelled;
    - not the owner → 403 `owner_only` (AC-5.7);
    - not open → 409 `ticket_not_open` (AC-5.6). Atomic in activities-api.
 
@@ -360,15 +398,18 @@ file route needs the open state.
 
 `code`:
 1. Normalise the email (trim, lower-case).
-2. Check the limits:
-   - per source address, 20 / 10 min;
-   - per email, 5 / hour, keyed by HMAC(pepper, email) so the limiter holds no address;
-   - in total, 600 / hour.
-3. If the address is a guest with a current entry on an active desk, delete the guest's unused codes (a new code ends the
-   previous one, A22), insert the new one, and **in the background** call notify-api `desk_sign_in_code`.
+2. Check the limit per source address, 20 / 10 min.
+3. If the address is a guest with a current entry on an active desk, check the two limits on **codes sent**: per guest, 3 / 10 min,
+   keyed by guest id so the limiter holds no address; in total, 600 / hour. Within them, delete the guest's unused codes (a new code
+   ends the previous one, A22), insert the new one, and **in the background** call notify-api `desk_sign_in_code`.
 4. Answer `202 {"sent":true}` at `max(400 ms, elapsed)`.
 
 An exceeded limit gives the same 202 and sends nothing (A21). It is logged as `desk.sign_in_limited`, scope only.
+
+Why the last two limits count codes sent and not requests: counted on requests, about 600 requests for made-up addresses would stop
+sign-in for every guest for an hour. Why the per-guest window is 10 minutes, a code's lifetime: when the limit is reached the last
+code sent is still valid in the guest's inbox, so someone who asks codes for another person's address cannot lock them out that way
+(what remains is R15).
 
 `verify`:
 - Limits: 30 per source address per 10 min. Beyond that the answer is a 429 `too_many_requests` with `Retry-After`, which carries
@@ -436,11 +477,15 @@ type SysTicket = SysTicketSummary & { description: TipTapDoc | null; files: File
 ### notify-api: templates and policy
 
 ```ts
-EMAIL_TEMPLATE_POLICY.desk_access       = { callers: ["system:projects-api"], address: "to", keepAddress: false,
-                                            data: z.strictObject({ deskName: z.string().min(1).max(200) }) };
-EMAIL_TEMPLATE_POLICY.desk_sign_in_code = { callers: ["system:projects-api"], address: "to", keepAddress: false,
-                                            data: z.strictObject({ code: z.string().regex(/^\d{8}$/), validMinutes: z.literal(10) }) };
+// emails.routes.ts: EmailTemplatePolicy gains `keepAddress?: boolean` (absent = kept, as today)
+desk_access:       { callers: ["system:projects-api"], keepAddress: false },
+desk_sign_in_code: { callers: ["system:projects-api"], keepAddress: false },
+// emails.schemas.ts: two members of SendEmailRequestSchema's union, each with its closed `data`
+desk_access       data: z.strictObject({ deskName: z.string().min(1).max(200) })
+desk_sign_in_code data: z.strictObject({ code: z.string().regex(/^\d{8}$/), validMinutes: z.literal(10) })
 ```
+
+- Both are addressed by `to`: neither sets `allowRecipientId`, so a `recipientId` is a 400, as for every other template.
 
 - Both templates are Italian first, then English, in one body and one subject: "Accesso al service desk / Access to the service
   desk" and "Il tuo codice / Your sign-in code" (AC-2.4, AC-8.2).
@@ -453,7 +498,7 @@ EMAIL_TEMPLATE_POLICY.desk_sign_in_code = { callers: ["system:projects-api"], ad
 
 | Service | Variable | Rule |
 |---|---|---|
-| projects-api | `ACTIVITIES_INTERNAL_URL` | URL of activities-api. Desk ticket routes answer 503 `desk_unconfigured` without it. Required in production. Needs the existing `SERVICE_CLIENT_ID`/`SERVICE_CLIENT_SECRET` pair; `serviceToken.ts` is wired when the pair and **any** internal URL are set (today: only with `CRM_INTERNAL_URL`) |
+| projects-api | `ACTIVITIES_INTERNAL_URL` | URL of activities-api. Desk ticket routes answer 503 `desk_unconfigured` without it. Required in production. Needs the existing `SERVICE_CLIENT_ID`/`SERVICE_CLIENT_SECRET` pair; `serviceToken.ts` is wired when the pair and **any** internal URL are set (today: only with `CRM_INTERNAL_URL`). `env.ts` also refuses to start with the pair and no `CRM_INTERNAL_URL` (`CRM_KEYS`): that check becomes "an internal URL needs the pair" |
 | projects-api | `DESK_PORTAL_URL` | Exact https origin of the portal (`http://localhost:5188` locally). The portal CORS origin. Required in production |
 | projects-api | `DESK_CODE_PEPPER` | **Secret**, ≥ 32 bytes base64, only in the uncommitted `projects-api/.env` locally. Required in production. Elsewhere, absence makes sign-in answer 503 `desk_unconfigured` |
 | projects-api | `ENABLE_TEST_AUTH` | Existing pattern. When `true` and not production, `POST /test/desk-session {email}` mints a guest session for the e2e. Refused at startup in production |
@@ -474,6 +519,10 @@ env-doctor (`tools/env-doctor/manifest.ts` and `templates/production/*.env`):
 ## UI surface
 
 **projects-ui** (loads `operai-ui/docs/building-pages.md` and `design-system.md` first; strings en + `it: typeof en`):
+- **Add-guest dialog** (base): an optional **CRM contact** field above the address, a combobox over the contacts read when the
+  dialog opens. Choosing one reads it and fills name and address, both still editable; without an address, the name is filled and
+  the address field says the CRM holds none. No contacts, or contacts that could not be read: a line says so and the two typed
+  fields work as today. Contacts are kept in memory only.
 - **Desk card** (base): after Add, the `accessEmail` result; on `failed`, "the access email could not be sent; remove and add
   again to retry".
 - **TaskDrawer** on a ticket:
@@ -525,12 +574,18 @@ env-doctor (`tools/env-doctor/manifest.ts` and `templates/production/*.env`):
 | AC-1.7 | integration | `portal.gate.test.ts`: deactivate → next desk request 404 `desk_not_found`, `/me` 403 `no_desk` when last |
 | AC-2.4 | integration | `desk.guests.test.ts`: fake notify receives `desk_access` with `deskName`, `to`, no URL in data; answer `accessEmail` `sent` / `failed` / `skipped`; a re-opened entry gets it again; inactive desk (409) and reactivation send nothing; `notify-api/src/system/emails.desk.test.ts`: body holds IT and EN, link from `DESK_PORTAL_URL` |
 | AC-2.5 | integration | `portal.gate.test.ts`: remove entry → next desk request 404 |
+| base AC-1.10 (D39) | integration + component | `desk.guests.test.ts`, `it.each` over `closed` and `cancelled`: remove → 200, `removedAt` set, version bumped; add still 409 `project_not_open`; `DeskGuests.test.tsx`: Remove offered on a closed project, Add not |
 | AC-2.6 | integration | `portal.gate.test.ts`: guest on desks A and B, removed from A → B still 200 |
 | AC-2.8 | integration | `portal.gate.test.ts`: remove then add back → same guest id, own tickets `mine: true` again |
+| AC-2.10 | integration + component + e2e | `desk.contacts.test.ts`: list has the company's non-archived contacts with id, name, job title only (key-set); one contact answers name and address, `null` without one; `DeskGuests.test.tsx`: choosing fills both fields, no address → name and message; `service-desk.spec.ts`: a guest added from a contact |
+| AC-2.11 | component + integration | `DeskGuests.test.tsx`: fields edited after a choice, the request carries the edited values and no contact id; `desk.guests.test.ts`: the body stays strict, a `contactId` member → 400 (AC-2.2, AC-2.3 and AC-2.4 rows unchanged) |
+| AC-2.12 | integration + component | `desk.contacts.test.ts`: CRM down → 503 `crm_unavailable` while the add answers 201 with no CRM call; `DeskGuests.test.tsx`: empty and failed reads leave the typed form working |
+| AC-2.13 | integration | `desk.contacts.test.ts`: other company's, companyless, archived and unknown contact → byte-identical 404, no company in any request; a reader and another entity's manager → 403 with no CRM call; closed project and inactive desk → 409; `src/matrix.test.ts` gains both routes |
+| AC-2.14 | integration | `desk.contacts.test.ts`: contact changed, then gone, in the fake CRM → `GET desk` unchanged, no CRM call |
 | AC-6.7 | e2e + integration | `desk-portal.spec.ts`: colleague starts the ticket, guest reload shows "In progress"; `deskTickets.routes.test.ts`: state derived |
 | AC-6.8 | integration | `portal.tickets.test.ts`: deleted ticket → 404 identical to nonexistent, absent from list |
 | AC-3.1 | integration | `portal.signIn.test.ts`: listed on active desk → fake notify gets `desk_sign_in_code` with 8 digits; the same on a desk deactivated then reactivated (the base's AC-1.9, guest side) |
-| AC-3.2 | integration | `portal.signIn.test.ts`: unlisted, only-inactive, erased (fixture) and over-limit addresses → identical status, headers (minus Date) and body, no send, elapsed ≥ floor |
+| AC-3.2 | integration | `portal.signIn.test.ts`: unlisted, only-inactive, erased (fixture) and over-limit addresses → identical status, headers (minus Date) and body, no send, elapsed ≥ floor; 700 requests for unlisted addresses from many sources, then a listed one → its code is sent; a guest over 3 / 10 min → no new send and the last code still signs in |
 | AC-3.3 | integration | `portal.signIn.test.ts`: verify twice with the same code → second 401 identical body; concurrent double verify → one session |
 | AC-3.4 | integration | `portal.signIn.test.ts`: clock + 10 min 1 s → 401 |
 | AC-3.5 | integration | `portal.signIn.test.ts`: 5 wrong then the right code → 401; new code works |
@@ -553,11 +608,11 @@ env-doctor (`tools/env-doctor/manifest.ts` and `templates/production/*.env`):
 | AC-5.7 | integration | `deskTickets.routes.test.ts`: other guest → 403 `owner_only`, unchanged |
 | AC-5.8 | integration | `portal.routes.test.ts`: route table has no state route; PATCH with `state`/`completed` → 400 |
 | AC-5.9 | integration | `portal.tickets.test.ts`: project closed → list and get 200 |
-| AC-5.10 | integration | `portal.tickets.test.ts`: project closed/cancelled → create, PATCH, file routes 409 `project_closed`, no activities call |
+| AC-5.10 | integration | `portal.tickets.test.ts`: project closed/cancelled → create, PATCH, file routes 409 `project_not_open` with no `state` member, no activities call |
 | AC-8.1 | component | `desk-portal/src/strings/strings.test.ts` and `projects-ui/src/strings/*.test.ts`: `catalogGaps` empty, no hardcoded copy in `.tsx`. The webhook and erasure plans keep the same projects-ui test green for their screens |
 | AC-8.2 | integration | `notify-api/src/system/emails.desk.test.ts`: both templates contain IT and EN text in subject and body |
 
-**Mapped: 34 / 34.** Every AC has at least one test that can fail.
+**Mapped: 39 / 39** (plus the base's amended AC-1.10). Every AC has at least one test that can fail.
 
 Further checks:
 - The base's AC-6.4 matrix (`activities-api/src/activities/rules.ticket.test.ts`) gains a ticket with a **null author**, opened
@@ -583,7 +638,9 @@ Further checks:
 | R8 | A deploy order mistake: projects-api live before auth knows `desk-tickets.write`, or before `SERVICE_CLIENTS` carries it | Desk ticket routes answer 503 `desk_unconfigured` until the token mints; Delivery order below |
 | R9 | Email enumeration through timing or limiter behaviour | Fixed floors, background send, identical bodies, over-limit = same 202; test of AC-3.2 compares bodies and elapsed time |
 | R10 | Activities bucket CORS lacks the portal origin, so uploads fail in production only | Infra task updates `infra/README.md` § activities-api CORS and applies it; e2e covers uploads on MinIO |
-| R11 | *(split)* Entries added while only the base was live never got the access email (AC-2.4 applies from this plan on, at add time) | **Decision for the user at this plan's gate.** (a) Least invasive, no new code: the release note tells managers to remove and add again each entry added before the release (AC-2.8 keeps the guest's tickets). (b) A one-off at release that sends `desk_access` to every current entry of an active desk: new code, not in the gate-2 design. Recommended: (a). If the base and the portal reach production together, nothing is needed |
+| R11 | *(split; closed at gate 2, 2026-12-23)* Entries added while only the base was live never got the access email | Nothing to do (D40): guests are added to the lists only once the service desk specs are all built |
+| R15 | Someone who knows a guest's address can keep that guest from signing in, by asking codes for it and spending each code's 5 attempts (A22). No access is gained, and the guest gets up to 18 unasked emails an hour | Accepted for now: it needs a known, listed address, and both routes are limited per source address. If it happens, bind the attempts to the browser that asked (a random request id in the 202, sent back on verify), which changes no spec criterion |
+| R20 | *(from the base's R20; decided at gate 2, 2026-12-23)* A guest who left the client could not be removed on a closed or cancelled project but kept reading the desk (AC-5.9) | Removal is allowed there (D39, base AC-1.10 amended): `DELETE …/guests/{guestId}` drops its `project_not_open` check, before and under the lock; the add keeps it; the Desk card keeps **Remove** on a closed project |
 | R14 | *(split)* The webhook plan runs on this plan's desk-ticket path (auth scope, system `PUT`/`confirm`, `openDeskTicket`) | Those parts are steps 1, 3 and 4a of the delivery order and are green on their own; a change to them is made once, here, and the webhook's tests run against it |
 
 ---
@@ -597,8 +654,8 @@ system route into activities-api.
 Recommend `owasp-reviewer` at the **frontier** tier, in parallel with QE. Surfaces:
 
 1. `projects-api/src/desk/portal/*`: sign-in (code, verify), session cookie, CORS and CSRF on `/portal/v1/*`, the gate order, IDOR
-   on `deskId`/`ticketId`/`fileId`, enumeration (A21) and timing floors, limiter keys (the HMAC of the email, the source address
-   reading).
+   on `deskId`/`ticketId`/`fileId`, enumeration (A21) and timing floors, limiter keys (the guest id, the source address reading) and
+   what each limit counts.
 2. `projects-api/src/desk/deskTickets.ts` and the access email: service token scope, `desk_unconfigured` fail-closed, no address in
    logs or idempotency keys.
 3. `activities-api/src/system/deskTickets.routes.ts`: sub allowlist, project filter, owner and open checks (atomic), response
@@ -609,6 +666,8 @@ Recommend `owasp-reviewer` at the **frontier** tier, in parallel with QE. Surfac
    bucket host), no web storage of anything but the locale, text-only rendering of the description through the TipTap
    read-only renderer.
 7. auth: the new scope.
+8. `projects-api/src/desk/desk.contacts.ts`: a client's contacts shown to people who may have no CRM access (company from the row,
+   identical 404, no address in the list, nothing logged).
 
 ---
 
@@ -624,8 +683,8 @@ plan.
 4. **projects-api:**
    - 4a **[shared]** the desk-ticket path: `ACTIVITIES_INTERNAL_URL`, service-token wiring, `openDeskTicket`, `sourceAddress`
      copy. Desk ticket routes are 503 until configured.
-   - 4b migration, portal API, sign-in, access email on add, `POST /test/desk-session`, env.
-5. **projects-ui:** access-email result, drawer note, null author and guest uploader.
+   - 4b migration, portal API, sign-in, access email on add, the CRM contact reads, removal on a closed project (D39), `POST /test/desk-session`, env.
+5. **projects-ui:** access-email result, CRM contact field, Remove on a closed project, drawer note, null author and guest uploader.
 6. **desk-portal:** new app, Vercel project, DNS, CSP, bucket CORS. Then a person sets `DESK_PORTAL_URL` on projects-api and
    notify-api.
 7. env-doctor, `lerna.json`, `mise.toml`, `changeset-check.yml`, `shell/playwright.config.ts` changes go with the step that
@@ -633,11 +692,27 @@ plan.
 
 ---
 
+## Changes since the draft (2026-12-23, checked against the built base)
+
+- `POST …/guests` answers `version` and an `ETag` beside `entry` (D33); the draft had dropped them.
+- A closed or cancelled project is `project_not_open`, not `project_closed` (the base's R18). The webhook plan still says
+  `project_closed`; it changes at its own gate.
+- notify-api: `EmailTemplatePolicy` has no `address` or `data` member; closed data lives in the request schema.
+- projects-api: `env.ts` ties the service credential to `CRM_INTERNAL_URL`, which the wiring of `ACTIVITIES_INTERNAL_URL` must undo.
+- Sign-in limits count codes sent, not requests; the per-guest window is a code's lifetime. R15 records what remains.
+- Taken over from the base's security notes: a stricter local part and a limit on adds, both before the first email leaves.
+- Choosing a guest from the CRM's contacts is added (D41 to D43, P15, AC-2.10 to AC-2.14).
+- R20 is brought here from the base plan and decided (D39): removal of a guest is allowed on a closed or cancelled project. Step 4b
+  and step 5 carry it. There is no `design.md` for this feature yet: it comes before the tasks.
+
+---
+
 ## Decisions (delegated, recorded)
 
 - **default:** sign-in code is 8 digits; session cookie `__Host-desk_session`; portal port 5188; domain `desk.operai.welld.io`.
 - **default:** limits:
-  - code requests: 5 per email per hour, 20 per address per 10 min, 600 per hour in total;
+  - code requests: 20 per source address per 10 min; codes sent: 3 per guest per 10 min, 600 per hour in total;
+  - adding guests: 60 per person per 10 min;
   - verify: 30 per address per 10 min.
 - **default:** the title is 1..200 characters. A ticket declares at most 10 files and holds at most 20.
 - **scope:** no resend route for the access email. Remove and add again resends it.
@@ -693,6 +768,10 @@ Not preauthorized, each one asked:
   - server-rendered pages in projects-api (would duplicate the React design system and editor).
 
   Path `docs/adr/20261221-the-desk-portal-is-a-standalone-app-outside-the-shell-that-compiles-operai-ui-itself.md`. Plan § P7.
+
+- **Amendment, not a new ADR:** 20261105-handoff-take-and-purchase-order-receive-…, point 7: a third contact route
+  (`GET /projects/{id}/desk/contacts`, and one contact by id) under the same rules, and one allowed copy, a contact's name and
+  address into a desk entry when a manager chooses it (D41). Plan § P15.
 
 ## Glossary candidates
 
