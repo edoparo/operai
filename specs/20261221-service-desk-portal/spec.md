@@ -1,7 +1,7 @@
 ---
 id: 20261221
 slug: service-desk-portal
-status: approved
+status: in-progress
 rigor: production
 created: 2026-12-21
 approved: 2026-12-23
