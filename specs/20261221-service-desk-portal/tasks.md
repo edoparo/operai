@@ -21,7 +21,8 @@ the services, T23 (e2e) and T24 (docs) for everything.
 **Test commands.** Bun services: `bun run typecheck && bun test <files>` inside the service, then the full `bun test`; never a root
 `bun test <filter>`. projects-api and activities-api force their `_test` database in the test preload. notify-api and auth do not:
 their tests run only with `DATABASE_URL` pointed at `notify_test` / `auth_test` on the compose Postgres (port 5435), without
-direnv. A new migration is applied to the test database first (`bunx prisma migrate deploy`). Frontends: `pnpm lint && pnpm build
+direnv and with `bun --no-env-file`. 14 test files of notify-api load its env file with `override: true`, so a value there beats
+the one on the command: run them through a preload that disables `dotenv` and refuses any other database. A new migration is applied to the test database first (`bunx prisma migrate deploy`). Frontends: `pnpm lint && pnpm build
 && pnpm test`. Library: `mise run ui:check`.
 
 **Local environment (a person, before T23).** Agents cannot write or read the uncommitted env files. A person adds: to auth's
@@ -37,7 +38,7 @@ not start); to projects-api, `ACTIVITIES_INTERNAL_URL`, `DESK_PORTAL_URL`, `DESK
 
 ## notify-api
 
-- [ ] T2: [BE] notify-api templates `desk_access` and `desk_sign_in_code`: closed data, `keepAddress: false`, nullable `to`, one closed error code, `not_configured` without `DESK_PORTAL_URL` — refs: AC-2.4, AC-3.1, AC-8.2 — deps: none
+- [x] T2: [BE] notify-api templates `desk_access` and `desk_sign_in_code`: closed data, `keepAddress: false`, nullable `to`, one closed error code, `not_configured` without `DESK_PORTAL_URL` — refs: AC-2.4, AC-3.1, AC-8.2 — deps: none
   - touch: `notify-api/prisma/schema.prisma`, `notify-api/prisma/migrations/*`, `notify-api/src/system/emails.*`, `notify-api/src/system/emailTemplates*.ts`, `notify-api/src/channels/*`, `notify-api/src/lib/env.ts`, `notify-api/src/lib/env*.test.ts`, `notify-api/src/openapi/*`, `notify-api/src/test-support/*`, `notify-api/.env.example`, `notify-api/README.md`
   - done when: `emails.desk.test.ts` passes the plan's rows for AC-2.4 (body, link from `DESK_PORTAL_URL`) and AC-8.2 (both templates, Italian then English, subject and body) and the further checks for R-N4 (a provider error quoting a sentinel address leaves it in no row, answer or log line) and R-B7 (no `DESK_PORTAL_URL` → `skipped` / `not_configured`, no row, nothing sent, the process starts); another caller → 403 `template_not_allowed`; a `recipientId` → 400; `email_delivery.to` is NULL for both templates and unchanged for every other; the same idempotency key sends once; every DB-backed test file added asserts at load that the database name ends in `_test`; typecheck and the full suite green on `notify_test`
 
