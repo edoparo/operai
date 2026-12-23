@@ -10,7 +10,7 @@
 
 import { z } from "@hono/zod-openapi";
 import { db } from "../lib/db";
-import type { Prisma } from "../lib/generated/prisma/client";
+import { Prisma } from "../lib/generated/prisma/client";
 import { PersonRefSchema } from "../lib/http";
 import type { OptionalPeople } from "../lib/people";
 import { ProblemError, unprocessable } from "../lib/problem";
@@ -178,7 +178,14 @@ export async function deleteActivitiesWithFiles(where: Prisma.ActivityWhereInput
     }
   }
   return db.$transaction(async (tx) => {
-    const ids = (await tx.activity.findMany({ where, select: { id: true } })).map((row) => row.id);
+    const matching = async () => (await tx.activity.findMany({ where, select: { id: true } })).map((row) => row.id);
+    const found = await matching();
+    if (found.length === 0) return 0;
+    // The activity's row before its files': the order a desk ticket's file write takes them (`deskTickets.files.ts`).
+    // The other order deadlocks with a guest removing a file while the ticket is deleted.
+    await tx.$executeRaw`SELECT 1 FROM activity WHERE id IN (${Prisma.join(found)}) ORDER BY id FOR UPDATE`;
+    // Asked again: the wait may have been for a write that changed what matches.
+    const ids = await matching();
     if (ids.length === 0) return 0;
     // A file added while the objects were being deleted has an object nobody deleted: refuse
     // rather than drop its row and leave the object without one.
@@ -190,5 +197,6 @@ export async function deleteActivitiesWithFiles(where: Prisma.ActivityWhereInput
     await tx.activityFile.deleteMany({ where: { activityId: { in: ids } } });
     const { count } = await tx.activity.deleteMany({ where: { id: { in: ids } } });
     return count;
-  });
+    // Longer than a desk file write may hold the row (8 s), so a delete that waits for one still goes through.
+  }, { timeout: 10_000 });
 }

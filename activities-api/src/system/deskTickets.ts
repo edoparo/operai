@@ -4,7 +4,7 @@
  * all that leaves the service for a guest: no assignee, participant, due date, blocker or starter, and of a file's
  * uploader only whether it was a guest (AC-4.4, R-N3). So nothing here is built from `ActivityView` or `FileView`.
  *
- * Also the two writes of a ticket (open, edit). projects-api has decided who the guest is and that the desk and its
+ * Also the two writes of a ticket (open, edit); those of its files are in `deskTickets.files.ts`. projects-api has decided who the guest is and that the desk and its
  * project take the write; what is enforced here is ticket only, owner only, open only.
  */
 
@@ -53,6 +53,29 @@ export const SysTicketSchema = SysTicketSummarySchema.extend({
   files: z.array(SysFileSchema),
 });
 
+/** Of a file, what `SysFile` is made of: nothing that says which colleague or guest uploaded it. */
+export const sysFileSelect = {
+  id: true,
+  kind: true,
+  fileName: true,
+  contentType: true,
+  sizeBytes: true,
+  uploadedByGuestId: true,
+  createdAt: true,
+  storedAt: true,
+} satisfies Prisma.ActivityFileSelect;
+
+export const toSysFile = (file: Prisma.ActivityFileGetPayload<{ select: typeof sysFileSelect }>) => ({
+  id: file.id,
+  kind: file.kind,
+  name: file.fileName,
+  type: file.contentType,
+  size: file.sizeBytes,
+  // A stored file has one (CHECK activity_file_stored_pair).
+  uploadedAt: (file.storedAt ?? file.createdAt).toISOString(),
+  uploadedByGuest: file.uploadedByGuestId !== null,
+});
+
 const summarySelect = {
   id: true,
   subject: true,
@@ -77,7 +100,7 @@ export const ticketsOf = (projectId: string) =>
 export const ticketNotFound = (): ProblemError => new ProblemError({ status: 404, code: "ticket_not_found", detail: "No such ticket" });
 
 /** Done wins over started. */
-const stateOf = (row: Pick<SummaryRow, "startedAt" | "completedAt">): TicketState =>
+export const stateOf = (row: Pick<SummaryRow, "startedAt" | "completedAt">): TicketState =>
   row.completedAt ? "done" : row.startedAt ? "in_progress" : "open";
 
 const toSummary = (row: SummaryRow) => ({
@@ -99,7 +122,7 @@ export async function readTicket(projectId: string, id: string) {
       files: {
         where: { status: "stored" },
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-        select: { id: true, kind: true, fileName: true, contentType: true, sizeBytes: true, uploadedByGuestId: true, createdAt: true, storedAt: true },
+        select: sysFileSelect,
       },
     },
   });
@@ -107,16 +130,7 @@ export async function readTicket(projectId: string, id: string) {
   return {
     ...toSummary(row),
     description: (row.description as Record<string, unknown> | null) ?? null,
-    files: row.files.map((file) => ({
-      id: file.id,
-      kind: file.kind,
-      name: file.fileName,
-      type: file.contentType,
-      size: file.sizeBytes,
-      // A stored file has one (CHECK activity_file_stored_pair).
-      uploadedAt: (file.storedAt ?? file.createdAt).toISOString(),
-      uploadedByGuest: file.uploadedByGuestId !== null,
-    })),
+    files: row.files.map(toSysFile),
   };
 }
 
@@ -193,7 +207,7 @@ export type NewTicket = {
 const SERVICE_DESK = { en: "The service desk", it: "Il service desk" } as const;
 
 /** One answer for every id in use that is not this very request: it says nothing of what holds the id (R-G4). */
-const idTaken = (): ProblemError => new ProblemError({ status: 409, code: "id_taken", detail: "That id is already in use" });
+export const idTaken = (): ProblemError => new ProblemError({ status: 409, code: "id_taken", detail: "That id is already in use" });
 
 /** A document with no text and no image is no description, as on a task. */
 const storedDescription = (doc: Doc | undefined): Doc | null => (doc === undefined || isEmptyDoc(doc) ? null : doc);
@@ -201,7 +215,7 @@ const storedDescription = (doc: Doc | undefined): Doc | null => (doc === undefin
 const jsonOrNull = (doc: Doc | null) => (doc === null ? Prisma.DbNull : (doc as Prisma.InputJsonValue));
 
 /** Signed here, without a call to the bucket. */
-async function uploadLink(file: { id: string; kind: FileDecl["kind"]; contentType: string; objectKey: string }) {
+export async function uploadLink(file: { id: string; kind: FileDecl["kind"]; contentType: string; objectKey: string }) {
   const { url, fields } = await requireStorage().mintPresignedPost(file.objectKey, file.contentType, maxBytesOf(file.kind));
   return { fileId: file.id, url, fields, expiresAt: new Date(Date.now() + POST_EXPIRES_SECONDS * 1000).toISOString() };
 }
@@ -313,8 +327,8 @@ export async function openTicket(id: string, input: NewTicket) {
 
 // ─── Editing ─────────────────────────────────────────────────────────────────
 
-const ownerOnly = (): ProblemError => new ProblemError({ status: 403, code: "owner_only", detail: "Only the ticket's owner can change it" });
-const notOpen = (): ProblemError => new ProblemError({ status: 409, code: "ticket_not_open", detail: "Only an open ticket can be changed" });
+export const ownerOnly = (): ProblemError => new ProblemError({ status: 403, code: "owner_only", detail: "Only the ticket's owner can change it" });
+export const notOpen = (): ProblemError => new ProblemError({ status: 409, code: "ticket_not_open", detail: "Only an open ticket can be changed" });
 
 /** The owner's edit of an open ticket. No version: the last save wins (D47). */
 export async function editTicket(

@@ -53,6 +53,12 @@ const SYSTEM = [
   "GET /system/v1/desk-tickets/:id",
   "PUT /system/v1/desk-tickets/:id",
   "PATCH /system/v1/desk-tickets/:id",
+  // The files of a ticket (specs/20261221-service-desk-portal T6).
+  "POST /system/v1/desk-tickets/:id/files",
+  "POST /system/v1/desk-tickets/:id/files/:fileId/confirm",
+  "POST /system/v1/desk-tickets/:id/files/:fileId/upload",
+  "GET /system/v1/desk-tickets/:id/files/:fileId/url",
+  "DELETE /system/v1/desk-tickets/:id/files/:fileId",
 ] as const;
 
 /** Every route the user surface serves. Each needs at least one case below. */
@@ -709,7 +715,7 @@ describe("/system/v1/* refuses every user JWT, and every wrong credential, with 
   });
 
   // The three families of system route, each with its own caller and scope (task-meetings: specs/20261126-meeting-scheduling T34;
-  // desk-tickets: specs/20261221-service-desk-portal T5).
+  // desk-tickets: specs/20261221-service-desk-portal T5, T6).
   type Principal = { sub: string; scope: string; other: { sub: string; scope: string } };
   const CRM: Principal = { sub: "system:crm-api", scope: "activities.write", other: { sub: "system:meetings-api", scope: "task-meetings.write" } };
   const MEETINGS: Principal = { sub: "system:meetings-api", scope: "task-meetings.write", other: { sub: "system:crm-api", scope: "activities.write" } };
