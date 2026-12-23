@@ -280,6 +280,24 @@ open nothing behind it can be pressed.
 Never use `window.confirm()` or `window.alert()` (INC-18). The app owns the open
 state: mount the dialog to open it, unmount it to close.
 
+## A record's files — `AttachmentList`, `RichTextFilesField`
+
+`AttachmentList` shows each file's name, its size and, for whoever may, a remove
+button. Two optional members of an item:
+
+- `note`: a few words about that file, after its size ("From a guest"). The
+  app's copy. It is text in the row, not a badge or a colour;
+- `removable: false`: no remove button on that file, whatever `onRemove`. The
+  button is absent, not disabled. A `DeferredFile` takes it too, and
+  `RichTextFilesField` passes it to its list.
+
+This hides a button; it is not an access check. The server refuses by itself.
+
+`RichTextEditor` and `RichTextFilesField` take `injectStyles`. Absent, the editor
+adds its own `<style>` element, as it always has. A page whose content policy
+refuses inline styles passes `false` and ships the editor's rules in its own
+sheet.
+
 ## Menus — `Menu`
 
 A button that opens a short list of actions or links (the header's logo and
@@ -289,7 +307,10 @@ trigger; Tab, a click outside or choosing an item closes it. An action is a
 `MenuItem`; a link is the router's `<Link role="menuitem" className="menu-item">`.
 `header` holds context that is not an item (who is signed in; a second line in
 `.menu-header-secondary`). Not for choosing a value (a `select`, `Combobox`) or
-for moving between a tool's pages (`TabNav`).
+for moving between a tool's pages (`TabNav`). A list too tall for the window
+opens on the side of the trigger with more room, is limited to it and scrolls
+inside; the focused item is scrolled into view. A list that fits is never
+limited.
 
 ## Forms — `Field`
 

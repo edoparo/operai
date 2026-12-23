@@ -38,21 +38,33 @@ const GAP = 8
  * scrolling ancestor clips it and no neighbouring panel such as the shell's sidebar
  * covers it): below the trigger, lined up with its `align` edge, moved back inside
  * the window when it would cross an edge, and above the trigger when it does not
- * fit below.
+ * fit below. A list that fits on neither side goes to the side with more room
+ * (below when both have the same) and `maxHeight` says how tall it may be there;
+ * the menu then scrolls inside. `list.height` is always the list's full height.
  */
 export function placeMenu(
   trigger: Pick<DOMRect, 'top' | 'bottom' | 'left' | 'right'>,
   list: { width: number; height: number },
   viewport: { width: number; height: number },
   align: 'start' | 'end',
-): { top: number; left: number } {
+): { top: number; left: number; maxHeight?: number } {
   const wanted = align === 'end' ? trigger.right - list.width : trigger.left
   const left = Math.max(GAP, Math.min(wanted, viewport.width - GAP - list.width))
   const below = trigger.bottom + GAP
   const fitsBelow = below + list.height <= viewport.height - GAP
   const above = trigger.top - GAP - list.height
-  const top = fitsBelow || above < GAP ? below : above
-  return { top, left }
+  // Taller than the window, it fits on no side, wherever the trigger has scrolled to.
+  const fitsWindow = list.height <= viewport.height - 2 * GAP
+  if (fitsWindow && fitsBelow) return { top: below, left }
+  if (fitsWindow && above >= GAP) return { top: above, left }
+  // The room that is inside the window on each side, even when the trigger has scrolled out of it.
+  const startBelow = Math.max(below, GAP)
+  const roomBelow = viewport.height - GAP - startBelow
+  const roomAbove = Math.min(trigger.top, viewport.height) - 2 * GAP
+  if (Math.max(roomBelow, roomAbove) <= 0) return { top: below, left }
+  return roomAbove > roomBelow
+    ? { top: GAP, left, maxHeight: roomAbove }
+    : { top: startBelow, left, maxHeight: roomBelow }
 }
 
 /**
@@ -60,7 +72,8 @@ export function placeMenu(
  * logo and user menus). The menu follows the WAI-ARIA menu button pattern:
  * opening moves focus to the first item; ↑/↓ move between items (wrapping),
  * Home/End jump to the ends; Escape closes and returns focus to the trigger;
- * Tab, a click outside or choosing an item closes it.
+ * Tab, a click outside or choosing an item closes it. A list too tall for the
+ * window scrolls inside, and the focused item is scrolled into view.
  */
 export function Menu({
   trigger,
@@ -79,24 +92,29 @@ export function Menu({
   const menuRef = useRef<HTMLDivElement>(null)
   const menuId = useId()
   const [position, setPosition] = useState<CSSProperties>({ visibility: 'hidden' })
+  const scrolls = position.maxHeight !== undefined
 
   const items = () => Array.from(menuRef.current?.querySelectorAll<HTMLElement>(ITEM_SELECTOR) ?? [])
 
   // Placed before paint (so a reopened list never shows at its last place), and again
-  // whenever anything scrolls or the window resizes, so the list follows its trigger.
+  // whenever anything scrolls or the window resizes, so the list follows its trigger. Placed
+  // once more when it starts or stops scrolling, since a scrollbar can change its width.
   useLayoutEffect(() => {
     if (!open) return
     function place() {
       const trigger = triggerRef.current
       const list = menuRef.current
       if (!trigger || !list) return
-      const { top, left } = placeMenu(
-        trigger.getBoundingClientRect(),
-        { width: list.offsetWidth, height: list.offsetHeight },
-        { width: window.innerWidth, height: window.innerHeight },
-        align,
+      // The full height, also of a list already limited: what is shown plus what is scrolled away.
+      const height = list.offsetHeight + Math.max(0, list.scrollHeight - list.clientHeight)
+      setPosition(
+        placeMenu(
+          trigger.getBoundingClientRect(),
+          { width: list.offsetWidth, height },
+          { width: window.innerWidth, height: window.innerHeight },
+          align,
+        ),
       )
-      setPosition({ top, left })
     }
     place()
     window.addEventListener('scroll', place, true)
@@ -105,7 +123,7 @@ export function Menu({
       window.removeEventListener('scroll', place, true)
       window.removeEventListener('resize', place)
     }
-  }, [open, align])
+  }, [open, align, scrolls])
 
   useEffect(() => {
     if (!open) return
@@ -125,6 +143,12 @@ export function Menu({
       document.removeEventListener('keydown', onDocKeyDown)
     }
   }, [open])
+
+  // The first open asks for focus while the list is still hidden, which a browser ignores: a list
+  // that scrolls is only usable from the keyboard with focus in it, so ask again once it is shown.
+  useEffect(() => {
+    if (open && scrolls && !menuRef.current?.contains(document.activeElement)) items()[0]?.focus()
+  }, [open, scrolls])
 
   function onMenuKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     const list = items()
@@ -173,7 +197,7 @@ export function Menu({
           id={menuId}
           ref={menuRef}
           role="menu"
-          className="menu-list"
+          className={cx('menu-list', scrolls && 'menu-list-scrolls')}
           style={position}
           onKeyDown={onMenuKeyDown}
           onClick={(event) => {
