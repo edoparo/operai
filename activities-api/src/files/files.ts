@@ -14,7 +14,14 @@ import type { Prisma } from "../lib/generated/prisma/client";
 import { PersonRefSchema } from "../lib/http";
 import type { OptionalPeople } from "../lib/people";
 import { ProblemError, unprocessable } from "../lib/problem";
-import { requireStorage, storageOrNull } from "../lib/storage";
+import {
+  ATTACHMENT_CONTENT_TYPES,
+  IMAGE_CONTENT_TYPES,
+  MAX_ATTACHMENT_BYTES,
+  MAX_IMAGE_BYTES,
+  requireStorage,
+  storageOrNull,
+} from "../lib/storage";
 
 /** A pending upload older than this is abandoned: never shown, removed by the next clean-up. */
 export const PENDING_ABANDONED_MS = 60 * 60 * 1000;
@@ -56,6 +63,29 @@ export function toFileView(row: StoredFileRow, maybe: OptionalPeople) {
     uploadedByGuest: row.uploadedByGuestId !== null,
     createdAt: row.createdAt.toISOString(),
   };
+}
+
+/** The largest a file of this kind may be: what the bucket's policy pins on its upload link. */
+export const maxBytesOf = (kind: (typeof FILE_KINDS)[number]): number => (kind === "image" ? MAX_IMAGE_BYTES : MAX_ATTACHMENT_BYTES);
+
+/**
+ * 422 when a task does not take a file of this type or size: the refusals of `POST /activities/{id}/files`, for the
+ * desk-ticket routes (specs/20261221-service-desk-portal R-G9). `fields` names the request's members at fault.
+ */
+export function assertFileAllowed(
+  kind: (typeof FILE_KINDS)[number],
+  contentType: string,
+  sizeBytes: number,
+  fields: { contentType: string; sizeBytes: string },
+): void {
+  const types: readonly string[] = kind === "image" ? IMAGE_CONTENT_TYPES : ATTACHMENT_CONTENT_TYPES;
+  if (!types.includes(contentType)) {
+    throw unprocessable(`Allowed types: ${types.join(", ")}`, { field: fields.contentType, allowed: [...types] }, "file_type_not_allowed");
+  }
+  const maxBytes = maxBytesOf(kind);
+  if (sizeBytes > maxBytes) {
+    throw unprocessable(`At most ${maxBytes} bytes`, { field: fields.sizeBytes, maxBytes }, "file_too_large");
+  }
 }
 
 /** 422 when the description names an image that is not one of this task's stored images. */
@@ -102,13 +132,24 @@ async function removeQuietly(rows: readonly CleanupRow[]): Promise<void> {
  * showed), images never shown for UNUSED_IMAGE_MS, and abandoned pending uploads. An image
  * uploaded a moment ago and not yet placed in the text is kept: another editor may be about to
  * save it. Best effort, after the commit: the description stands whatever happens here.
+ *
+ * `guestUploadsOnly` is a guest's save (specs/20261221-service-desk-portal R-G3): it removes nothing a colleague uploaded.
  */
-export async function cleanUpAfterDescription(activityId: string, previousIds: readonly string[], currentIds: readonly string[]): Promise<void> {
+export async function cleanUpAfterDescription(
+  activityId: string,
+  previousIds: readonly string[],
+  currentIds: readonly string[],
+  options: { guestUploadsOnly?: boolean } = {},
+): Promise<void> {
   const now = Date.now();
   const keep = new Set(currentIds);
   const was = new Set(previousIds);
   const candidates = await db.activityFile.findMany({
-    where: { activityId, OR: [{ kind: "image" }, { status: "pending" }] },
+    where: {
+      activityId,
+      OR: [{ kind: "image" }, { status: "pending" }],
+      ...(options.guestUploadsOnly ? { uploadedByGuestId: { not: null } } : {}),
+    },
     select: { id: true, objectKey: true, kind: true, status: true, createdAt: true },
   });
   const stale = candidates.filter((file) => {
