@@ -163,17 +163,25 @@ export const LegalEntityChangeDataSchema = z
   });
 
 // specs/20261221-service-desk-portal T2 (plan § notify-api: templates and policy) — the desk guest's emails. STRICT and
-// CLOSED: no member can hold a link, an address or free text beyond the desk's name. The portal link is built from
-// notify-api's own DESK_PORTAL_URL, so a caller cannot send one (an extra `url` member is a 400).
+// CLOSED: no member can hold a link or an address, and the only free text is the desk's name and its title. The portal
+// link is built from notify-api's own DESK_PORTAL_URL, so a caller cannot send one (an extra `url` member is a 400).
+
+// T28 (US-10): the title guests see, shown in the header and the footer and as the sender's name. 120 UTF-16 units:
+// wide enough for every title projects-api accepts (60 code points). It is any text: what it may do in `from` is
+// limited where `from` is built (channels/senderName.ts), not here. Absent: DESK_BRAND.
+const DeskTitleSchema = z.string().min(1, "data.title must not be empty").max(120).refine(hasNoNul, NO_NUL).optional();
+
 export const DeskAccessDataSchema = z.strictObject({
   // The project's name (projects-api `project.name`, VarChar(200)).
   deskName: z.string().min(1, "data.deskName is required").max(200).refine(hasNoNul, NO_NUL),
+  title: DeskTitleSchema,
 });
 
 export const DeskSignInCodeDataSchema = z.strictObject({
   // 8 digits, made by projects-api. The regex is anchored, so no other text can travel in this member.
   code: z.string().regex(/^\d{8}$/, "data.code must be 8 digits"),
   validMinutes: z.literal(10),
+  title: DeskTitleSchema,
 });
 
 const ToSchema = z.string().email("to must be a valid email address").max(320);

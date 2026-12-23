@@ -3,10 +3,11 @@ import { createHash } from "node:crypto";
 import { EMAIL_COLORS, TAGLINE, paragraph, renderFrame } from "./emailLayout";
 import { renderEmailTemplate, type EmailTemplateName, type EmailTemplateRequest } from "./emailTemplates";
 
-// Whose name an email carries (specs/20261221-service-desk-portal T27, D49). A desk guest does not know Operai: the
-// two guest emails say "Service desk by wellD" in the header and the footer. Every other email stays as it was.
+// Whose name an email carries (specs/20261221-service-desk-portal T27, T28, D49, D50). A desk guest does not know
+// Operai: the two guest emails carry the desk's title in the header and the footer, "Service desk WellD" when none is
+// sent (emails.desk.test.ts has the titles). Every other email stays as it was.
 
-const BRAND = "Service desk by wellD";
+const BRAND = "Service desk WellD";
 const CONTEXT = { appBaseUrl: "https://app.example", deskPortalUrl: "https://desk.example" };
 
 const DESK: EmailTemplateRequest[] = [
@@ -78,7 +79,7 @@ const contrast = (a: string, b: string): number => {
 };
 const colorOf = (style: string): string => style.match(/(?:^|; )color: (#[0-9a-f]{6})/)![1]!;
 
-describe.each(DESK.map((request) => [request.template, request] as const))("%s says Service desk by wellD (D49)", (_name, request) => {
+describe.each(DESK.map((request) => [request.template, request] as const))("%s with no title says Service desk WellD (D49, D50)", (_name, request) => {
   const { html, subject } = renderEmailTemplate(request, CONTEXT);
 
   it("in the header and in the footer", () => {
@@ -118,5 +119,13 @@ describe("a frame's own brand is text, never markup", () => {
 
     expect(html).not.toContain("<img");
     expect(html.split("&lt;img src=x onerror=&quot;a&quot;&gt;&amp;")).toHaveLength(3);
+  });
+
+  // The long-word break is the brand's alone: the Operai frame stays as it is (the hashes above).
+  it("breaks a long word only where it has one", () => {
+    const frame = { lang: "en", title: "t", preheader: "p", body: [paragraph("b")], footer: [] } as const;
+
+    expect(renderFrame(frame)).not.toMatch(/word-break|overflow-wrap/);
+    expect(renderFrame({ ...frame, brand: "Acme" }).match(/overflow-wrap: anywhere;/g)).toHaveLength(2);
   });
 });

@@ -39,10 +39,11 @@ import {
   renderFrame,
   strong,
 } from "./emailLayout";
+import { stripDirectionMarks } from "@/channels/senderName";
 
 // Every template renders into the Operai frame (emailLayout.ts): the ink header with the wordmark, a light card, one
 // button and a footer. The frame and its blocks escape every text they are given; a template passes caller data only
-// as text, never as markup. The service desk guests' two emails carry DESK_BRAND in place of the Operai name (D49).
+// as text, never as markup. The service desk guests' two emails carry the desk's title in place of the Operai name (D49, D50).
 
 export type InvitationTemplateData = {
   inviteUrl: string;
@@ -127,9 +128,9 @@ export type LegalEntityChangeTemplateData = {
   iban?: { old: LegalEntityIbanToken; new: LegalEntityIbanToken } | undefined;
 };
 
-/** The desk guest's emails (specs/20261221-service-desk-portal T2). The shape is the closed zod `data`. */
-export type DeskAccessTemplateData = { deskName: string };
-export type DeskSignInCodeTemplateData = { code: string; validMinutes: number };
+/** The desk guest's emails (specs/20261221-service-desk-portal T2, T28). The shape is the closed zod `data`. */
+export type DeskAccessTemplateData = { deskName: string; title?: string | undefined };
+export type DeskSignInCodeTemplateData = { code: string; validMinutes: number; title?: string | undefined };
 
 export type RenderedEmail = { subject: string; html: string };
 
@@ -548,6 +549,15 @@ const clippedDeskName = (deskName: string): string =>
     .join("");
 
 /**
+ * The title a guest email goes out under (T28, AC-10.8, AC-10.9): header, footer and sender name. The one place that
+ * says what an absent title means, so the three never differ.
+ */
+export const deskTitleOf = (title: string | undefined): string => title ?? DESK_BRAND;
+
+/** The title as the header and the footer show it: whole, without direction characters. The frame escapes it. */
+const deskBrand = (title: string | undefined): string => stripDirectionMarks(deskTitleOf(title));
+
+/**
  * `desk_access` (AC-2.4, AC-8.2): sent once to an address added to a desk's list. Italian first, then English, because
  * a guest's language is unknown (A24). It names the desk and says how to sign in. The address it is sent to is never
  * part of the text.
@@ -561,7 +571,7 @@ const renderDeskAccess = (data: DeskAccessTemplateData, deskPortalUrl: string): 
     lang: "it",
     title: subject,
     preheader: "Puoi accedere al service desk. / You can now sign in to the service desk.",
-    brand: DESK_BRAND,
+    brand: deskBrand(data.title),
     body: [
       heading("Accesso al service desk · Access to the service desk"),
       languageTag("Italiano"),
@@ -599,7 +609,7 @@ const renderDeskSignInCode = (data: DeskSignInCodeTemplateData, deskPortalUrl: s
     lang: "it",
     title: subject,
     preheader: "Il codice che hai chiesto per il service desk. / The service desk code you asked for.",
-    brand: DESK_BRAND,
+    brand: deskBrand(data.title),
     body: [
       heading("Il tuo codice · Your sign-in code"),
       languageTag("Italiano"),

@@ -36,7 +36,8 @@
  * Guest emails (specs/20261221-service-desk-portal T2): `desk_access` and `desk_sign_in_code` are bound to
  * `system:projects-api`, take `to` only, link to notify-api's own DESK_PORTAL_URL (absent: 200 `skipped` /
  * `not_configured`, no row) and are `keepAddress: false` — `email_delivery.to` NULL and a failure recorded and
- * answered as `send_failed` (R-A2, R-N4).
+ * answered as `send_failed` (R-A2, R-N4). Their `data.title` is also the sender's name (T28, D50): no other template
+ * sets one, and no member of a body can set the address.
  *
  * Body-size cap (413): the payload is small by construction (an email address,
  * an enum, a handful of short strings) — 16 KiB is a generous-but-bounded
@@ -54,7 +55,7 @@ import { env } from "@/lib/env";
 import { Effect } from "effect";
 import { z } from "zod";
 import { ProblemSchema, problem } from "@/notifications/notifications.schemas";
-import { renderEmailTemplate } from "./emailTemplates";
+import { deskTitleOf, renderEmailTemplate } from "./emailTemplates";
 import { SendEmailRequestSchema, SendEmailResponseSchema } from "./emails.schemas";
 import { createSystemAuthMiddleware, type SystemAuthVariables } from "./systemAuth.middleware";
 import type { MiddlewareHandler } from "hono";
@@ -155,7 +156,8 @@ export const createSystemEmailsRouter = (
       "`legal_entity_change` is bound to `system:auth`, takes a closed typed `data` (no value beyond an IBAN's last 4 " +
       "characters) and is the only template that accepts `recipientId`. `desk_access` and `desk_sign_in_code` " +
       "(service desk guests) are bound to `system:projects-api`, take a closed `data`, keep no address and store a " +
-      "failed send as `send_failed` only.",
+      "failed send as `send_failed` only. Their optional `data.title` is shown in the header and the footer and is " +
+      "the sender's name (the address stays notify-api's own); absent, it is \"Service desk WellD\".",
     request: {
       body: {
         required: true,
@@ -278,6 +280,10 @@ export const createSystemEmailsRouter = (
       subject,
       html,
       keepAddress: policy?.keepAddress,
+      // Only the two desk templates name their sender; every other `from` is RESEND_FROM as it is.
+      ...(body.template === "desk_access" || body.template === "desk_sign_in_code"
+        ? { senderName: deskTitleOf(body.data.title) }
+        : {}),
       idempotency,
     });
 

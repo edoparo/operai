@@ -85,6 +85,8 @@ export type EmailSendInput = {
    * stored and returned as CLOSED_SEND_ERROR, never the provider's text. Absent = both kept.
    */
   keepAddress?: boolean | undefined;
+  /** The name shown as the sender (specs/20261221-service-desk-portal T28): the desk guests' emails only. */
+  senderName?: string | undefined;
   /**
    * Repeat protection (specs/20261117-legal-entities T56, AC-9.14), for the system caller that sent a key: a
    * `sent` delivery already recorded for the pair is returned as it is and nothing is sent; after `failed`
@@ -161,6 +163,7 @@ export const emailChannel: Channel<EmailSendInput, EmailSendResult> = {
       to: input.to,
       subject: input.subject,
       html: input.html,
+      ...(input.senderName !== undefined ? { senderName: input.senderName } : {}),
       ...(scope ? { idempotencyKey: resendIdempotencyKey(scope) } : {}),
     });
 
