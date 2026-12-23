@@ -10,6 +10,9 @@
  *                keyboard drags land, nothing needs dragging; AC-6.12 the moved card is fully inside its new list after a
  *                pointer, keyboard and drawer move; AC-6.13 it is focused after a keyboard drop; a refusal and Show older
  *                reveal nothing
+ *   contact      (specs/20261221-service-desk-portal T23) AC-2.10 a guest added from a CRM contact; R-G14 Enter and Escape in
+ *                the contact field, its list on a short screen and the focus when a sentence takes the field's place; the
+ *                shell's own user menu puts the focus on its first item the first time it opens (T26)
  *
  * Prerequisites: the stack of activities-crm.spec.ts, and projects-api started with `ALLOWED_SIGNUP_DOMAINS` naming
  * `operai.test` (the guest below is on `e2e-client.test`, so any value that does not list it works).
@@ -32,6 +35,7 @@ import {
   type Person,
   type ProjectRow,
 } from './helpers/activitiesFixtures'
+import { createContactViaApi, createDesk, eraseContactViaApi, type Desk } from './helpers/deskPortalFixtures'
 import {
   blockTaskViaApi,
   board,
@@ -148,6 +152,153 @@ test.describe('specs/20261221-service-desk T14: a desk, a guest and a ticket', (
     await expect(mine).toBeVisible({ timeout: 30_000 })
     await expect(mine.getByTestId(`task-card-ticket-${id}`)).toHaveText('Ticket')
     await memberCtx.close()
+  })
+})
+
+// ─── A guest chosen among the CRM's contacts (specs/20261221-service-desk-portal T23: AC-2.10, R-G14) ────────────
+
+test.describe('specs/20261221-service-desk-portal T23: a guest from a CRM contact', () => {
+  test.describe.configure({ timeout: 90_000 })
+  let admin: Person
+
+  test.beforeAll(async () => {
+    admin = await activitiesAdmin()
+  })
+
+  /** The project page's Add guest dialog, its contacts read. */
+  async function openAddGuest(page: Page, desk: Desk): Promise<Locator> {
+    await page.goto(`/projects/${desk.project.id}`)
+    await page.getByTestId('project-desk-guest-add').click({ timeout: 30_000 })
+    const dialog = page.getByRole('dialog', { name: 'Add a guest' })
+    await expect(dialog.getByRole('combobox', { name: 'CRM contact' })).toBeEnabled({ timeout: 15_000 })
+    return dialog
+  }
+
+  test.beforeEach(async ({ context }) => {
+    await applySessionCookie(context, admin)
+  })
+
+  test('a chosen contact fills the address and the name; Enter and Escape stay in the field (AC-2.10, R-G14)', async ({
+    page,
+  }) => {
+    const desk = await createDesk(admin, `contact-${runId}`)
+    const email = `anna-${runId}@e2e-client.test`
+    await createContactViaApi(admin, {
+      firstName: 'Anna',
+      lastName: `E2E ${runId}`,
+      companyId: desk.companyId,
+      email,
+      jobTitle: 'Buyer',
+    })
+    await createContactViaApi(admin, { firstName: 'Bruno', lastName: `E2E ${runId}`, companyId: desk.companyId })
+    const dialog = await openAddGuest(page, desk)
+    const contact = dialog.getByRole('combobox', { name: 'CRM contact' })
+    const address = dialog.getByLabel('Email address')
+    const name = dialog.getByLabel('Name')
+    const list = page.getByRole('listbox')
+
+    // Enter with text typed and nothing highlighted neither chooses nor submits.
+    await address.fill('typed@e2e-client.test')
+    await contact.fill('Ann')
+    await expect(list.getByRole('option')).toHaveCount(1)
+    await contact.press('Enter')
+    await expect(dialog).toBeVisible()
+    await expect(address).toHaveValue('typed@e2e-client.test')
+    await expect(page.getByTestId('project-desk-saved')).toHaveCount(0)
+
+    // Escape on the open list closes the list and not the dialog.
+    await contact.press('Escape')
+    await expect(list).toHaveCount(0)
+    await expect(dialog).toBeVisible()
+
+    await contact.fill('Anna')
+    await contact.press('ArrowDown')
+    await contact.press('Enter')
+    await expect(address).toHaveValue(email)
+    await expect(name).toHaveValue(`Anna E2E ${runId}`)
+    await expect(dialog).toBeVisible()
+
+    // A contact with no address fills the name only, and the form says so.
+    await contact.fill('Bruno')
+    await list.getByRole('option', { name: /Bruno/ }).click()
+    await expect(name).toHaveValue(`Bruno E2E ${runId}`)
+    await expect(address).toHaveValue('')
+    await expect(dialog.getByTestId('project-desk-add-guest-email')).toContainText(
+      'The CRM holds no address for this contact.',
+    )
+
+    await contact.fill('Anna')
+    await list.getByRole('option', { name: /Anna/ }).click()
+    await expect(address).toHaveValue(email)
+    await page.getByTestId('project-desk-add-guest-dialog-submit').click()
+    await expect(page.getByTestId('project-desk-saved')).toContainText('Guest added', { timeout: 15_000 })
+    const guests = page.getByTestId('project-desk-guest-list')
+    await expect(guests).toContainText(`Anna E2E ${runId}`)
+    await expect(guests).toContainText(email)
+
+    // With the list closed, Escape closes the dialog, as in every dialog.
+    await page.getByTestId('project-desk-guest-add').click()
+    const again = page.getByRole('dialog', { name: 'Add a guest' })
+    await expect(again.getByRole('combobox', { name: 'CRM contact' })).toBeEnabled({ timeout: 15_000 })
+    await again.getByRole('combobox', { name: 'CRM contact' }).focus()
+    await expect(list).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await expect(again).toHaveCount(0)
+  })
+
+  test('on a short screen every contact of the list can be reached inside the dialog (R-G14)', async ({ page }) => {
+    const desk = await createDesk(admin, `short-${runId}`)
+    for (let n = 10; n < 24; n++) {
+      await createContactViaApi(admin, { firstName: `Carla${n}`, lastName: `E2E ${runId}`, companyId: desk.companyId })
+    }
+    await page.setViewportSize({ width: 1024, height: 420 })
+    const dialog = await openAddGuest(page, desk)
+    const contact = dialog.getByRole('combobox', { name: 'CRM contact' })
+    await contact.click()
+    await contact.press('ArrowDown')
+    const options = page.getByRole('option')
+    await expect(options).toHaveCount(14)
+    for (let n = 0; n < 13; n++) await contact.press('ArrowDown')
+    const last = options.last()
+    await expect(last).toHaveAttribute('aria-selected', 'true')
+    await expect(last).toBeInViewport({ ratio: 1 })
+    // Inside the dialog, and really on top: what a pointer would hit at its middle is the option itself.
+    const hit = await last.evaluate((option) => {
+      const box = option.getBoundingClientRect()
+      const frame = option.closest('[role="dialog"]')!.getBoundingClientRect()
+      const at = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
+      return { onTop: option.contains(at), inside: box.top >= frame.top && box.bottom <= frame.bottom }
+    })
+    expect(hit).toEqual({ onTop: true, inside: true })
+  })
+
+  test('when a sentence takes the field’s place the focus moves to the address (R-G14)', async ({ page }) => {
+    const desk = await createDesk(admin, `gone-${runId}`)
+    const only = await createContactViaApi(admin, {
+      firstName: 'Dario',
+      lastName: `E2E ${runId}`,
+      companyId: desk.companyId,
+    })
+    const dialog = await openAddGuest(page, desk)
+    const contact = dialog.getByRole('combobox', { name: 'CRM contact' })
+    await contact.click()
+    await contact.press('ArrowDown')
+    await expect(page.getByRole('option')).toHaveCount(1)
+    await eraseContactViaApi(admin, only.id)
+    await contact.press('Enter')
+    await expect(dialog).toContainText('This contact is no longer in the CRM.', { timeout: 15_000 })
+    await expect(dialog).toContainText('The CRM has no contacts for this client.')
+    await expect(contact).toHaveCount(0)
+    await expect(dialog.getByLabel('Email address')).toBeFocused()
+  })
+
+  test('the user menu has the focus on its first item the first time it opens (T26)', async ({ page }) => {
+    await page.goto('/projects')
+    await page.getByTestId('user-menu-trigger').click({ timeout: 30_000 })
+    const items = page.getByTestId('user-menu').getByRole('menuitem')
+    await expect(items.first()).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('user-menu-trigger')).toBeFocused()
   })
 })
 
