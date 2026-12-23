@@ -37,7 +37,8 @@ const it: typeof en = {
   sendCode: 'Invia il codice',
   sending: 'Invio…',
   haveCode: 'Ho già un codice',
-  sentTo: (email) => `Se ${email} ha accesso a un service desk, le abbiamo mandato un codice. È valido per 10 minuti.`,
+  sentTo: (email) =>
+    `Se ${email} ha accesso a un service desk, abbiamo mandato un codice a quell’indirizzo. È valido per 10 minuti.`,
   code: 'Codice',
   codeHint: '8 cifre. Vale solo il codice più recente; dopo 5 tentativi errati smette di funzionare.',
   codeIncomplete: 'Inserisci le 8 cifre del codice.',

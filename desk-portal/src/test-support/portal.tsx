@@ -9,7 +9,8 @@ import type { Me, PortalDesk } from '../lib/types'
 import { createPortalRouter } from '../router'
 
 export type Reply = Response | Error
-type Handler = Reply | ((body: unknown) => Reply | Promise<Reply>)
+const NO_TICKETS = { items: [], nextCursor: null }
+type Handler = Reply | ((body: unknown, url: URL) => Reply | Promise<Reply>)
 
 export const reply = (status: number, body?: unknown, headers: Record<string, string> = {}) =>
   new Response(body === undefined ? null : JSON.stringify(body), { status, headers })
@@ -32,21 +33,23 @@ export const signedOut = () => problem(401, 'sign_in_required')
 
 /**
  * `routes` is keyed `METHOD /path` (after `/portal/v1`) and may be changed while the test runs: that is how a
- * session ends or a desk closes. A request with no entry fails the test by name.
+ * session ends or a desk closes. A request with no entry fails the test by name, save one: a desk's tickets, which
+ * every desk screen asks for, are an empty list unless the test says otherwise.
  */
 export function fakeApi(routes: Record<string, Handler>) {
-  const calls: { request: string; body: unknown }[] = []
+  const calls: { request: string; search?: string; body: unknown }[] = []
   vi.stubGlobal(
     'fetch',
     vi.fn<typeof fetch>(async (input, init) => {
       const url = new URL(String(input))
       const request = `${init?.method ?? 'GET'} ${url.pathname.replace('/portal/v1', '')}`
       const body: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined
-      calls.push({ request, body })
-      const handler = routes[request]
+      calls.push({ request, ...(url.search && { search: url.search }), body })
+      const handler =
+        routes[request] ?? (/^GET \/desks\/[\w-]+\/tickets$/.test(request) ? reply(200, NO_TICKETS) : undefined)
       if (!handler) throw new Error(`no fake answer for ${request}`)
       const answer = await (typeof handler === 'function'
-        ? handler(body)
+        ? handler(body, url)
         : handler instanceof Response
           ? handler.clone()
           : handler)

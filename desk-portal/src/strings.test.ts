@@ -32,7 +32,7 @@ describe('strings', () => {
     expect(catalogGaps(namespace?.en, namespace?.it)).toEqual([])
   })
 
-  it('the Italian is a translation: only the product name is said the same way', () => {
+  it('the Italian is a translation: only the product name and the one word for a ticket are the same', () => {
     const texts = (catalog: unknown, path = ''): [string, string][] =>
       typeof catalog === 'string'
         ? [[path, catalog]]
@@ -42,7 +42,7 @@ describe('strings', () => {
       texts(en)
         .filter(([path, text]) => italianTexts.get(path) === text)
         .map(([path]) => path),
-    ).toEqual(['.frame.product'])
+    ).toEqual(['.frame.product', '.tickets.tabTitle'])
   })
 
   it('says what the design fixes for the frame', () => {
@@ -56,5 +56,14 @@ describe('strings', () => {
       'Informativa sulla privacy',
       'Vai al contenuto',
     ])
+  })
+})
+
+describe('the code step in Italian', () => {
+  // "le abbiamo mandato" reads as the formal you, and the portal says tu.
+  it('says the code went to that address', () => {
+    expect(italian.signIn.sentTo('ann@client.example')).toBe(
+      'Se ann@client.example ha accesso a un service desk, abbiamo mandato un codice a quell’indirizzo. È valido per 10 minuti.',
+    )
   })
 })

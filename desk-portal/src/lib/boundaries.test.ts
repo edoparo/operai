@@ -39,7 +39,13 @@ describe('boundaries', () => {
   })
 
   it('keeps the address and the code out of the address bar', () => {
-    expect(using(/pushState|replaceState|location\.(assign|replace|href\s*=|search\s*=|hash\s*=)/)).toEqual([])
+    // The one navigation by hand is a download of a presigned file (design § S5), in lib/download.
+    expect(using(/pushState|replaceState|location\.(assign|replace|href\s*=|search\s*=|hash\s*=)/)).toEqual([
+      'lib/download.ts',
+    ])
+    const [, download] = sources.find(([file]) => file === 'lib/download.ts')!
+    expect(download.match(/location\.\w+[^\n]*/g)).toEqual(['location.assign(url)'])
+    expect(download).toContain('if (webAddress(url) !== null) window.location.assign(url)')
   })
 
   it('stores nothing but the language', () => {
