@@ -112,7 +112,7 @@ not start); to projects-api, `ACTIVITIES_INTERNAL_URL`, `DESK_PORTAL_URL`, `DESK
   - done when: component tests cover design S6: title required, file types and sizes, one `ticketId` per form kept across retries, the replay and `id_taken` paths (R-G4), uploads one at a time with a link renewed once when the bucket refuses it (R-B4), 429 and `project_not_open`, signing in again without losing the text; the editor has no placeholder in either language (R-G13) and passes `injectStyles={false}`; a quote or list left empty by a removed picture is dropped before sending, and an empty document is not sent (T4's schema refuses an empty container); `pnpm lint && pnpm build && pnpm test` green
 - [ ] T21: [FE] desk-portal editing one's own open ticket — refs: AC-5.5, AC-5.6, AC-5.7, AC-5.8 — deps: T20
   - touch: `desk-portal/src/**`
-  - done when: component tests cover design S7: Edit only when `editable`, Remove only on a `removable` file, only the changed fields sent after reading the ticket again (D47), a ticket started meanwhile (409 `ticket_not_open`), images that never arrived taken out of the text and said, with the container they leave empty, no state control anywhere (AC-5.8); `pnpm lint && pnpm build && pnpm test` green
+  - done when: component tests cover design S7: Edit only when `editable`, Remove only on a `removable` file, only the changed fields sent after reading the ticket again (D47), a ticket started meanwhile (409 `ticket_not_open`), images that never arrived taken out of the text and said, with the container they leave empty (when no block is left, an edit that changed the description sends one empty paragraph, R-T4), no state control anywhere (AC-5.8); `pnpm lint && pnpm build && pnpm test` green
 
 ## Release, end to end and close
 

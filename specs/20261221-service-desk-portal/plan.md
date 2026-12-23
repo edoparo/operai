@@ -15,6 +15,10 @@ was drafted before the base was built and was checked against the built code on 
 **Amended 2026-12-23** with the corrections the user approved in `plan-review.md`. A change carries the id of its correction:
 `R-B1` to `R-B7`, `R-N1` to `R-N10`, `R-G1` to `R-G14`, `R-A1`, `R-A2`.
 
+**Amended again on 2026-12-23** with what the design and the first tasks established. These changes carry a task's id: `R-T7` is what
+T7 established, and a point of the design carries the task that builds it. No acceptance criterion changes (§ Amendments after the
+design and the first tasks).
+
 One of four plans split on 2026-12-21 from the single S1 plan reviewed at gate 2 (D31). The design is unchanged. The base plan
 (`../20261221-service-desk/plan.md`) holds the desk, the list, the guest identity and wellD-side tickets. This plan holds the
 guest's side and the **desk-ticket path**: how a ticket a guest or an application opens reaches activities-api. The webhook plan
@@ -73,12 +77,12 @@ auth does **not** learn about guests.
 | Component | Change | groma / owner id |
 |---|---|---|
 | `projects-api` | `src/desk/portal/*` (sign-in, codes, sessions, portal API), `src/desk/deskTickets.ts` (the desk-ticket path, activities-api client), access email on add, `src/desk/desk.contacts.ts` (the client's CRM contacts for the add form), `src/lib/sourceAddress.ts`, `src/lib/withoutGuestData.ts` (moved out of `desk.guests.ts`, R-N10), `src/lib/rateLimiter.ts` (a cost per attempt and the guest write limits, R-B6), `src/lib/{env,serviceToken}.ts`, `src/index.ts` (CORS, body size); 1 migration | projects-api (`groma/` not present in the tree: no ids to cite) |
-| `activities-api` | Nullable author for tickets, file uploader may be a guest, `ActivityView.author` and `FileView` for those, new `src/system/deskTickets.routes.ts`, the closed description schema `src/files/editorDoc.ts` (R-B5), `src/index.ts` (body size, R-B2), `src/lib/storage.ts` (a time limit on HEAD and DELETE, R-B3), the notification actor as `{en, it}`; 1 migration | activities-api |
+| `activities-api` | Nullable author for tickets, file uploader may be a guest, `ActivityView.author` and `FileView` for those, new `src/system/deskTickets.routes.ts`, the closed description schema `src/files/editorDoc.ts` (R-B5), `src/index.ts` (body size, R-B2), `src/lib/storage.ts` (a time limit on HEAD and DELETE, R-B3), the notification actor as a person's name or `{en, it}` (R-T3); 1 migration | activities-api |
 | `notify-api` | Templates `desk_access` and `desk_sign_in_code`, an `EMAIL_TEMPLATE_POLICY` entry for each with `keepAddress: false` (no address and no provider text stored, R-N4), `email_delivery.to` nullable, `DESK_PORTAL_URL`; 1 migration | notify-api |
 | `auth` | `KNOWN_SERVICE_SCOPES += desk-tickets.write`; `DOCUMENTED_CLIENT_SCOPES["projects-api"] += emails.send desk-tickets.write` | auth |
-| `projects-ui` | Desk card: access-email result, CRM contact field in the add dialog (R-G14); TaskDrawer: guest-visibility note, null author and guest uploader ("From a guest", R-G7); `activitiesApi.ts` types; strings en/it | projects-ui |
+| `projects-ui` | Desk card: access-email result, CRM contact field in the add dialog (R-G14); TaskDrawer: guest-visibility note, null author, and "From a guest" on an attachment a guest uploaded (R-G7, R-T16); `activitiesApi.ts` types; strings en/it | projects-ui |
 | `desk-portal` (new) | Sign-in (email, code), desk switcher, a desk's tickets (open / done), one ticket, new ticket, edit own open ticket; own fonts and content policy (R-G1, R-G8); name and privacy link on every page (R-G10); en/it | new app |
-| `operai-ui` | `src/styles/tokens.css` split into the font import and `tokens.core.css` (R-G1); `AttachmentItem` gains optional `note` (R-G7) and `removable`, and `DeferredFile` optional `removable` (R-G3); `RichTextEditor` and `RichTextFilesField` gain optional `injectStyles` (R-G8); `Menu` scrolls when taller than the window (R-G12) | @operai/ui |
+| `operai-ui` | `src/styles/tokens.css` split into the font import and `tokens.core.css` (R-G1), with the path two tests of inventory-ui and admin-ui read (R-T13); `AttachmentItem` gains optional `note` (R-G7) and `removable`, and `DeferredFile` optional `removable` (R-G3); `RichTextEditor` and `RichTextFilesField` gain optional `injectStyles` (R-G8); `Menu` scrolls when taller than the window (R-G12) | @operai/ui |
 | `shell` | No source change. Rebuilt from the release commit: remotes take the library's components and the one stylesheet from it | — |
 | infra | `lerna.json`, `mise.toml` dev tasks, `tools/env-doctor/manifest.ts` + production templates, `.github/workflows/changeset-check.yml` paths, `shell/playwright.config.ts` (portal preview `5188`), activities bucket CORS (`infra/README.md` § activities-api), Vercel project + DNS `desk.operai.welld.io`, `desk-portal/vercel.json` CSP, `scripts/check-single-replica.ts` (R-B6). **No new Railway service** (`.railway/railway.ts` unchanged) and **no new compose service** | — |
 
@@ -116,7 +120,7 @@ auth does **not** learn about guests.
 
 **P2. A guest signs in with an emailed code and holds an opaque session cookie, never a JWT.**
 
-- The code has 8 digits from `crypto.getRandomValues`. It is stored as `HMAC-SHA256(DESK_CODE_PEPPER, guestId ‖ code)`. It is
+- The code has 8 digits from `crypto.getRandomValues`. It is stored as `HMAC-SHA256(DESK_CODE_PEPPER, guestId ‖ ":" ‖ code)`. It is
   valid for 10 minutes, works once, and stops after 5 wrong attempts. Asking for a new code ends the previous one (A22).
 - The session token is 32 random bytes, base64url, and only its SHA-256 is stored. It lasts 24 h from sign-in and does not
   slide (D6, AC-3.6).
@@ -228,8 +232,10 @@ The portal needs the rules without the import. The split:
   federated `shell/tokens.css` and Storybook keep importing `tokens.css`, and none of those files changes. Tried on 2026-12-23
   with the shell's own Vite 8 and Tailwind PostCSS on copies of the files: the two built sheets are byte-identical, with the
   Google import first in both. The implementer repeats it on the real shell build (§ Test strategy, further checks).
-- Six library tests read `tokens.css` as text (`Board`, `paperTokens`, `ConfirmDialog`, `Banner`, `components`, `DataTable`).
-  They read `tokens.core.css` instead. A new test holds `tokens.css` to its two statements.
+- Eight tests read `tokens.css` as text: six in the library (`Board`, `paperTokens`, `ConfirmDialog`, `Banner`, `components`,
+  `DataTable`), `inventory-ui/src/a11y.test.tsx` and `admin-ui/src/pages/LegalEntitiesPage.a11y.test.tsx`. They read
+  `tokens.core.css` instead, and in the last two only that path changes (R-T13). `mise run ui:check` runs neither inventory-ui nor
+  admin-ui, so their two suites are run on their own. A new test holds `tokens.css` to its two statements.
 - *Rejected:* taking the import out of `tokens.css` and adding it to the shell and to each remote. One forgotten file would lose
   its fonts without an error.
 
@@ -421,7 +427,8 @@ POST   /projects/{id}/desk/guests                {email, name?}                 
   suite-facing CORS exposes `Retry-After` beside `ETag`, or the dialog could not say how long to wait (R-G5).
 - **Address shape.** The local part is restricted to unquoted atoms (`[a-z0-9.!#$%&'*+/=?^_{|}~-]`, no leading, trailing or double
   dot, 1 to 64 characters). Today `desk.guests.ts` accepts any printable ASCII there (base eval, security LOW). The sign-in route
-  uses the same function. Entries already stored are not changed.
+  uses the same function, and notify-api accepts the same shape for these emails (R-T2, § notify-api). Entries already stored are
+  not changed.
 
 ### projects-api: the client's CRM contacts for the add form (`src/desk/desk.contacts.ts`, user JWT)
 
@@ -490,7 +497,7 @@ and never an address read elsewhere (R-A1): "Former guest" states that the guest
 
 1. The cookie is present and a session row has `expiresAt > now`, else 401 `sign_in_required` (AC-3.6, AC-3.7, AC-9.3).
 2. The guest is not erased (`erasedAt IS NULL`, base column), else 401 `sign_in_required`.
-3. `GET /me`: no current entry on an active desk → 403 `no_desk` (AC-3.9).
+3. `GET /me`: no current entry on an active desk → 403 `no_desk` (AC-3.9). The refusal carries no address (R-T18).
 4. The `{deskId}` routes need a current entry on that desk with the desk active. Otherwise the answer is 404 `desk_not_found`,
    identical to an unknown desk (AC-1.7, AC-2.5).
 5. `{ticketId}` not a ticket of this desk's project → 404 `ticket_not_found`, identical to nonexistent (AC-4.5). An internal
@@ -523,8 +530,12 @@ available" (R-N8).
 
 **Errors that come from activities-api.** projects-api passes on a 4xx whose code this plan names, with `field`, `allowed`, `max` or
 `maxBytes` when present and nothing else. `storage_unconfigured` and `storage_unavailable` both reach the portal as 503
-`storage_unavailable`: to a guest it is one fact, files cannot be saved now. A refused service token is 503 `desk_unconfigured`.
-Anything else, and no answer after the retry of a creation (R-N2), is 503 `tickets_unavailable`: the write may have happened.
+`storage_unavailable`: to a guest it is one fact, files cannot be saved now. The last two codes differ in what they promise (R-T7):
+
+- 503 `desk_unconfigured`: nothing was written. A setting is missing, or activities-api refused the service token (401).
+- 503 `tickets_unavailable`: the write may have happened. Anything else, and no answer after the retry of a creation (R-N2). Two cases
+  of the service token belong here: one that cannot be minted, which is an outage of auth and not a missing setting, and one refused
+  on the retry of a creation, because the first send, whose answer was lost, may have written.
 
 **No guest data in an error log (R-N10).** `projects-api/src/index.ts` logs an uncaught error whole, and a database error can
 quote the row it refused. Every database call of `src/desk/portal/*`, `desk.guests.ts` and `deskTickets.ts` goes through
@@ -547,8 +558,11 @@ is required (AC-5.2), else 400 and nothing is created.
 - The same id with the same content answers **200** with the same body shape, and new links for the declared files that are still
   pending. No second ticket, no second notification.
 - The same id with other content (the guest changed the form after a lost answer, or a colleague edited the ticket), and an id that
-  belongs to anything else, both answer one identical 409 `id_taken`. The portal then reads that ticket on its desk: found and
-  `mine`, it opens it and says it had already been sent; not found, it picks a new id.
+  belongs to anything else, both answer one identical 409 `id_taken`. The portal then reads that ticket on its desk:
+  - found and `mine`, the form as first sent: it opens the ticket and says it had already been sent;
+  - found and `mine`, the form changed since the first send: it stays on the form, says the ticket had already been sent without
+    those changes, and offers to open it. Opening it at once would drop what the guest typed without a word (R-T20);
+  - not found, or not `mine`: it picks a new id.
 
 **Description images.** An image node's `fileId` must name one of this ticket's stored images, **or** an image declared in the
 same create request. A declared image renders only once confirmed. After the create, the guest confirms each declared upload
@@ -564,7 +578,8 @@ knows such a file from its row (`declaredAtCreate`, R-B1). Every other file rout
   later, or an unknown one → 404 `file_not_found`.
 - The 60 seconds are **not** lengthened. A second upload to the same key replaces the stored object, so a live link must be short.
 - An image that never arrived within the hour leaves its node in the text, and saving that text would be 422 `image_not_found`.
-  The portal's Edit takes out of the text the images that are not among the ticket's files, and says so.
+  The portal's Edit takes out of the text the images that are not among the ticket's files, and says so (what they leave empty goes
+  too, § UI surface).
 
 **Files (R-G9).** The limits are the task's, checked by activities-api and not only by the form:
 
@@ -615,14 +630,16 @@ both files. projects-api therefore holds the reading and the test vectors of its
 - `openDeskTicket(desk, { ticketId?, ownerGuestId, title, description, files })`: takes `ticketId`, or picks a UUID v4 when it is
   absent (R-N1). The portal passes the guest's (R-G4), and the webhook the one its own row already holds. It reads
   `desk.defaultAssigneeId` and the project's label, calls `PUT /system/v1/desk-tickets/{id}` with a service token, and returns the
-  ticket and the uploads.
+  ticket, the uploads and `created`. `created` is false when activities-api answered 200, also when it was this call's own second
+  send that found the ticket. The portal answers 201 or 200 by it (R-T7).
 - Every call of this path to activities-api has a 10 s deadline. After a timeout or a broken connection the `PUT` is sent **once**
   more with the same id and body, which creates or replays (R-N2). An answer, whatever its status, is not retried. No other call of
   this path is retried.
 - The service token comes from `src/lib/serviceToken.ts` with scope `desk-tickets.write`, wired when `SERVICE_CLIENT_ID` /
   `SERVICE_CLIENT_SECRET` and `CRM_INTERNAL_URL` or `ACTIVITIES_INTERNAL_URL` are set (today only with `CRM_INTERNAL_URL`; R-N7).
 - Not configured (no `ACTIVITIES_INTERNAL_URL`, no credential, or a token refused for scope) → every route that opens or changes a
-  ticket answers 503 `desk_unconfigured` and writes nothing.
+  ticket answers 503 `desk_unconfigured` and writes nothing. A token that cannot be minted, or is refused after a lost send, is not
+  this case (R-T7, "Errors that come from activities-api" above).
 
 ### activities-api: changes to user routes for tickets without an author
 
@@ -680,8 +697,9 @@ type SysTicket = SysTicketSummary & { description: TipTapDoc | null; files: SysF
   other existing id, a file id already in use included, is one identical 409 `id_taken`. Two `PUT`s at once: the primary key lets one
   insert, and the other reads the row again and takes this same path.
 - `PUT` writes `authorUserId = NULL`, `ticketGuestId = ownerGuestId` and `assigneeUserId`, and `declaredAtCreate = true` on each
-  file it declares (R-B1). After commit it calls `announceTask("task_assigned")` with the actor label `{en: "The service desk", it:
-  "Il service desk"}`. Today's `actor` is one string used in both bodies (`notificationCopy.ts`), so it becomes `{en, it}`. The
+  file it declares (R-B1). After commit it announces `task_assigned` with `announceFrom` (`notify.ts`) and the label `{en: "The
+  service desk", it: "Il service desk"}`. The actor of a notification is either a person's name, one string used in both bodies as
+  before, or such a label in each language (`notificationCopy.ts`, R-T3). `announceTask` is not used: it needs a person's JWT. The
   context is `Project: <projectLabel>` (AC-5.4).
 - Storage unconfigured with files declared → 503 `storage_unconfigured`, activities-api's existing code, before any write.
 - The webhook plan uses `PUT` (with `{ text }` descriptions and attachments) and `confirm` only.
@@ -711,9 +729,15 @@ those checks, the system routes accept only what the library's editor produces (
 The marks are `bold`, `italic`, `strike` and `code`, each `{type}` and nothing else.
 
 A block is any of `paragraph`, `heading`, the three lists, `blockquote`, `codeBlock`, `horizontalRule` and `image`. An unknown node,
-mark, attribute or member is 400 `validation_failed` with `field: "description"`, and nothing is written. A `{ text }` description
-becomes a document through `textToDoc` first. A fixture made by the real editor with every node and mark must pass, so an editor
-that gains a node fails a test here before it fails a guest.
+mark, attribute or member is 400 `validation_failed` with `field: "description"`, and nothing is written. The same refusal meets
+(R-T4):
+- an attribute of the table left out: every one is required, and `null` is a value only where the table says so;
+- the same mark twice on one node;
+- half a surrogate pair in any string, which Postgres cannot store. In a title it is a 400 too;
+- a `doc`, `blockquote`, list or item with nothing in it. The portal never sends one (§ UI surface).
+
+A `{ text }` description becomes a document through `textToDoc` first and meets the same checks. A fixture made by the real
+editor with every node and mark must pass, so an editor that gains a node fails a test here before it fails a guest.
 
 ### notify-api: templates and policy
 
@@ -727,6 +751,10 @@ desk_sign_in_code data: z.strictObject({ code: z.string().regex(/^\d{8}$/), vali
 ```
 
 - Both are addressed by `to`: neither sets `allowRecipientId`, so a `recipientId` is a 400, as for every other template.
+- **Their `to` follows the address shape a desk's list accepts, not zod's email rule (R-T2):** the local part of "Address shape"
+  above, the list's domain rule and at most 254 characters, so always exactly one address. zod refuses addresses the list accepts,
+  such as `r&d@…` or a domain ending in `.xn--p1ai`, and such a guest would get neither the access email nor a code. Every other
+  template keeps zod's rule. The shape is written in both services, so a change to one is a change to both.
 
 - Both templates are Italian first, then English, in one body and one subject: "Accesso al service desk / Access to the service
   desk" and "Il tuo codice / Your sign-in code" (AC-2.4, AC-8.2).
@@ -746,8 +774,8 @@ desk_sign_in_code data: z.strictObject({ code: z.string().regex(/^\d{8}$/), vali
 | Service | Variable | Rule |
 |---|---|---|
 | projects-api | `ACTIVITIES_INTERNAL_URL` | URL of activities-api. **Required at start in production** (R-B7). Elsewhere the desk ticket routes answer 503 `desk_unconfigured` without it. It needs the existing `SERVICE_CLIENT_ID`/`SERVICE_CLIENT_SECRET` pair (R-N7, below) |
-| projects-api | `DESK_PORTAL_URL` | Exact https origin of the portal (`http://localhost:5188` locally). The portal CORS origin. **Required at start in production** |
-| projects-api | `DESK_CODE_PEPPER` | **Secret**, ≥ 32 bytes base64, only in the uncommitted `projects-api/.env` locally. **Required at start in production**. Elsewhere, absence makes sign-in answer 503 `desk_unconfigured` |
+| projects-api | `DESK_PORTAL_URL` | Exact origin of the portal, with no path and no final slash. `https`, or `http` only on a loopback host (`localhost`, `127.0.0.1`): `http://localhost:5188` locally. The rule is the same in production, because the compose service runs as production (R-T7). The portal CORS origin. **Required at start in production** |
+| projects-api | `DESK_CODE_PEPPER` | **Secret**, ≥ 32 bytes in standard base64 (`openssl rand -base64 32`); the URL-safe alphabet is refused (R-T7). Only in the uncommitted `projects-api/.env` locally. **Required at start in production**. Elsewhere, absence makes sign-in answer 503 `desk_unconfigured` |
 | projects-api | `ENABLE_TEST_AUTH` | auth's pattern, new on this service. When `true` and not production, `POST /test/desk-session {email}` mints a guest session for the e2e. Refused at startup in production |
 | notify-api | `DESK_PORTAL_URL` | Same value as projects-api's (`SHARED_VARS`). Optional at start: without it a `desk_*` template is `skipped` / `not_configured` (R-B7) |
 | desk-portal | `VITE_PROJECTS_API_URL` | Build-time, public. The build fails without it |
@@ -793,12 +821,14 @@ env-doctor (`tools/env-doctor/manifest.ts` and `templates/production/*.env`):
   again to retry".
 - **TaskDrawer** on a ticket:
   - a note: "The desk's guests see this ticket's title, description and files";
-  - a ticket without an author shows its owner and no author; a file a guest uploaded shows "From a guest" after its size, through
-    `AttachmentItem.note` (R-G7), not a colleague.
+  - a ticket without an author shows its owner and no author; an attachment a guest uploaded shows "From a guest" after its size,
+    through `AttachmentItem.note` (R-G7), not a colleague. A picture inside the text carries no such mark: only a row of the
+    attachment list has a note (R-T16).
 
 **desk-portal** (`desk-portal/`, port 5188):
 - `/sign-in` (email → code, same message whatever the address, A21).
-- `/` redirect to the first desk, or a "No access to any desk" page on 403 `no_desk` (AC-3.9).
+- `/` redirect to the first desk, or a "No access to any desk" page on 403 `no_desk` (AC-3.9). That page shows no address: the
+  refusal carries none, so the header has one only if the portal already held it, never after a reload (R-T18).
 - `/d/$deskId?state=open|done` (desk switcher in the header, AC-3.8, AC-4.2).
 - `/d/$deskId/new` (title, rich-text description with images, attachments).
 - `/d/$deskId/t/$ticketId` (read; Edit when `editable`); an owner `{kind:"former"}` reads "Former guest", and `{kind:"unknown"}`
@@ -813,7 +843,13 @@ env-doctor (`tools/env-doctor/manifest.ts` and `templates/production/*.env`):
 - **Edit offers Remove only on a file whose `removable` is true (R-G3).** On the others it is absent, not disabled.
 - **Uploads** go one at a time. A link that is about to run out, or that the bucket refused, is renewed (R-B4). A file added in Edit
   has no renewal: the portal declares it again under a new id.
-- **404 `desk_not_found`** on any request: `/me` is read again before a page is chosen (R-N8).
+- **404 `desk_not_found`** on any request: `/me` is read again before a page is chosen (R-N8). The page chosen replaces an open form
+  too: when a desk closes to the guest, what they typed for it is lost (R-T20). A session that ended (401) and a project that closed
+  (`project_not_open`) keep the form and its text.
+- **A picture taken out of the text (R-T4).** The library (`mapImageFileIds`, `withoutLocalImages`, `commitDeferredFiles`) leaves an
+  empty container where the picture was the only thing in a quote or in the whole document, and activities-api refuses it. The portal
+  drops such containers before it sends. When no block is left, a creation leaves `description` out, and an edit that changed the
+  description sends one empty paragraph, since leaving the member out would keep the old text.
 - **Inputs are 16 px on touch screens (R-G11):** one rule in the portal's sheet, `@media (pointer: coarse)`, over inputs, selects,
   text areas and the editor, so iOS does not zoom. The library's sizes do not change.
 - **No placeholder in the editor (R-G13):** it would keep the old language after a switch.
@@ -842,7 +878,9 @@ type RichTextFilesFieldProps = { /* as today */ injectStyles?: boolean };
 - projects-api forces `projects_test` (`src/test-support/env.ts`).
 - activities-api forces `activities_test`.
 - notify-api has **no** guard. Its tests run only with `DATABASE_URL` pointed at a scratch database named `notify_test` on the local
-  compose Postgres (port 5435, the compose file's own local user), migrated first.
+  compose Postgres (port 5435, the compose file's own local user), migrated first. Pointing it is not enough: 14 of its test files
+  load the service's dotenv file with `override: true`, so a value there wins. The suite runs with `bun --no-env-file` and a preload
+  that turns `dotenv` off and refuses any other database (R-T2).
 - auth runs the same way against a scratch database named `auth_test`.
 - A root `bun test <filter>` is never used.
 - Every DB-backed test file in the four services that this plan adds asserts at load that the database name ends in `_test` (a
@@ -920,7 +958,8 @@ Further checks:
   a stored one 409 `already_stored`; at 1 h 1 s 409 `upload_expired`; a file added later 404; `desk-portal` component test: a link
   the bucket refused is renewed once and the upload completes.
 - **Closed description (R-B5)**, `editorDoc.test.ts`: a `text` that is an object, a `content` that is not a list, an unknown node,
-  mark, attribute and member → 400 and nothing written; a document the real editor made with every node and mark → accepted. The
+  mark, attribute and member, an attribute left out, a mark twice, half a surrogate pair and an empty container (R-T4) → 400 and
+  nothing written; a document the real editor made with every node and mark → accepted. The
   fixture is produced by `operai-ui`'s editor in its own test, and committed.
 - **Write limits (R-B6)**, `portal.limits.test.ts`: the 21st creation in an hour → 429 with `Retry-After` and no activities call; 6
   creations of 10 files, then one file more → 429; a refused creation spends neither window; another guest is not affected; the
@@ -928,6 +967,14 @@ Further checks:
 - **Same ticket id (R-N1, R-N2, R-G4)**, `portal.tickets.test.ts` and `deskTickets.routes.test.ts`: the fake activities-api stores the
   ticket and drops the answer → one ticket, one `task_assigned`, 200; the same id with another title → 409 `id_taken`; an id of an
   internal task or of another guest's ticket → the same 409, byte for byte; two timeouts → 503 `tickets_unavailable`.
+  `desk-portal`, component: on `id_taken` an unchanged form opens the ticket; a changed one stays, says so and offers to open it
+  (R-T20).
+- **What a refusal promises (R-T7)**, `desk.tickets.test.ts`: a token refused on the first send → `desk_unconfigured`; a token that
+  cannot be minted, and one refused after a lost send → `tickets_unavailable`; `created` false on a replay, its own second send
+  included.
+- **Guest addresses (R-T2)**, `emails.desk.test.ts`: every address a list accepts, `r&d@…` included, is a valid `to` of both templates;
+  anything that is not one address → 400, not repeated in the answer; another template still refuses `r&d@…`.
+- **Ticket drawer (R-T16)**, `TaskDrawer.ticket.test.tsx`: "From a guest" on a guest's attachment, not on a colleague's.
 - **What a desk offers (R-G2, R-G3)**, `portal.tickets.test.ts`: `acceptsTickets` false on a closed and on a cancelled project, the
   answers identical; `removable` true only for a guest's file on the guest's own open ticket. A guest's save that drops a
   colleague's picture from the text leaves the file stored.
@@ -938,7 +985,9 @@ Further checks:
   notify-api; a failed database call on each portal route leaves it in no log line of projects-api.
 - **No `DESK_PORTAL_URL` in notify-api (R-B7):** both templates `skipped` / `not_configured`, nothing sent, the process starts.
   projects-api in production without each of the three variables → exits naming it (`env.test.ts`). **R-N7**, same file: only
-  `NOTIFY_INTERNAL_URL` → starts; `ACTIVITIES_INTERNAL_URL` without the pair → refused.
+  `NOTIFY_INTERNAL_URL` → starts; `ACTIVITIES_INTERNAL_URL` without the pair → refused. **R-T7**, same file: `DESK_PORTAL_URL` with a
+  path, a final slash or `http` on another host → refused, `http` on a loopback host → accepted; a pepper that is short or not
+  standard base64 → refused, never echoed.
 - **Contact field (R-G14)**, `GuestContactField.test.tsx`: Enter with an option highlighted chooses it; Enter with none highlighted
   does nothing; neither submits; Escape on the open list leaves the dialog open. The e2e repeats it in a real browser, because
   jsdom does not submit a form on Enter as a browser does.
@@ -948,11 +997,14 @@ Further checks:
 - **Content policy (R-G8):** the check on a built preview (§ The portal's content policy); `prosemirror.css` equals TipTap's own rules.
 - **operai-ui:** unit tests with a story each: `note` shown and absent; `removable: false` has no button; `injectStyles={false}` adds no
   `<style>`; a menu taller than the window scrolls and its last item takes focus, and one that fits is placed as before (R-G12).
-- **Portal page behaviour**, component: `desk_not_found` reads `/me` again (R-N8); no **New ticket** when `acceptsTickets` is false;
+- **Portal page behaviour**, component: `desk_not_found` reads `/me` again (R-N8), over an open form too (R-T20); the no-access page
+  stands without an address (R-T18); a picture that was alone in a quote, or in the whole text, leaves no empty container in what is
+  sent (R-T4); no **New ticket** when `acceptsTickets` is false;
   the 16 px rule in the built sheet (R-G11); the editor has no placeholder in either language (R-G13).
 - `mise run env:doctor` stays green on the production templates.
 - `mise run replicas:check` holds projects-api at 1, with the code, verify, add-guest and guest-write limiters named in its `why` (R-B6).
-- `mise run ui:check` builds and tests desk-portal, with the six consumers it has today.
+- `mise run ui:check` builds and tests desk-portal, with the six consumers it has today. inventory-ui and admin-ui are not among them:
+  their full suites run on their own for step 5a (R-T13).
 - The owasp-reviewer pass covers the surfaces under Security.
 
 ---
@@ -967,7 +1019,7 @@ Further checks:
 | R5 | In-memory limiters (code requests, verify, adding guests, guest writes) assume one replica, and a restart empties them | `check-single-replica.ts` entry for projects-api extended with these limiters (the webhook plan adds its own) |
 | R6 | Resend keeps delivered email metadata (the address) in its own logs, beyond Operai's erasure | Go-live sign-off item (processor retention), the same owner as the meetings and hours sign-offs; notify-api keeps nothing |
 | R7 | The portal bundles `@operai/ui` and TipTap: a library change is not seen by the portal until it is rebuilt | `mise run ui:check` builds and tests desk-portal; changeset on the portal when the library changes its API |
-| R8 | A deploy order mistake: projects-api live before auth knows `desk-tickets.write` or before `SERVICE_CLIENTS` carries it, or deployed without its three variables (R-B7) | Desk ticket routes answer 503 `desk_unconfigured` until the token mints. Without a variable the new projects-api does not start and Railway keeps the old one serving. § What a person sets in production gives the order and each consequence |
+| R8 | A deploy order mistake: projects-api live before auth knows `desk-tickets.write` or before `SERVICE_CLIENTS` carries it, or deployed without its three variables (R-B7) | Desk ticket routes answer 503 and write nothing: `desk_unconfigured` while the token lacks the scope, `tickets_unavailable` while no token can be minted (R-T7). Without a variable the new projects-api does not start and Railway keeps the old one serving. § What a person sets in production gives the order and each consequence |
 | R9 | Email enumeration through timing or limiter behaviour | Fixed floors, background send, identical bodies, over-limit = same 202; test of AC-3.2 compares bodies and elapsed time |
 | R10 | Activities bucket CORS lacks the portal origin, so uploads fail in production only | Infra task updates `infra/README.md` § activities-api CORS and applies it; e2e covers uploads on MinIO |
 | R11 | *(split; closed at gate 2, 2026-12-23)* Entries added while only the base was live never got the access email | Nothing to do (D40): guests are added to the lists only once the service desk specs are all built |
@@ -977,7 +1029,7 @@ Further checks:
 | R21 | A guest's upload link can be used again within its 60 seconds, just after `confirm`, and replaces the stored object with another of the same type and size limit (R-B4) | As for every task file today, and only by the guest who holds the link, on their own ticket. It is why the 60 seconds are not lengthened. A checksum in the presigned policy would close it, for the whole suite, not only here |
 | R22 | A lock on the ticket's row while the bucket is called (R-B3) makes a colleague's Start or Complete wait | 4 s on the bucket call, 8 s on the transaction. Past them the guest gets a 503 and the colleague's write goes on |
 | R23 | The object is deleted and then the commit fails: the row still names a file that is gone (R-B3) | Deleting again succeeds, since deleting a missing object is not an error. A download in between answers as for any missing file. The other order would leave bytes that nobody can reach (ADR 20261113) |
-| R24 | The library's font split or its new optional members change a screen of another tool (R-G1, R-G3, R-G7, R-G8, R-G12) | Built sheets compared before and after; each member absent = today; `mise run ui:check` over every consumer it lists |
+| R24 | The library's font split or its new optional members change a screen of another tool (R-G1, R-G3, R-G7, R-G8, R-G12) | Built sheets compared before and after; each member absent = today; `mise run ui:check` over every consumer it lists, and the suites of inventory-ui and admin-ui, which it does not (R-T13) |
 | R25 | The address or text of wellD's privacy notice is not there at release (AC-3.11) | The portal's production build fails without the address, so the portal cannot go out first. § Go-live items |
 
 ---
@@ -1033,7 +1085,8 @@ plan.
    desk-tickets.write`, and its comment, which says projects-api sends no email. Then a **person** updates production
    `SERVICE_CLIENTS` (projects-api += `emails.send desk-tickets.write`).
 2. **notify-api:** nullable `to`, templates, policy, closed error code (R-N4), `DESK_PORTAL_URL` and `not_configured` without it (R-B7).
-3. **activities-api [shared]:** migration (`declaredAtCreate` included, R-B1), view (nullable author, `FileView`), actor `{en, it}`,
+3. **activities-api [shared]:** migration (`declaredAtCreate` included, R-B1), view (nullable author, `FileView`), actor
+   as a name or `{en, it}` (R-T3),
    system routes with the row lock (R-B3), the new link (R-B4), the closed schema (R-B5) and the body size (R-B2).
 4. **projects-api:**
    - **Before 4a, a person sets the variables (R-B7):** `ACTIVITIES_INTERNAL_URL`, `DESK_PORTAL_URL` and `DESK_CODE_PEPPER` on
@@ -1047,9 +1100,10 @@ plan.
      `ENABLE_TEST_AUTH`.
 5. **The library, then Projects:**
    - 5a **operai-ui:** the `tokens.css` split (R-G1), `note` (R-G7), `removable` (R-G3), `injectStyles` (R-G8), the scrolling `Menu`
-     (R-G12), and the six tests that read the sheet. The shell is rebuilt from it with no change of its own.
+     (R-G12), and the eight tests that read the sheet, two of them in inventory-ui and admin-ui (R-T13). The shell is
+     rebuilt from it with no change of its own.
    - 5b **projects-ui:** access-email result, CRM contact field (R-G14), Remove on a closed project, drawer note, null author and
-     guest uploader.
+     "From a guest" on attachments.
 6. **desk-portal** (after 4b and 5a): new app, fonts, Vercel project with its two build variables, DNS, CSP, bucket CORS.
 7. env-doctor, `lerna.json`, `mise.toml`, `changeset-check.yml`, `shell/playwright.config.ts` changes go with the step that
    needs them. `desk-portal` joins `lerna.json`, both `paths` lists of `changeset-check.yml` and `ui:check` by name.
@@ -1071,8 +1125,8 @@ variable is set before the push that reads it. Values are never written in the r
 | 2 | After 1, before the first use | auth, `SERVICE_CLIENTS` | Add `emails.send desk-tickets.write` to the scopes of `projects-api`; change nothing else in the entry | Too early (before 1): **auth does not start** with a scope it does not know, and Railway keeps the old deployment. Not done: portal and webhook ticket routes answer 503 `desk_unconfigured`, access emails are `failed`, no sign-in code leaves |
 | 3 | Before push 2 (steps 2 to 5) | notify-api | `DESK_PORTAL_URL` = the portal's https origin | notify-api starts; every `desk_*` email is `skipped` / `not_configured`: no access email, no code, so nobody can sign in. Set it, then remove and add the guests who missed the email |
 | 4 | Before push 2 | projects-api | `ACTIVITIES_INTERNAL_URL` = activities-api's private address, as a Railway reference | **The new projects-api does not start** and names the variable. Railway keeps the old one, so Projects works without the new routes. The migration has already run; it only adds, so the old code does not notice |
-| 5 | Before push 2 | projects-api | `DESK_PORTAL_URL`, the same value as in 3 | As 4. A different value from 3: env-doctor reports it. A value that is not the real origin: the browser refuses every portal request |
-| 6 | Before push 2 | projects-api | `DESK_CODE_PEPPER`: a new random value of at least 32 bytes in base64, made by the person and typed only into Railway | As 4. Lost or replaced later: codes of the last 10 minutes stop working, sessions do not |
+| 5 | Before push 2 | projects-api | `DESK_PORTAL_URL`, the same value as in 3 | As 4. A different value from 3: env-doctor reports it. A value with a path, a final slash or plain `http`: as 4 (R-T7). An origin that is not the portal's: the browser refuses every portal request |
+| 6 | Before push 2 | projects-api | `DESK_CODE_PEPPER`: a new random value of at least 32 bytes in standard base64 (`openssl rand -base64 32`, R-T7), made by the person and typed only into Railway | As 4. Lost or replaced later: codes of the last 10 minutes stop working, sessions do not |
 | 7 | Before push 3 (step 6) | Vercel, new project `desk-portal` | `VITE_PROJECTS_API_URL` and `VITE_PRIVACY_NOTICE_URL`, for production; root directory; the domain `desk.operai.welld.io` with its DNS record | A variable missing: the build fails and nothing is published. The domain missing: the cookie of R1 cannot work on another domain, so nobody can sign in |
 | 8 | Before the first guest | activities bucket | Its CORS rule gains `https://desk.operai.welld.io` with the methods and headers it has for the shell (`infra/README.md`) | Tickets are created and **their files never arrive**, in production only (R10) |
 | 9 | Before the first guest | — | The go-live items below are closed | The portal is not opened: no guest is added (D40) |
@@ -1101,7 +1155,14 @@ guest has opened a ticket: the old code expects every task to have an author.
   (R-B1).
 - It writes its row with an id and calls `openDeskTicket`: it must pass that id as `ticketId` (R-N1).
 - It deletes the row whenever the `PUT` fails; it may do so only after an answer that refuses. After a timeout and the retry (R-N2)
-  the ticket may exist, so the row stays.
+  the ticket may exist, so the row stays. The code says which (R-T7): `tickets_unavailable` keeps the row, also when it only meant
+  that no token could be minted; `desk_unconfigured` promises that nothing was written.
+- Its refusals "write nothing" and name only `desk_unconfigured` for this path, "until the token mints" (its R8). `tickets_unavailable`
+  joins them and makes no such promise (R-T7).
+- An `id_taken` after a lost first send does not prove that nothing was written: a colleague may have changed the ticket in between, so
+  the replay no longer matches. The row stays then too, or the application's ticket loses its key.
+- `openDeskTicket` returns `created` (R-T7). False from its own second send is still the first creation for the application: a 201,
+  not `replayed`.
 - An upload link lasts 60 seconds, and a replay answers `uploads: []`: an application with several files needs a way to a new link.
   It decides whether to offer the route of R-B4 or to answer new links on a replay.
 - Past the hour the system `confirm` answers 409 `upload_expired`; it maps that to its own 404 `ticket_not_found`.
@@ -1139,6 +1200,22 @@ guest has opened a ticket: the old code expects every task to have an author.
   - `sourceAddress` leaves `check-shared-copies.ts`, which would need an edit of meetings-api (R-N6);
   - the desk-ticket routes need their own validation hook, because activities-api answers 422 without a code (R-B5);
   - the storage refusal is `storage_unconfigured` in activities-api, as today, and one `storage_unavailable` on the portal.
+
+### Amendments after the design and the first tasks (2026-12-23)
+
+Where each rule is written; the reasons are there, and in `decisions.md`.
+
+| Id | Subject | Where |
+|---|---|---|
+| R-T2 | the shape of `to`; how notify-api's tests are run | § notify-api, § Test strategy |
+| R-T3 | the actor of a notification | § `/system/v1/desk-tickets/*` |
+| R-T4 | what else the closed schema refuses; empty containers | § The closed description schema, § UI surface |
+| R-T6 | C4 as the ADR now has it | § ADR candidates |
+| R-T7 | the two variables' form; what each 503 promises; `created` | § Environment, § Errors that come from activities-api, § the desk-ticket path |
+| R-T13 | eight tests read the sheet | § The portal's fonts |
+| R-T16 | "From a guest" on attachments only | § UI surface |
+| R-T18 | no address on the no-access page | § UI surface |
+| R-T20 | `id_taken` on a changed form; a form lost with its desk | § Opening a ticket twice, § UI surface |
 
 ---
 
@@ -1193,7 +1270,8 @@ Not preauthorized, each one asked:
   Path `docs/adr/20261221-a-guest-is-a-principal-of-projects-api-signed-in-with-an-emailed-code-and-an-opaque-session-never-an-operai-account.md`.
   Plan § P2, and the base plan's P1.
 - **C4:** Guest and webhook ticket writes reach activities-api through projects-api as `system:projects-api` (scope
-  `desk-tickets.write`). activities-api enforces ticket-only, owner-only, open-only and the read allowlist. This **amends ADR
+  `desk-tickets.write`). activities-api enforces ticket-only, owner-only, open-only and the read allowlist: the text by one
+  conditional update, a file write under a lock on the ticket's row (R-B3, R-T6). This **amends ADR
   20261110-activities-service-access-delegated-to-host** for principals that have no Operai JWT. *Rejected:*
   - activities-api verifying guest sessions;
   - a guest JWT for activities-api.
@@ -1210,11 +1288,11 @@ Not preauthorized, each one asked:
 - **Amendment, not a new ADR:** 20261105-handoff-take-and-purchase-order-receive-…, point 7: a third contact route
   (`GET /projects/{id}/desk/contacts`, and one contact by id) under the same rules, and one allowed copy, a contact's name and
   address into a desk entry when a manager chooses it (D41). Plan § P15.
-- **C1, C4 and C5 are written** (2026-12-23), at the paths above. The corrections touch two of them, by amendment and not by a new ADR:
-  - C4, decision 3 says a change happens "in one conditional statement". For files it is now a lock on the ticket's row (R-B3). *Rejected:*
+- **C1, C4 and C5 are written** (2026-12-23), at the paths above. Two of them already carry the corrections, with no new ADR (R-T6):
+  - C4, decision 3: every file write takes a lock on the ticket's row before the bucket is touched (R-B3). *Rejected:*
     a condition on `activity_file`, which cannot see the ticket's state; the object deleted after the commit, which leaves bytes
     nobody can reach when it fails.
-  - C5 gains the portal's own fonts and its closed content policy (R-G1, R-G8). *Rejected:* Google's hosts (D44); `'unsafe-inline'`
+  - C5 has the portal's own fonts and its closed content policy (R-G1, R-G8). *Rejected:* Google's hosts (D44); `'unsafe-inline'`
     styles.
 
 ## Glossary candidates
@@ -1238,10 +1316,15 @@ One pass with the plan.md checklist. Fixed:
 - Entries added before this plan ships (R11) were an unstated gap of the split; now a risk with a decision for the gate.
 
 Second pass, on the corrections of 2026-12-23. Fixed:
-- A retry of a creation could have answered `id_taken` to a guest whose ticket did exist: the portal now reads it and opens it.
+- A retry of a creation could have answered `id_taken` to a guest whose ticket did exist: the portal now reads it, says so, and
+  opens it or offers to (R-T20).
 - The privacy link could have been forgotten without an error: the build now fails, and the test runs over the route tree.
 - The byte-identical sheet was first assumed; it was then tried on copies, and is a check in step 5a.
 - Three refusals (storage, the expired window, a dropped activities-api) had a code on one side only; both sides now name one.
+
+Third pass, on the amendments that carry a task's id. Fixed:
+- R8 and the webhook list still said that every token failure is `desk_unconfigured` and writes nothing.
+- Dropping an empty container could have left an edit with no way to send an emptied description: it sends one empty paragraph.
 
 Kept deliberately: security flag YES with frontier review; the shared desk-ticket path written once here rather than in the base,
 so the base stays shippable with no dead code.
