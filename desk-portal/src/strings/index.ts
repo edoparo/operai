@@ -9,6 +9,7 @@
 import type { Locale } from '@operai/ui'
 import { desks } from './desks'
 import { frame } from './frame'
+import { newTicket } from './newTicket'
 import { session } from './session'
 import { signIn } from './signIn'
 import { states } from './states'
@@ -18,6 +19,7 @@ import { tickets } from './tickets'
 export const en = {
   desks: desks.en,
   frame: frame.en,
+  newTicket: newTicket.en,
   session: session.en,
   signIn: signIn.en,
   states: states.en,
@@ -30,6 +32,7 @@ export type Strings = typeof en
 export const it: Strings = {
   desks: desks.it,
   frame: frame.it,
+  newTicket: newTicket.it,
   session: session.it,
   signIn: signIn.it,
   states: states.it,

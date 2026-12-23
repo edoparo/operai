@@ -43,7 +43,9 @@ export function fakeApi(routes: Record<string, Handler>) {
     vi.fn<typeof fetch>(async (input, init) => {
       const url = new URL(String(input))
       const request = `${init?.method ?? 'GET'} ${url.pathname.replace('/portal/v1', '')}`
-      const body: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined
+      // A file sent to the bucket is not JSON: it is kept as it was posted.
+      const body: unknown =
+        typeof init?.body === 'string' ? JSON.parse(init.body) : init?.body instanceof FormData ? init.body : undefined
       calls.push({ request, ...(url.search && { search: url.search }), body })
       const handler =
         routes[request] ?? (/^GET \/desks\/[\w-]+\/tickets$/.test(request) ? reply(200, NO_TICKETS) : undefined)
@@ -75,10 +77,12 @@ export function deferred() {
  */
 export const frameHeader = () => screen.getAllByRole('banner').find((header) => !header.closest('main'))!
 
-export function renderPortal(address = '/') {
+/** `browser`: the history of a real window, where Back and closing the tab can be stopped; a memory one cannot. */
+export function renderPortal(address = '/', { browser = false } = {}) {
   // jsdom has no layout; the router asks to scroll on every navigation.
   vi.stubGlobal('scrollTo', () => {})
-  const router = createPortalRouter(createMemoryHistory({ initialEntries: [address] }))
+  if (browser) window.history.replaceState(null, '', address)
+  const router = createPortalRouter(browser ? undefined : createMemoryHistory({ initialEntries: [address] }))
   const view = render(
     <LocaleProvider>
       <SessionProvider>
