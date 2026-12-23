@@ -2,7 +2,7 @@
 
 ## QE verdict: PASS (scope: full, measured at 935a10d9; production rigor, risk critical)
 
-Judged revision: 935a10d9 on feat/service-desk (feature diff c3186cb1..935a10d9, 5 round-1 commits since the first pass at 6700bfbc). I added no app code. The only files this pass adds are this report and `specs/20261221-service-desk/mutation.json`; the report commit follows the measurement.
+Judged revision: 935a10d9 on feat/service-desk (feature diff c3186cb1..935a10d9, 5 round-1 commits since the first pass at 6700bfbc). I added no app code. The only files this pass adds are this report and `.forge/qe/20261221-service-desk/mutation-935a10d9.json` (moved there from the spec directory by the orchestrator: the evidence policy counts any file in the feature directory other than the reports as a verification input); the report commit follows the measurement.
 
 The one red e2e row (Defect 6, `activities-projects.spec.ts:165`) is proven pre-existing by a run at the base commit c3186cb1 (below): it fails there in the same way, so it is out of this feature's scope (follow-up bugfix) and does not count against it. Every other row that can run here passes; the CI-only row is blocked for lack of a pushed commit and a workflow (see Blocked rows).
 
@@ -17,7 +17,7 @@ Blocked up front: CI-only checks on the commit (no quality workflow under .githu
 | shared:check / env:doctor / changeset:check | exit 0 | all exit 0 | pass |
 | e2e service-desk.spec.ts | 12/12 | 12/12 (59.7 s) | pass |
 | e2e regression (activities-projects, activities-my-tasks, activities-crm, project-hours) | green | 9 pass, 2 fail, 10 did not run (serial after a failure): activities-projects.spec.ts:165 (Defect 6, fails identically at base c3186cb1: not this feature's) and project-hours.spec.ts:358 (env fault, meetings DB column) | pass for the feature (red rows pre-existing / environment) |
-| Mutation, operai-ui changed lines | gate threshold at production | Board.tsx: 17 detected, 0 survived, 0 no coverage = 100% (covered 100%). Whole run 17.0% only because the 83 NoCoverage mutants are all in Board.stories.tsx (Storybook fixture, out of scope per orchestrator ruling, accepted in mutation.json). All 4 round-1 survivors are killed | pass if stories are out of scope; the CI gate's own file selection was not available here |
+| Mutation, operai-ui changed lines | gate threshold at production | Board.tsx: 17 detected, 0 survived, 0 no coverage = 100% (covered 100%). Whole run 17.0% only because the 83 NoCoverage mutants are all in Board.stories.tsx (Storybook fixture, out of scope per orchestrator ruling, accepted in the mutation record). All 4 round-1 survivors are killed | pass if stories are out of scope; the CI gate's own file selection was not available here |
 | Mutation, projects-ui / projects-api / activities-api | n/a | not run: Stryker cannot resolve the `link:` `@operai/ui` in projects-ui's sandbox; bun test has no supported tool | ADVISORY, not run |
 | Secret scan (betterleaks 1.9.0, c3186cb1..935a10d9) | 0 findings | no leaks found (the five round-1 allowlist entries hold) | pass |
 | SAST (semgrep 1.182.0, p/typescript + p/owasp-top-ten, 46 changed non-test files) | 0 high | 0 findings, 79 rules | local pass (not the gates' rule set) |
@@ -62,7 +62,7 @@ New since the fix: none found. Missed earlier: none.
 
 ## Tests I added
 
-None this pass (round 1 added ProjectDetailPage.ticketFilter.qe.test.tsx, still green). The mutation result is saved in `specs/20261221-service-desk/mutation.json` (with the accepted Board.stories.tsx entry); `operai-ui/reports/` was deleted.
+None this pass (round 1 added ProjectDetailPage.ticketFilter.qe.test.tsx, still green). The mutation result is saved in `.forge/qe/20261221-service-desk/mutation-935a10d9.json` (moved there from the spec directory by the orchestrator: the evidence policy counts any file in the feature directory other than the reports as a verification input) (with the accepted Board.stories.tsx entry); `operai-ui/reports/` was deleted.
 
 ## Recommendation
 
