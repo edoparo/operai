@@ -3,8 +3,10 @@
  *
  * The name is text a colleague typed (a desk's title) and it goes into `from`. The address always comes from
  * notify-api's own RESEND_FROM, and the name is made unable to end itself: after `safeName` it holds no line break, no
- * quote, no backslash, no angle bracket and no at sign, so the whole `from` has at most one `@`, one `<` and one `>`,
- * all from the setting, and quotes only at the name's two ends. Nothing here relies on the caller having checked it.
+ * quote (`"` becomes `＂`), no backslash (`＼`), no angle bracket (`＜`, `＞`) and no at sign (`＠`), so the whole `from`
+ * has at most one `@`, one `<` and one `>`, all from the setting, and quotes only at the name's two ends. Nor does it
+ * hold `=?` (that `=` becomes `＝`): it opens an RFC 2047 encoded word, which a mail program that decodes it between
+ * quotes would show as any of those characters. Nothing here relies on the caller having checked the name.
  *
  * Pure but for one log line, which never holds the setting or the name.
  */
@@ -24,9 +26,13 @@ const UNPRINTABLE = /[\p{Cc}\p{Cs}\u2028\u2029]/gu;
 /** The full-width twins of the five characters that could end a name or start an address. */
 const TWINS: Readonly<Record<string, string>> = { '"': "＂", "\\": "＼", "<": "＜", ">": "＞", "@": "＠" };
 
+/** The `=` of an `=?`. It is looked for after the characters that are left out have gone, which could join the two. */
+const ENCODED_WORD_START = /=(?=\?)/g;
+
 const safeName = (name: string): string =>
   stripDirectionMarks(name.replace(UNPRINTABLE, ""))
     .replace(/["\\<>@]/g, (character) => TWINS[character]!)
+    .replace(ENCODED_WORD_START, "＝")
     .trim();
 
 /** One plain address: no space, control, bracket, comma, quote or second `@`, so it can never be read as a list. */

@@ -37,6 +37,29 @@ describe("the form of `from`", () => {
     expect(fromWithSenderName(ADDRESS, '"""@@@<<<>>>\\\\\\')).toBe(`"＂＂＂＠＠＠＜＜＜＞＞＞＼＼＼" <${ADDRESS}>`);
   });
 
+  // An RFC 2047 encoded word holds none of the five: a mail program that decodes it between quotes would show whatever
+  // it spells, a second address or a direction override included.
+  for (const [what, title, name] of [
+    ["an encoded word", "=?utf-8?q?=3Cceo=40bank.example=3E?=", "＝?utf-8?q?=3Cceo=40bank.example=3E?="],
+    ["doubled", "==??", "=＝??"],
+    ["repeated", "=?=?", "＝?＝?"],
+    ["joined by a dropped control character", "a=\u0000?b", "a＝?b"],
+    ["joined by a dropped line separator", "a=\u2028?b", "a＝?b"],
+    ["joined by a dropped direction character", "a=\u202e?b", "a＝?b"],
+    ["joined by half a surrogate pair", "a=\ud800?b", "a＝?b"],
+    ["joined by several of them", "a=\r\n\u2066\udfff?b", "a＝?b"],
+  ] as const) {
+    it(`no "=?" is left in the name: ${what}`, () => {
+      expect(fromWithSenderName(ADDRESS, title)).toBe(`"${name}" <${ADDRESS}>`);
+    });
+  }
+
+  it("an = or a ? anywhere else stays as typed", () => {
+    for (const title of ["a = b?", "Why? E=mc2", "?=", "= ?", "=\u200b?"]) {
+      expect(fromWithSenderName(ADDRESS, title)).toBe(`"${title}" <${ADDRESS}>`);
+    }
+  });
+
   it("the plan's go-live title", () => {
     expect(fromWithSenderName(ADDRESS, 'Città, "S&A" <Test> 🙂')).toBe(`"Città, ＂S&A＂ ＜Test＞ 🙂" <${ADDRESS}>`);
   });
@@ -171,6 +194,7 @@ describe("no title changes the address or adds a recipient or a header", () => {
     "> , <victim@evil.example",
     '\\" <victim@evil.example>',
     "=?utf-8?q?=3Cvictim=40evil.example=3E?=",
+    "=?",
     "%0d%0a",
     "victim@evil.example",
     "From: x",
@@ -200,6 +224,7 @@ describe("no title changes the address or adds a recipient or a header", () => {
     for (const character of ["@", "<", ">"]) if (from.split(character).length !== 2) return `more than one ${character}`;
     if ([...CONTROLS, ...DIRECTION].some((c) => from.includes(c))) return "a control, separator or direction character";
     if (!from.isWellFormed()) return "half a surrogate pair";
+    if (from.slice(0, -tail.length).includes("=?")) return "the start of an encoded word in the name";
     return undefined;
   };
 

@@ -52,8 +52,9 @@ Two templates of `POST /system/emails`, for a desk's guests, who are people outs
   shown whole and escaped, and it is the **sender's name**. Without it all three say "Service desk WellD". Direction
   characters are left out of all three. It is written in no log line and no row.
 - **The sender:** the address is always the one of `RESEND_FROM` (a name already there is dropped). The name loses
-  control characters and line separators, and `"` `\` `<` `>` `@` are sent as their full-width twins, so no title can
-  change the address or add a recipient or a header (`src/channels/senderName.ts`). If `RESEND_FROM` is not exactly one
+  control characters and line separators, and `"` `\` `<` `>` `@`, and an `=` that stands before a `?` (the start of
+  an encoded word), are sent as their full-width twins, so no title can change the address or add a recipient or a
+  header (`src/channels/senderName.ts`). If `RESEND_FROM` is not exactly one
   address it is used unchanged, without the name, with a log line that does not hold it. No other template and no other
   member of a body sets a sender name.
 - The portal link is built from `DESK_PORTAL_URL`. A caller cannot send a URL.
