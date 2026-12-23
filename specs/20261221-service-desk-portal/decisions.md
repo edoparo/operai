@@ -79,3 +79,11 @@ It is drift: amend the spec/plan and re-sync tasks — do not quietly edit the c
 - default: after `contact_not_found` the field's text is cleared — where: `GuestContactField.tsx`
 - default: a list or a contact that could not be read is a polite warning, not a field error — why: a field error would mark an optional field invalid and take the focus — where: `GuestContactField.tsx`
 - default: routine — test ids, prop names, singular "1 minute" (3)
+
+## T14 · frontend-dev · 2026-12-23
+- scope: the first time a menu opens after a page load the focus stays on its button, because it is asked for while the list is still hidden; fixed only for a list that scrolls — why: menus that fit were to behave as today — where: `operai-ui/src/components/Menu.tsx`
+- reinterpretation: "a list that fits is placed as today" means one that also fits the window; a taller one is limited even where the old arithmetic said it fitted above a button scrolled out of view — why: part of it would be out of reach — where: `placeMenu`
+- default: a limited list stays inside the window; with equal room it opens below; with no room at all it is not limited — where: `placeMenu`
+- default: `removable: false` hides the button and is not an access check, the server refuses — where: `operai-ui/src/components/AttachmentList.tsx`, `operai-ui/docs/design-system.md`
+- scope: one existing assertion went (`top: 776` for a list that fits on neither side) — why: it is the behaviour R-G12 replaces; new tests cover the case — where: `operai-ui/src/components/Menu.test.tsx`
+- default: routine — place of the note, class name, story names, test shapes (4)
