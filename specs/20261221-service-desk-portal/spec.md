@@ -4,7 +4,7 @@ slug: service-desk-portal
 status: approved
 rigor: production
 created: 2026-12-21
-approved: 2026-12-21
+approved: 2026-12-23
 depends-on: 20261221-service-desk
 ---
 
@@ -16,6 +16,8 @@ Decision ledger: `../20261221-service-desk/ledger.md`
 > (`service-desk`, this one, `service-desk-webhook`, `service-desk-guest-erasure`); story and
 > criterion ids are unchanged. It builds on the base spec, `service-desk`, which holds desks, their
 > lists and wellD-side tickets.
+
+> **Amended 2026-12-23** (D43): US-2 gains AC-2.10 to AC-2.14, choosing a guest among the CRM's contacts (34 to 39 criteria).
 
 ## Problem
 
@@ -56,6 +58,24 @@ AC-3.1 and AC-3.8 on a reactivated desk's list.
   their access to the other desk is unchanged (D7).
 - AC-2.8 Given a removed address is added back to the same list, then the guest sees the tickets
   they own again (A6).
+
+### US-2, continued: a guest chosen among the client's CRM contacts
+As someone who manages a project, I want to pick a guest from the contacts the CRM already holds for
+the project's client, so that I do not retype a name and an address we already have.
+
+- AC-2.10 Given an active desk of a project neither closed nor cancelled, when a manager adds a guest,
+  then they can choose one of the non-archived CRM contacts of the project's client company, and the
+  form is filled with that contact's name and email address; a contact without an address fills the
+  name only and the form says the CRM holds no address (D41, D42, A27).
+- AC-2.11 Given a form filled from a contact, then the manager can still change the name and the
+  address before adding, and the entry is one like any other: the same refusals (AC-2.2, AC-2.3) and
+  the same access email (AC-2.4) (D41).
+- AC-2.12 A guest can always be added by typing an address, also when the client has no contacts or
+  the CRM cannot be read (D41).
+- AC-2.13 A contact of another company is never offered nor read, and a person without the
+  manage-projects capability for the project's entity is refused the contacts (D8, D42).
+- AC-2.14 Given a guest added from a contact, when that contact is later changed, archived or erased in
+  the CRM, then the desk's list is unchanged (D41, A26).
 
 ### From US-6: what wellD does to a ticket shows to the guest
 As a guest, I want to see what wellD does to my ticket, so that I know what became of my request.
@@ -141,7 +161,11 @@ Operai.
 ## Non-goals
 
 - **Desks, their list, the default assignee and wellD-side tickets**: the base spec,
-  `service-desk`. This spec only observes them through a guest.
+  `service-desk`. This spec only observes them through a guest, and adds the choice of a CRM contact
+  to the form that adds a guest (AC-2.10).
+- **A lasting link between a guest and a CRM contact**: the choice only fills the form (D41). Erasing
+  a person means erasing them in the CRM and as a guest (A26).
+- **Contacts of other companies, and desks on internal projects** (D42).
 - **An application opening tickets on a desk**: `service-desk-webhook`. Its tickets appear in the
   portal like any other (AC-4.1).
 - **Erasing a guest**: `service-desk-guest-erasure`.
@@ -158,7 +182,7 @@ Operai.
 
 ## Assumptions (from the ledger — strike any that is wrong)
 
-A1, A2, A4–A7, A9, A10 and A21–A24 as written in `ledger.md`. A21–A24 were added while writing the
+A1, A2, A4–A7, A9, A10, A21–A24, A26 and A27 as written in `ledger.md`. A21–A24 were added while writing the
 original spec, not asked:
 
 - A21 Asking a code for an unlisted address looks exactly like asking one for a listed address
