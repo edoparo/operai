@@ -4,7 +4,8 @@
  * and the ASSEMBLED app, so the body cap of `src/index.ts` is the real one; the service JWTs are signed with a key
  * whose JWKS is injected into the middleware, and the bucket is a fake.
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, setSystemTime } from "bun:test";
+import { S3Client } from "@aws-sdk/client-s3";
 import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair } from "jose";
 import { TEST_ISSUER } from "../test-support/testAuth";
 import { app, bearerOf, call, db, env, hosts, makeProject, resetWorld } from "../test-support/world";
@@ -12,7 +13,7 @@ import { useFakeStorage, type FakeStorage } from "../test-support/storage";
 import { __setDefaultJwksForTests } from "../auth/systemAuth.middleware";
 import { setNotifierForTests, type NotifyEvent } from "../lib/notify";
 import { renderNotification } from "../lib/notificationCopy";
-import { setStorageForTests } from "../lib/storage";
+import { createStorage, setStorageForTests } from "../lib/storage";
 
 if (!new URL(env.DATABASE_URL).pathname.endsWith("_test")) throw new Error("this file empties tables: the database name must end in _test");
 
@@ -135,6 +136,11 @@ describe("the credential", () => {
     ["GET", `${BASE}/t1?projectId=${PROJECT}`],
     ["PUT", `${BASE}/t1`],
     ["PATCH", `${BASE}/t1`],
+    ["POST", `${BASE}/t1/files`],
+    ["POST", `${BASE}/t1/files/f1/confirm`],
+    ["POST", `${BASE}/t1/files/f1/upload`],
+    ["GET", `${BASE}/t1/files/f1/url?projectId=${PROJECT}`],
+    ["DELETE", `${BASE}/t1/files/f1`],
   ];
 
   it("is one identical 401 for a user JWT, a wrong scope and another sub, on every route", async () => {
@@ -717,5 +723,626 @@ describe("the user side and the document", () => {
     const paths = ((await res.json()) as { paths: Record<string, object> }).paths;
     expect(Object.keys(paths["/system/v1/desk-tickets"]!)).toEqual(["get"]);
     expect(Object.keys(paths["/system/v1/desk-tickets/{id}"]!).sort()).toEqual(["get", "patch", "put"]);
+    expect(Object.keys(paths["/system/v1/desk-tickets/{id}/files"]!)).toEqual(["post"]);
+    expect(Object.keys(paths["/system/v1/desk-tickets/{id}/files/{fileId}"]!)).toEqual(["delete"]);
+    for (const [route, method] of [["confirm", "post"], ["upload", "post"], ["url", "get"]] as const) {
+      expect(Object.keys(paths[`/system/v1/desk-tickets/{id}/files/{fileId}/${route}`]!)).toEqual([method]);
+    }
+  });
+});
+
+// ─── Files (T6: AC-5.1, AC-5.5..5.7; R-B1, R-B3, R-B4, R-G9) ─────────────────
+
+const HOUR = 60 * 60 * 1000;
+const filesOf = (id: string) => `${BASE}/${id}/files`;
+const actor = (over: Record<string, unknown> = {}) => ({ projectId: PROJECT, actingGuestId: GUEST, ...over });
+const addFile = (id: string, file: unknown = decl(), over: Record<string, unknown> = {}) =>
+  sys("POST", filesOf(id), { body: { ...actor(over), file } });
+const confirm = (id: string, fileId: string, over: Record<string, unknown> = {}) =>
+  sys("POST", `${filesOf(id)}/${fileId}/confirm`, { body: actor(over) });
+const newLink = (id: string, fileId: string, over: Record<string, unknown> = {}) =>
+  sys("POST", `${filesOf(id)}/${fileId}/upload`, { body: actor(over) });
+const fileUrl = (id: string, fileId: string, projectId = PROJECT) => sys("GET", `${filesOf(id)}/${fileId}/url?projectId=${projectId}`);
+const remove = (id: string, fileId: string, over: Record<string, unknown> = {}) =>
+  sys("DELETE", `${filesOf(id)}/${fileId}`, { body: actor(over) });
+
+const fileRow = (fileId: string) => db.activityFile.findUnique({ where: { id: fileId } });
+const started = () => ({ startedAt: new Date(), startedByUserId: "user-pm" });
+const completed = () => ({ completedAt: new Date(), completedByUserId: "user-pm" });
+const byColleague = { uploadedByGuestId: null, uploadedByUserId: "user-pm" } as const;
+const pending = { status: "pending", storedAt: null } as const;
+/** A pending file declared with its ticket, the object already in the bucket unless `uploaded` is false. */
+async function declared(ticketId: string, over: Record<string, unknown> = {}, uploaded = true) {
+  const file = await seedFile(ticketId, { ...pending, declaredAtCreate: true, createdAt: new Date(), ...over });
+  if (uploaded) storage.upload(file.objectKey, 1234);
+  return file;
+}
+/** A ticket opened now: inside the hour of its declared files. */
+const freshTicket = (over: Record<string, unknown> = {}) => seedTicket({ createdAt: new Date(), ...over });
+const answer = (res: { status: number; json: { code?: string } | undefined }) => [res.status, res.json?.code];
+
+function gate() {
+  let open!: () => void;
+  const opened = new Promise<void>((resolve) => (open = resolve));
+  return { opened, open };
+}
+
+/** How many of this database's sessions are waiting for a lock. */
+async function lockWaiters(): Promise<number> {
+  const [row] = await db.$queryRaw<Array<{ n: number }>>`
+    SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+  return row!.n;
+}
+async function until(condition: () => Promise<boolean> | boolean, what: string): Promise<void> {
+  for (let i = 0; i < 200; i++) {
+    if (await condition()) return;
+    await new Promise((done) => setTimeout(done, 10));
+  }
+  throw new Error(`never happened: ${what}`);
+}
+
+/** A colleague's write on the ticket's row, held uncommitted until `commit()`. */
+async function holdRow(ticketId: string, data: Record<string, unknown> = {}) {
+  const taken = gate();
+  const release = gate();
+  const done = db.$transaction(
+    async (tx) => {
+      await tx.activity.update({ where: { id: ticketId }, data: { updatedAt: new Date(), ...data } });
+      taken.open();
+      await release.opened;
+    },
+    { timeout: 20_000 },
+  );
+  await taken.opened;
+  return {
+    commit: async () => {
+      release.open();
+      await done;
+    },
+  };
+}
+
+describe("POST a file (AC-5.5, R-G9)", () => {
+  it("adds a pending file of the guest, not declared at creation, and answers its link", async () => {
+    const ticket = await freshTicket();
+    const picture = shot({ name: "../x/shot.png" });
+
+    const res = await addFile(ticket.id, picture);
+
+    expect(res.status).toBe(201);
+    expect(Object.keys(res.json).sort()).toEqual(["expiresAt", "fields", "fileId", "url"]);
+    expect(res.json.fileId).toBe(picture.fileId);
+    expect(fieldOf(res.json)).toBe(`activities/${ticket.id}/${picture.fileId}`);
+    expect(Date.parse(res.json.expiresAt)).toBeLessThanOrEqual(Date.now() + 60_000);
+    expect(storage.posts).toEqual([{ objectKey: `activities/${ticket.id}/${picture.fileId}`, contentType: "image/png", maxBytes: 10 * 1024 * 1024 }]);
+    expect(await fileRow(picture.fileId)).toMatchObject({
+      activityId: ticket.id,
+      status: "pending",
+      declaredAtCreate: false,
+      uploadedByGuestId: GUEST,
+      uploadedByUserId: null,
+      fileName: "shot.png",
+      sizeBytes: 2048,
+    });
+  });
+
+  it("refuses each type and size a task does not take, naming `type` and `size`", async () => {
+    const ticket = await freshTicket();
+    const cases: Array<[string, string, ReturnType<typeof decl>]> = [
+      ["file_type_not_allowed", "type", shot({ type: "image/svg+xml" })],
+      ["file_type_not_allowed", "type", shot({ type: "application/pdf" })],
+      ["file_type_not_allowed", "type", decl({ type: "application/zip" })],
+      ["file_type_not_allowed", "type", decl({ type: "text/html" })],
+      ["file_too_large", "size", shot({ size: 10 * 1024 * 1024 + 1 })],
+      ["file_too_large", "size", decl({ size: 20 * 1024 * 1024 + 1 })],
+    ];
+    for (const [code, field, file] of cases) {
+      const res = await addFile(ticket.id, file);
+      expect([res.status, res.json.code, res.json.field]).toEqual([422, code, field]);
+    }
+    expect([await db.activityFile.count(), storage.posts.length]).toEqual([0, 0]);
+  });
+
+  it("refuses a bad body with 400 validation_failed, `declaredAtCreate` included", async () => {
+    const ticket = await freshTicket();
+    const cases: Array<[string, unknown]> = [
+      ["file", { ...actor(), file: decl({ declaredAtCreate: true }) }],
+      ["file", { ...actor(), file: decl({ fileId: "../../x" }) }],
+      ["file", { ...actor(), file: decl({ kind: "video" }) }],
+      ["file", { ...actor(), file: decl({ size: 1.5 }) }],
+      ["file", { ...actor(), file: decl({ name: "a\u0000b" }) }],
+      ["file", actor()],
+      ["actingGuestId", { projectId: PROJECT, file: decl() }],
+      ["", { ...actor(), file: decl(), uploadedByUserId: "user-pm" }],
+    ];
+    for (const [field, content] of cases) {
+      const res = await sys("POST", filesOf(ticket.id), { body: content });
+      expect([res.status, res.json.code, res.json.field]).toEqual([400, "validation_failed", field]);
+    }
+    expect(await db.activityFile.count()).toBe(0);
+  });
+
+  it("takes the 20th file and refuses the 21st; an abandoned upload does not count", async () => {
+    const ticket = await freshTicket();
+    for (let i = 0; i < 18; i++) await seedFile(ticket.id, i % 2 ? byColleague : {});
+    await seedFile(ticket.id, pending);
+    await seedFile(ticket.id, { ...pending, createdAt: new Date(Date.now() - HOUR - 1000) });
+
+    expect((await addFile(ticket.id)).status).toBe(201);
+    const res = await addFile(ticket.id);
+
+    expect([res.status, res.json.code, res.json.max]).toEqual([409, "too_many_files", 20]);
+    expect([await db.activityFile.count(), storage.posts.length]).toEqual([21, 1]);
+  });
+
+  it("is one 409 id_taken for a file id already in use, on this ticket or any other", async () => {
+    const ticket = await freshTicket();
+    const other = await freshTicket({ hostId: "pr-other" });
+    const own = await seedFile(ticket.id);
+    const theirs = await seedFile(other.id);
+    const answers = new Set<string>();
+    for (const fileId of [own.id, theirs.id]) {
+      const res = await addFile(ticket.id, decl({ fileId }));
+      expect(answer(res)).toEqual([409, "id_taken"]);
+      answers.add(res.text.replaceAll(fileId, "ID"));
+    }
+    expect(answers.size).toBe(1);
+    expect(await fileRow(theirs.id)).toEqual(theirs);
+  });
+
+  it("two requests for the last place at once: one file is added, the other is refused", async () => {
+    const ticket = await freshTicket();
+    for (let i = 0; i < 19; i++) await seedFile(ticket.id);
+    // Both wait for the row at the same time, then run one after the other.
+    const holder = await holdRow(ticket.id);
+    const both = [addFile(ticket.id), addFile(ticket.id)];
+    await until(async () => (await lockWaiters()) === 2, "both adds waiting for the row");
+    await holder.commit();
+
+    const results = await Promise.all(both);
+
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+    expect(await db.activityFile.count()).toBe(20);
+  });
+
+  it("one file id declared at once on two tickets: one row, one 409 id_taken", async () => {
+    const [a, b] = [await freshTicket(), await freshTicket()];
+    const file = decl();
+
+    const results = await Promise.all([addFile(a.id, file), addFile(b.id, file)]);
+
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+    expect(results.find((r) => r.status === 409)!.json.code).toBe("id_taken");
+    expect(await db.activityFile.count()).toBe(1);
+  });
+});
+
+describe("POST confirm (AC-5.1, AC-5.6, R-B1)", () => {
+  it("stores an uploaded file with the size that arrived, and answers a SysFile; again is 200", async () => {
+    const ticket = await freshTicket();
+    const file = decl();
+    await addFile(ticket.id, file);
+    expect(answer(await confirm(ticket.id, file.fileId))).toEqual([409, "upload_missing"]);
+    storage.upload(`activities/${ticket.id}/${file.fileId}`, 999);
+
+    const res = await confirm(ticket.id, file.fileId);
+
+    expect(res.status).toBe(200);
+    expect(Object.keys(res.json).sort()).toEqual(["id", "kind", "name", "size", "type", "uploadedAt", "uploadedByGuest"]);
+    expect(res.json).toMatchObject({ id: file.fileId, size: 999, uploadedByGuest: true });
+    const row = await fileRow(file.fileId);
+    expect(row).toMatchObject({ status: "stored", sizeBytes: 999 });
+    const again = await confirm(ticket.id, file.fileId);
+    expect([again.status, again.json]).toEqual([200, res.json]);
+    expect(await fileRow(file.fileId)).toEqual(row);
+  });
+
+  it("confirms a declared file after a colleague's Start or Complete, within the ticket's hour", async () => {
+    for (const change of [started(), completed()]) {
+      const ticket = await freshTicket(change);
+      const file = await declared(ticket.id);
+      const res = await confirm(ticket.id, file.id);
+      expect([res.status, res.json.size]).toEqual([200, 1234]);
+      // A confirm whose answer was lost, sent again, is the same answer.
+      expect((await confirm(ticket.id, file.id)).status).toBe(200);
+    }
+  });
+
+  it("is 409 upload_expired for a declared file at 1 h 1 s, open or not, and the file stays pending", async () => {
+    for (const change of [{}, started()]) {
+      const ticket = await seedTicket({ createdAt: new Date(Date.now() - HOUR - 1000), ...change });
+      const file = await declared(ticket.id);
+      expect(answer(await confirm(ticket.id, file.id))).toEqual([409, "upload_expired"]);
+      expect((await fileRow(file.id))!.status).toBe("pending");
+    }
+  });
+
+  it("needs the open state for a file added later, whatever the body says", async () => {
+    const ticket = await freshTicket();
+    const file = decl();
+    await addFile(ticket.id, file);
+    storage.upload(`activities/${ticket.id}/${file.fileId}`, 10);
+    await db.activity.update({ where: { id: ticket.id }, data: started() });
+
+    expect(answer(await confirm(ticket.id, file.fileId))).toEqual([409, "ticket_not_open"]);
+    expect(answer(await confirm(ticket.id, file.fileId, { declaredAtCreate: true }))).toEqual([400, "validation_failed"]);
+    expect((await fileRow(file.fileId))!.status).toBe("pending");
+  });
+
+  it("does not revive an abandoned upload, which the limit of 20 no longer counts", async () => {
+    const ticket = await seedTicket();
+    const file = await seedFile(ticket.id, { ...pending, createdAt: new Date(Date.now() - HOUR - 1000) });
+    storage.upload(file.objectKey, 10);
+    expect(answer(await confirm(ticket.id, file.id))).toEqual([409, "upload_expired"]);
+    expect((await fileRow(file.id))!.status).toBe("pending");
+  });
+
+  it("is 403 not_uploader for a colleague's file, which stays as it was", async () => {
+    const ticket = await freshTicket();
+    const file = await seedFile(ticket.id, { ...pending, ...byColleague, createdAt: new Date() });
+    storage.upload(file.objectKey, 10);
+    expect(answer(await confirm(ticket.id, file.id))).toEqual([403, "not_uploader"]);
+    expect((await fileRow(file.id))!.status).toBe("pending");
+  });
+
+  it("is 503 storage_unavailable when the bucket cannot be asked", async () => {
+    const ticket = await freshTicket();
+    const file = await declared(ticket.id);
+    storage.failHeads = true;
+    expect(answer(await confirm(ticket.id, file.id))).toEqual([503, "storage_unavailable"]);
+    expect((await fileRow(file.id))!.status).toBe("pending");
+  });
+});
+
+describe("POST a new upload link (R-B4)", () => {
+  it("gives a pending declared file the same key, type and size limit, whatever the ticket's state", async () => {
+    for (const change of [{}, started(), completed()]) {
+      const ticket = await freshTicket(change);
+      const file = await declared(ticket.id, { kind: "image", contentType: "image/png" }, false);
+      storage.posts.length = 0;
+
+      const res = await newLink(ticket.id, file.id);
+
+      expect(res.status).toBe(200);
+      expect(Object.keys(res.json).sort()).toEqual(["expiresAt", "fields", "fileId", "url"]);
+      expect(Date.parse(res.json.expiresAt)).toBeLessThanOrEqual(Date.now() + 60_000);
+      expect(storage.posts).toEqual([{ objectKey: file.objectKey, contentType: "image/png", maxBytes: 10 * 1024 * 1024 }]);
+      expect(await fileRow(file.id)).toEqual(file);
+    }
+  });
+
+  it("refuses a stored file, an expired window, a file added later and an unknown one, signing nothing", async () => {
+    const ticket = await freshTicket();
+    const stored = await declared(ticket.id, { status: "stored", storedAt: new Date() });
+    const later = await seedFile(ticket.id, { ...pending, createdAt: new Date() });
+    const theirs = await seedFile(ticket.id, { ...pending, ...byColleague, createdAt: new Date() });
+    const old = await seedTicket({ createdAt: new Date(Date.now() - HOUR - 1000) });
+    const expired = await declared(old.id);
+
+    expect(answer(await newLink(ticket.id, stored.id))).toEqual([409, "already_stored"]);
+    expect(answer(await newLink(old.id, expired.id))).toEqual([409, "upload_expired"]);
+    const unknown = new Set<string>();
+    for (const fileId of [later.id, theirs.id, expired.id, crypto.randomUUID()]) {
+      const res = await newLink(ticket.id, fileId);
+      expect(answer(res)).toEqual([404, "file_not_found"]);
+      unknown.add(res.text.replaceAll(fileId, "ID"));
+    }
+    expect(unknown.size).toBe(1);
+    // A file added later has no new link whatever the ticket's state.
+    await db.activity.update({ where: { id: ticket.id }, data: started() });
+    expect(answer(await newLink(ticket.id, later.id))).toEqual([404, "file_not_found"]);
+    expect(storage.posts).toHaveLength(0);
+  });
+});
+
+describe("GET a file's download link", () => {
+  it("answers a 60 s link for any stored file of the ticket, an image inline and the rest as a download", async () => {
+    const ticket = await seedTicket(completed());
+    const picture = await seedFile(ticket.id, { kind: "image", contentType: "image/png", fileName: "a.png" });
+    const theirs = await seedFile(ticket.id, byColleague);
+
+    const res = await fileUrl(ticket.id, picture.id);
+    expect(res.status).toBe(200);
+    expect(Object.keys(res.json).sort()).toEqual(["expiresAt", "url"]);
+    expect(Date.parse(res.json.expiresAt)).toBeLessThanOrEqual(Date.now() + 60_000);
+    expect((await fileUrl(ticket.id, theirs.id)).status).toBe(200);
+    expect(storage.gets.map((g) => [g.objectKey, g.contentType, g.fileName, g.disposition])).toEqual([
+      [picture.objectKey, "image/png", "a.png", "inline"],
+      [theirs.objectKey, "application/pdf", "log.pdf", "attachment"],
+    ]);
+  });
+
+  it("is 404 for a pending file, another ticket's and another project", async () => {
+    const [ticket, other] = [await seedTicket(), await seedTicket()];
+    const waiting = await seedFile(ticket.id, pending);
+    const elsewhere = await seedFile(other.id);
+    expect(answer(await fileUrl(ticket.id, waiting.id))).toEqual([404, "file_not_found"]);
+    expect(answer(await fileUrl(ticket.id, elsewhere.id))).toEqual([404, "file_not_found"]);
+    expect(answer(await fileUrl(other.id, elsewhere.id, "pr-other"))).toEqual([404, "ticket_not_found"]);
+    expect(storage.gets).toHaveLength(0);
+  });
+});
+
+describe("DELETE a file (AC-5.5)", () => {
+  it("removes the object, then the row, of a guest's file, pending or stored", async () => {
+    const ticket = await seedTicket();
+    for (const over of [{}, pending]) {
+      const file = await seedFile(ticket.id, over);
+      const res = await remove(ticket.id, file.id);
+      expect([res.status, res.text]).toEqual([204, ""]);
+      expect(storage.deletes.at(-1)).toBe(file.objectKey);
+      expect(await fileRow(file.id)).toBeNull();
+    }
+  });
+
+  it("is 403 not_uploader for a colleague's file and 409 image_in_use for a picture the text shows", async () => {
+    const theirs = crypto.randomUUID();
+    const shown = crypto.randomUUID();
+    const ticket = await seedTicket({ description: doc(image(shown)) });
+    await seedFile(ticket.id, { id: theirs, ...byColleague });
+    await seedFile(ticket.id, { id: shown, kind: "image", contentType: "image/png" });
+    expect(answer(await remove(ticket.id, theirs))).toEqual([403, "not_uploader"]);
+    expect(answer(await remove(ticket.id, shown))).toEqual([409, "image_in_use"]);
+    expect(answer(await remove(ticket.id, crypto.randomUUID()))).toEqual([404, "file_not_found"]);
+    expect(storage.deletes).toHaveLength(0);
+    expect(await db.activityFile.count()).toBe(2);
+  });
+
+  it("keeps the row when the bucket refuses", async () => {
+    const ticket = await seedTicket();
+    const file = await seedFile(ticket.id);
+    storage.failDeletes = true;
+    expect(answer(await remove(ticket.id, file.id))).toEqual([503, "storage_unavailable"]);
+    expect(await fileRow(file.id)).toEqual(file);
+  });
+
+  it("needs its JSON body: without one nothing is deleted", async () => {
+    const ticket = await seedTicket();
+    const file = await seedFile(ticket.id);
+    const res = await sys("DELETE", `${filesOf(ticket.id)}/${file.id}`);
+    expect(answer(res)).toEqual([400, "validation_failed"]);
+    expect(await fileRow(file.id)).not.toBeNull();
+  });
+});
+
+describe("every file route: whose ticket, and whose file (AC-5.7, AC-5.6, AC-6.8)", () => {
+  const writes = async (ticketId: string, fileId: string, over: Record<string, unknown> = {}) => [
+    await addFile(ticketId, decl(), over),
+    await confirm(ticketId, fileId, over),
+    await newLink(ticketId, fileId, over),
+    await remove(ticketId, fileId, over),
+  ];
+  const untouched = async (before: unknown) => {
+    expect(await db.activityFile.findMany({ orderBy: { id: "asc" } })).toEqual(before as never);
+    expect([storage.posts.length, storage.deletes.length]).toEqual([0, 0]);
+  };
+
+  it("another guest is 403 owner_only on each, a declared file included", async () => {
+    const ticket = await freshTicket();
+    const file = await declared(ticket.id);
+    const before = await db.activityFile.findMany({ orderBy: { id: "asc" } });
+    for (const res of await writes(ticket.id, file.id, { actingGuestId: "guest-2" })) expect(answer(res)).toEqual([403, "owner_only"]);
+    await untouched(before);
+  });
+
+  it("an internal task, another project's ticket and nothing at all are one 404 ticket_not_found", async () => {
+    const internal = await freshTicket({ ticketGuestId: null, authorUserId: "user-pm" });
+    const elsewhere = await freshTicket({ hostId: "pr-other" });
+    const files = [await declared(internal.id, byColleague), await declared(elsewhere.id)];
+    const before = await db.activityFile.findMany({ orderBy: { id: "asc" } });
+    const answers = new Map<number, Set<string>>();
+    for (const id of [internal.id, elsewhere.id, "no-such-ticket"]) {
+      const results = [...(await writes(id, files[0]!.id)), await fileUrl(id, files[1]!.id)];
+      results.forEach((res, i) => {
+        expect(answer(res)).toEqual([404, "ticket_not_found"]);
+        answers.set(i, (answers.get(i) ?? new Set()).add(res.text.replaceAll(id, "ID")));
+      });
+    }
+    expect([...answers.values()].map((set) => set.size)).toEqual([1, 1, 1, 1, 1]);
+    await untouched(before);
+  });
+
+  it("another ticket's file is 404 file_not_found, the same guest's included", async () => {
+    const [ticket, other] = [await freshTicket(), await freshTicket()];
+    const file = await declared(other.id);
+    const before = await db.activityFile.findMany({ orderBy: { id: "asc" } });
+    for (const res of [await confirm(ticket.id, file.id), await newLink(ticket.id, file.id), await remove(ticket.id, file.id)]) {
+      expect(answer(res)).toEqual([404, "file_not_found"]);
+    }
+    await untouched(before);
+  });
+
+  it("a started or done ticket takes no new file and loses none", async () => {
+    for (const change of [started(), completed()]) {
+      const ticket = await freshTicket(change);
+      const file = await seedFile(ticket.id);
+      expect(answer(await addFile(ticket.id))).toEqual([409, "ticket_not_open"]);
+      expect(answer(await addFile(ticket.id, decl({ type: "application/zip" })))).toEqual([409, "ticket_not_open"]);
+      expect(answer(await remove(ticket.id, file.id))).toEqual([409, "ticket_not_open"]);
+      expect(await fileRow(file.id)).toEqual(file);
+    }
+    expect([storage.posts.length, storage.deletes.length]).toEqual([0, 0]);
+  });
+
+  it("is 503 storage_unconfigured without a bucket, and the rows stay", async () => {
+    const ticket = await freshTicket();
+    const file = await declared(ticket.id);
+    const stored = await seedFile(ticket.id);
+    setStorageForTests(null);
+    for (const res of [...(await writes(ticket.id, file.id)), await fileUrl(ticket.id, stored.id), await remove(ticket.id, stored.id)]) {
+      expect(answer(res)).toEqual([503, "storage_unconfigured"]);
+    }
+    expect(await db.activityFile.count()).toBe(2);
+  });
+});
+
+// ─── The ticket's row lock (R-B3) ────────────────────────────────────────────
+
+describe("a colleague's write and a guest's file write never cross (R-B3, AC-5.6)", () => {
+  it("a Start committed while the delete waits: 409, and the bucket got no delete", async () => {
+    const ticket = await freshTicket();
+    const file = await seedFile(ticket.id);
+    const start = await holdRow(ticket.id, started());
+    const deletion = remove(ticket.id, file.id);
+    await until(async () => (await lockWaiters()) === 1, "the delete waiting for the row");
+    await start.commit();
+
+    expect(answer(await deletion)).toEqual([409, "ticket_not_open"]);
+    expect(storage.deletes).toHaveLength(0);
+    expect(await fileRow(file.id)).toEqual(file);
+  });
+
+  it("a Start committed while the add waits: 409, no row and no link", async () => {
+    const ticket = await freshTicket();
+    const start = await holdRow(ticket.id, started());
+    const addition = addFile(ticket.id);
+    await until(async () => (await lockWaiters()) === 1, "the add waiting for the row");
+    await start.commit();
+
+    expect(answer(await addition)).toEqual([409, "ticket_not_open"]);
+    expect([await db.activityFile.count(), storage.posts.length]).toEqual([0, 0]);
+  });
+
+  it("a Start committed while a later file's confirm waits: 409, still pending; a declared one is 200", async () => {
+    const ticket = await freshTicket();
+    const later = await seedFile(ticket.id, { ...pending, createdAt: new Date() });
+    storage.upload(later.objectKey, 10);
+    const early = await declared(ticket.id);
+    const start = await holdRow(ticket.id, started());
+    const confirmations = [confirm(ticket.id, later.id), confirm(ticket.id, early.id)];
+    await until(async () => (await lockWaiters()) === 2, "both confirms waiting for the row");
+    await start.commit();
+
+    const [refused, taken] = await Promise.all(confirmations);
+    expect(answer(refused!)).toEqual([409, "ticket_not_open"]);
+    expect(taken!.status).toBe(200);
+    expect((await fileRow(later.id))!.status).toBe("pending");
+  });
+
+  it("a colleague's Start waits while the delete is in the bucket, then goes through", async () => {
+    const project = makeProject();
+    const ticket = await freshTicket({ hostId: project.id });
+    const file = await seedFile(ticket.id);
+    const bucket = gate();
+    let inBucket = false;
+    storage.beforeDelete = async () => {
+      inBucket = true;
+      await bucket.opened;
+    };
+    const deletion = remove(ticket.id, file.id, { projectId: project.id });
+    await until(() => inBucket, "the delete in the bucket");
+    let startAnswered = false;
+    const start = call("POST", `/activities/${ticket.id}/start`, { as: "manager" }).then((res) => {
+      startAnswered = true;
+      return res;
+    });
+    await until(async () => (await lockWaiters()) === 1, "the Start waiting for the row");
+    expect(startAnswered).toBe(false);
+    bucket.open();
+
+    expect((await deletion).status).toBe(204);
+    expect((await start).status).toBe(200);
+    expect(await fileRow(file.id)).toBeNull();
+  });
+
+  it("a confirm that waits for the same file's delete finds it gone", async () => {
+    const ticket = await freshTicket();
+    const file = await declared(ticket.id);
+    const bucket = gate();
+    let inBucket = false;
+    storage.beforeDelete = async () => {
+      inBucket = true;
+      await bucket.opened;
+    };
+    const deletion = remove(ticket.id, file.id);
+    await until(() => inBucket, "the delete in the bucket");
+    const confirmation = confirm(ticket.id, file.id);
+    await until(async () => (await lockWaiters()) === 1, "the confirm waiting for the row");
+    bucket.open();
+
+    expect((await deletion).status).toBe(204);
+    expect(answer(await confirmation)).toEqual([404, "file_not_found"]);
+    expect(await fileRow(file.id)).toBeNull();
+  });
+
+  it("a colleague deleting the ticket while the guest deletes a file: both end, no deadlock", async () => {
+    const project = makeProject();
+    const ticket = await freshTicket({ hostId: project.id, authorUserId: "user-pm" });
+    const file = await seedFile(ticket.id);
+    const bucket = gate();
+    let calls = 0;
+    // Only the guest's delete is held, the first to reach the bucket.
+    storage.beforeDelete = async () => {
+      if (++calls === 1) await bucket.opened;
+    };
+    const deletion = remove(ticket.id, file.id, { projectId: project.id });
+    await until(() => calls === 1, "the guest's delete in the bucket");
+    const taskDeletion = call("DELETE", `/activities/${ticket.id}`, { as: "manager" });
+    await until(async () => (await lockWaiters()) === 1, "the task's delete waiting");
+    bucket.open();
+
+    expect((await deletion).status).toBe(204);
+    expect((await taskDeletion).status).toBe(204);
+    expect([await db.activity.count(), await db.activityFile.count()]).toEqual([0, 0]);
+  });
+
+  it("a bucket that does not answer a delete or a HEAD: 503 after 4 s, the row kept and the lock released", async () => {
+    const silent = Bun.serve({ port: 0, idleTimeout: 0, fetch: () => new Promise<Response>(() => {}) });
+    const client = new S3Client({
+      region: "eu-central-1",
+      endpoint: `http://127.0.0.1:${silent.port}`,
+      forcePathStyle: true,
+      credentials: { accessKeyId: "test", secretAccessKey: "test" },
+    });
+    setStorageForTests(createStorage({ client, bucket: "activities" }));
+    try {
+      const ticket = await freshTicket();
+      const file = await seedFile(ticket.id);
+      const waiting = await declared(ticket.id, {}, false);
+      for (const attempt of [() => remove(ticket.id, file.id), () => confirm(ticket.id, waiting.id)]) {
+        const from = Date.now();
+        expect(answer(await attempt())).toEqual([503, "storage_unavailable"]);
+        expect(Date.now() - from).toBeGreaterThanOrEqual(3_900);
+        expect(Date.now() - from).toBeLessThan(6_000);
+        // Released: another write takes the row at once.
+        const next = await holdRow(ticket.id);
+        await next.commit();
+      }
+      expect(await fileRow(file.id)).toEqual(file);
+      expect(await fileRow(waiting.id)).toEqual(waiting);
+    } finally {
+      await silent.stop(true);
+    }
+  }, 15_000);
+
+  it("does not start a delete it could not finish while the row is surely held", async () => {
+    const ticket = await freshTicket();
+    const file = await seedFile(ticket.id);
+    const holder = await holdRow(ticket.id);
+    const deletion = remove(ticket.id, file.id);
+    await until(async () => (await lockWaiters()) === 1, "the delete waiting for the row");
+    // Five of the transaction's eight seconds are gone by the time the row is free.
+    setSystemTime(new Date(Date.now() + 5_000));
+    try {
+      await holder.commit();
+      expect(answer(await deletion)).toEqual([503, "storage_unavailable"]);
+    } finally {
+      setSystemTime();
+    }
+    expect(storage.deletes).toHaveLength(0);
+    expect(await fileRow(file.id)).toEqual(file);
+  });
+
+  it("a row held too long: 503 storage_unavailable, nothing done", async () => {
+    const ticket = await freshTicket();
+    const file = await seedFile(ticket.id);
+    const holder = await holdRow(ticket.id);
+    try {
+      expect(answer(await remove(ticket.id, file.id))).toEqual([503, "storage_unavailable"]);
+    } finally {
+      await holder.commit();
+    }
+    expect(storage.deletes).toHaveLength(0);
+    expect(await fileRow(file.id)).toEqual(file);
   });
 });

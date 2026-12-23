@@ -10,6 +10,14 @@
  *   PUT    /system/v1/desk-tickets/{id}           open one under the caller's id (201), or replay it (200)
  *   PATCH  /system/v1/desk-tickets/{id}           the owner edits it while it is open
  *
+ * and its files (T6; each write under the ticket's row lock, see `deskTickets.files.ts`):
+ *
+ *   POST   …/{id}/files                        add one: a pending row and its upload link
+ *   POST   …/{id}/files/{fileId}/confirm       the upload arrived: the file is stored
+ *   POST   …/{id}/files/{fileId}/upload        a new link for a file declared at creation
+ *   GET    …/{id}/files/{fileId}/url           a short-lived download link
+ *   DELETE …/{id}/files/{fileId}               remove a guest's file
+ *
  * Every route sees only tickets of the named project; anything else is 404 `ticket_not_found`. Unlike the other routes
  * of this service, a request that fails its schema is **400 `validation_failed`** (R-B5), so projects-api passes it on
  * as it is; the answer names the member and repeats nothing that was sent.
@@ -24,6 +32,7 @@ import { textToDoc } from "../files/description";
 import { EditorDocSchema } from "../files/editorDoc";
 import { FILE_KINDS } from "../files/files";
 import {
+  SysFileSchema,
   SysTicketSchema,
   SysTicketSummarySchema,
   UploadSchema,
@@ -33,6 +42,14 @@ import {
   openTicket,
   readTicket,
 } from "./deskTickets";
+import {
+  DownloadSchema,
+  addFile,
+  confirmFile,
+  deleteFile,
+  downloadFile,
+  renewUpload,
+} from "./deskTickets.files";
 
 export const DESK_TICKET_SCOPE = "desk-tickets.write";
 export const DESK_TICKET_CALLERS = ["system:projects-api"] as const;
@@ -114,6 +131,13 @@ const PatchBody = z
   .object({ projectId: Id, actingGuestId: Id, title: Title.optional(), description: EditorDocSchema.optional() })
   .strict();
 
+/** Who a file write is for: the project, and the guest projects-api says is acting. */
+const ActorBody = z.object({ projectId: Id, actingGuestId: Id }).strict();
+const AddFileBody = z.object({ projectId: Id, actingGuestId: Id, file: FileDeclSchema }).strict();
+
+/** Any other text is a file that does not exist, not a bad request: an id's shape says nothing. */
+const FileParams = z.object({ id: IdParams.shape.id, fileId: idText() });
+
 // ─── Routes ──────────────────────────────────────────────────────────────────
 
 const ProjectId = idText();
@@ -186,6 +210,80 @@ const patchRoute = createRoute({
   },
 });
 
+const fileErrors = {
+  ...errors,
+  403: { description: "`owner_only`, or `not_uploader`: a colleague's file" },
+  404: { description: "`ticket_not_found`, or `file_not_found`: not a file of this ticket" },
+  503: { description: "`storage_unconfigured`, or `storage_unavailable`: nothing was recorded" },
+} as const;
+
+const addFileRoute = createRoute({
+  method: "post",
+  path: "/system/v1/desk-tickets/{id}/files",
+  tags: ["System"],
+  summary: "The owner adds a file to an open ticket: a pending file and its upload link (projects-api only)",
+  middleware: guard,
+  request: { params: IdParams, body: { ...json(AddFileBody), required: true } },
+  responses: {
+    201: { description: "Pending", ...json(UploadSchema) },
+    ...fileErrors,
+    409: { description: "`ticket_not_open`, `too_many_files`, or `id_taken`" },
+    422: { description: "`file_type_not_allowed`, `file_too_large`" },
+  },
+});
+
+const confirmFileRoute = createRoute({
+  method: "post",
+  path: "/system/v1/desk-tickets/{id}/files/{fileId}/confirm",
+  tags: ["System"],
+  summary: "The upload arrived: the file is stored. A file declared at creation needs no open state for an hour (projects-api only)",
+  middleware: guard,
+  request: { params: FileParams, body: { ...json(ActorBody), required: true } },
+  responses: {
+    200: { description: "Stored", ...json(SysFileSchema) },
+    ...fileErrors,
+    409: { description: "`ticket_not_open`, `upload_missing`, or `upload_expired`" },
+  },
+});
+
+const renewUploadRoute = createRoute({
+  method: "post",
+  path: "/system/v1/desk-tickets/{id}/files/{fileId}/upload",
+  tags: ["System"],
+  summary: "A new upload link for a pending file declared at creation, within an hour (projects-api only)",
+  middleware: guard,
+  request: { params: FileParams, body: { ...json(ActorBody), required: true } },
+  responses: {
+    200: { description: "The same key, type and size limit", ...json(UploadSchema) },
+    ...fileErrors,
+    409: { description: "`already_stored`, or `upload_expired`" },
+  },
+});
+
+const fileUrlRoute = createRoute({
+  method: "get",
+  path: "/system/v1/desk-tickets/{id}/files/{fileId}/url",
+  tags: ["System"],
+  summary: "A short-lived URL to show or download a stored file (projects-api only)",
+  middleware: guard,
+  request: { params: FileParams, query: z.object({ projectId: ProjectId }) },
+  responses: { 200: { description: "Presigned GET", ...json(DownloadSchema) }, ...errors, 404: fileErrors[404], 503: fileErrors[503] },
+});
+
+const deleteFileRoute = createRoute({
+  method: "delete",
+  path: "/system/v1/desk-tickets/{id}/files/{fileId}",
+  tags: ["System"],
+  summary: "The owner removes a guest's file from an open ticket (projects-api only)",
+  middleware: guard,
+  request: { params: FileParams, body: { ...json(ActorBody), required: true } },
+  responses: {
+    204: { description: "Removed" },
+    ...fileErrors,
+    409: { description: "`ticket_not_open`, or `image_in_use`" },
+  },
+});
+
 // ─── Handlers ────────────────────────────────────────────────────────────────
 
 export const deskTicketsRouter = new OpenAPIHono<{ Variables: SystemAuthVariables }>({ defaultHook: deskValidationHook });
@@ -212,4 +310,32 @@ deskTicketsRouter.openapi(putRoute, async (c) => {
 deskTicketsRouter.openapi(patchRoute, async (c) => {
   const { id } = c.req.valid("param");
   return c.json(await editTicket(id, c.req.valid("json")), 200);
+});
+
+deskTicketsRouter.openapi(addFileRoute, async (c) => {
+  const { id } = c.req.valid("param");
+  const { file, ...actor } = c.req.valid("json");
+  return c.json(await addFile(id, actor, file), 201);
+});
+
+deskTicketsRouter.openapi(confirmFileRoute, async (c) => {
+  const { id, fileId } = c.req.valid("param");
+  return c.json(await confirmFile(id, fileId, c.req.valid("json")), 200);
+});
+
+deskTicketsRouter.openapi(renewUploadRoute, async (c) => {
+  const { id, fileId } = c.req.valid("param");
+  return c.json(await renewUpload(id, fileId, c.req.valid("json")), 200);
+});
+
+deskTicketsRouter.openapi(fileUrlRoute, async (c) => {
+  const { id, fileId } = c.req.valid("param");
+  const { projectId } = c.req.valid("query");
+  return c.json(await downloadFile(projectId, id, fileId), 200);
+});
+
+deskTicketsRouter.openapi(deleteFileRoute, async (c) => {
+  const { id, fileId } = c.req.valid("param");
+  await deleteFile(id, fileId, c.req.valid("json"));
+  return c.body(null, 204);
 });
