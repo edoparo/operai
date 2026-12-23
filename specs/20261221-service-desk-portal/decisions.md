@@ -333,3 +333,13 @@ The user allowed the change of the production templates. They hold references an
 - default: the portal's detail is in `desk-portal/README.md`, the title rules and variables in `projects-api/README.md`; AGENTS.md keeps what a code change must know
 - by the main loop: three wordings (AGENTS.md's title row, a comment of `deskApi.ts`, a row of `infra/README.md` that no longer waits for the portal's pages)
 - known: the rule "something can be seen" is in two files (projects-api, projects-ui) outside `scripts/check-shared-copies.ts`; the two are held by the same list of cases
+
+## T23 · quality-engineer · 2026-12-23
+- default: signing in through the form replaces only the answer of `/portal/v1/sign-in/verify` with `POST /test/desk-session`; the cookie, the session and all that follows are real — where: `shell/e2e/helpers/deskPortalFixtures.ts`
+- scope: no committed journey reads an emailed code — why: the plan puts it at integration level; the whole chain (access email, code email, code typed, linked desk) was run once with an uncommitted spec against a mail stand-in on the machine, and passed
+- default: the content-policy test fails on a dev server at 5188 instead of being skipped, with a message that says what to do — why: a hook refuses a skipped test — where: `shell/e2e/desk-portal.spec.ts`, the header of `shell/playwright.config.ts`
+- scope: a journey for the refusal of a portal write that is not JSON, which none of T23's criteria names
+- assumption: "so for the confirm before editing" means that the dialog must be seen working in a real browser
+- known: removing T18's guard on the sign-in page (`router.history.location.pathname === '/sign-in'`) fails no test; ten sign-ins out of ten land on the linked desk with it and without it
+- for a colleague: with a real Resend key in notify-api, the journeys would try to write to `@e2e-client.test`, a domain that receives nothing
+- not seen: Safari and Firefox, the portal in Italian end to end, the user menu opened by keyboard, a colleague's own `mise run dev`
