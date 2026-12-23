@@ -87,3 +87,11 @@ It is drift: amend the spec/plan and re-sync tasks — do not quietly edit the c
 - default: `removable: false` hides the button and is not an access check, the server refuses — where: `operai-ui/src/components/AttachmentList.tsx`, `operai-ui/docs/design-system.md`
 - scope: one existing assertion went (`top: 776` for a list that fits on neither side) — why: it is the behaviour R-G12 replaces; new tests cover the case — where: `operai-ui/src/components/Menu.test.tsx`
 - default: routine — place of the note, class name, story names, test shapes (4)
+
+## T16 · frontend-dev · 2026-12-23
+- reinterpretation: the English strings use the typographic apostrophe, not the straight one of design § Copy — why: the strings beside them do — where: `projects-ui/src/strings/tasks.ts`
+- assumption: the note "The desk's guests see …" is on every ticket, also when its desk is deactivated or its owner erased — why: W4 sets no condition — where: `projects-ui/src/components/TaskDrawer.tsx`
+- assumption: "under the header" is below the badges and above the buttons — where: `TaskDrawer.tsx`
+- scope: the Edit form's own list of files does not say "From a guest" — why: the library has no note for a form's file and the design names the drawer — where: `projects-ui/src/components/TaskFormDialog.tsx`
+- default: `uploadedByGuest` absent reads as false — why: an older activities-api omits it — where: `projects-ui/src/lib/activitiesApi.ts`
+- default: routine — test ids, comments (2)
