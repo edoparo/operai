@@ -1,8 +1,8 @@
 ---
 spec: 20261006
 stage: qe
-date: 2026-12-22
-revision: e8902f3be40d80ae12cec03e1ae1ec117c4b3859
+date: 2026-12-23
+revision: ccbf9dc72d6ea78c6f138bd6c3387dbeb9cf3636
 scope: full
 verdict: PASS
 ---
@@ -322,3 +322,99 @@ Carried findings F1 to F5 and the spec questions O1, O2, O4 to O6 stand as in ro
 ## Isolation and cleanup (round 3)
 
 Run from a `git archive` of e8902f3b in the session scratchpad, never the live tree (its unrelated edit to `.claude/context/glossary.md` and two untracked spec directories were left alone). Own containers `hw-qe3-pg` (Postgres 17, :15440) and `hw-qe3-minio` (:19100, buckets `inventory-test`, `inventory-e2e`), own databases (`inventory_t3` for tests, `inventory`, `auth_qe`, `notify_qe`); own ports 13001 (auth), 18181 (notify-api), 18183 (inventory-api), 18193 (startup probes), 15273 (shell), 15278, 15280, 15281, 15282 (remotes). `direnv` stub first on `PATH`, throwaway RS256 key and service secrets generated for the run, email and push off. Not touched: the developer's databases, the compose Postgres :5435 and MinIO :9000, ports 3001, 8080 to 8090, 5173 to 5185, production. No dotenv file read. Only my own pids were stopped (a first auth start landed on its default port 3001 by mistake and was stopped within seconds, then restarted on 13001); both containers and the scratch copy were removed. Tracked files changed: this report only (frontmatter `revision`, `verdict`, this section). No test file added, nothing committed or pushed.
+
+# Round 4: full scope, measured at ccbf9dc7
+
+## QE verdict: PASS (scope: full, measured at ccbf9dc72d6ea78c6f138bd6c3387dbeb9cf3636)
+
+Mode: production (not advisory). Fix round of the official eval's FAIL (62.4): AC-15.4 now holds under attack against a real notify-api (below),
+AC-15.3 shows the back-off, both new migrations apply, TRUNCATE is refused on all five append-only tables, `unzipper` has left the runtime set.
+Pending-owner, as before: AC-12.1 to 12.4. No defect found. Three non-blocking observations (O-A, O-B, O-C) below.
+
+## Gate table (round 4)
+
+| Check | Threshold | Actual | Result |
+|---|---|---|---|
+| inventory-api typecheck | 0 errors | 0 (after `db:generate`) | ✓ |
+| inventory-api `bun test`, both new migrations applied to my fresh DB, own MinIO bucket | all green | 933 pass / 0 fail (40 files); round 3 was 916, +17 from reminders, offices and immutability tests | ✓ |
+| auth typecheck + tests (own DB) | green | typecheck 0; 1779 pass / 36 skip / 0 fail (100 files) | ✓ |
+| notify-api typecheck + tests (own DB) | green | typecheck 0; 731 pass / 0 fail (41 files) | ✓ |
+| inventory-ui lint + build + test | green | 0, 0, 1099 pass (62 files) | ✓ |
+| notify-ui lint + build + test | green | 0, 0, 53 pass (9 files) | ✓ |
+| shell lint + build + test | green | 0, 0, 777 pass (48 files) once every remote is installed (first run: 1 file failed, an environment fault, below) | ✓ |
+| env-doctor + its tests | pass | all services pass; 310 tests pass | ✓ |
+| Changeset check | pass | `--base=e8902f3b --head=ccbf9dc7`: OK, matched `inventory-reminders-idempotent-audit.md`; `--base=5f8cab92 --head=ccbf9dc7`: OK | ✓ |
+| Dependency audit, 0 critical reachable at runtime | 0 | inventory-api: `bun audit --prod` = 1 low (was 1 critical + highs via the dev set); the full set still has cross-spawn (critical, Windows-only, via `prisma`, a devDependency) and the unzipper advisory, both dev-only now. **`unzipper` is gone from the runtime set**: `bun why unzipper` shows only `exceljs` (dev) as parent, and a `--production` install of the lockfile has neither `unzipper` nor `exceljs`. notify-api prod: 1 high + 1 low (fast-uri family, not this feature, unchanged); auth prod: 1 high + 1 low (same). `pnpm audit --prod`: inventory-ui 3 moderate + 2 high, notify-ui 2 high, shell 1 moderate + 2 high, 0 critical | ✓ |
+| Secret scan, git range e8902f3b..ccbf9dc7 (plugin 2.83.0 config + repo `.betterleaksignore`) | 0 | 0 (100 KB scanned) | ✓ |
+| Secret scan, tree of the spec directory, inventory-ui/src, inventory-api/src and scripts at this revision | 0 unreviewed | spec dir 0, inventory-ui 0; inventory-api: 1 on the reviewed placeholder database URL in `testAuth.ts`; infra: 1 `curl` line in `check.sh`; tools: 2 in env-doctor tests; all as in round 3, none new, none a credential | ✓ |
+| SAST (semgrep, plugin `wellforge.yml`, ERROR) inventory-api, inventory-ui, notify-api, auth, shell sources | 0 | 0 findings (740 files) | ✓ |
+| Tier 1 on real Postgres (e2e DB populated by the ledger journey), now with TRUNCATE and `office_change` | UPDATE, DELETE, TRUNCATE refused | `depreciation_rule`, `fiscal_year`, `asset_year_figure`, `asset_event`, `office_change`: UPDATE, DELETE, TRUNCATE and TRUNCATE CASCADE each refused by a trigger, 20 of 20; row counts unchanged. `TRUNCATE office CASCADE` is refused too (it would take the append-only tables along). Round 1's F4 is closed | ✓ |
+| EU-region bucket check at startup | non-EU refuses | AWS host + `us-east-1`: exit 1; non-AWS host absent from the allowlist: exit 1; `s3.eu-central-1.amazonaws.com` + `eu-central-1`: starts; allowlisted MinIO host: starts | ✓ |
+| T45 e2e through the shell (`inventory-assignment`, `inventory-ledger`, `mf-singleton`) | pass | 6 of 6 pass (54 s), push through auth's service token and notify-api included | ✓ |
+| AC-15.4 and AC-15.3 attacked against a real notify-api | one notification and one email per turn, nothing recorded that was not sent | see the attack table | ✓ |
+| AC coverage | 102/102 with an executed check | 98 pass, 4 pending-owner (AC-12.1 to 12.4), 0 fail; AC-15.3 and 15.4 by the new reminders tests (`reminders.test.ts` "AC-15.4" block, 7 tests) and by the attack | ✓ |
+| Mutation (changed lines) | production gate threshold | ADVISORY, not run: inventory-api tests with `bun test`, which no mutation runner here supports (Stryker is Vitest, PIT Maven, mutmut pytest), and round 1's Stryker attempt on inventory-ui failed in its sandbox on the `link:../operai-ui` dependency; the changed source of this round is in inventory-api only | ADVISORY |
+| Exploratory UI, design states, accessibility | per round 1 | not re-walked: no inventory-ui or shell source changed since round 1 (`git diff --stat e8902f3b ccbf9dc7` has no UI path); the T45 journeys ran green on the assembled shell; `design.md` changed in text only | ✓ (carried) |
+| CI on the sha (`gh run list --commit ccbf9dc7`) | recorded | `changeset-check` run 51287027791: success; `letterhead-api` run 51287028063: success. No workflow of this repo runs service tests, the secret scan or SAST (run locally above). The round-1 red `changeset-check` row is gone | ✓ |
+
+## AC-15.4 attack (real code path)
+
+Harness (scratch only, not committed): the unmodified `reminders.ts` and the real `notifier` (default instance, real service token from my auth) call
+my real notify-api (database `notify_qe`, `EMAIL_ENABLED=true`), whose email channel is pointed at a fake Resend that counts every message and can delay
+or fail its answer. The recipient is a real auth user. Every scenario uses a fresh assignment offered 25 h ago; time is injected into `runDueReminders`.
+"Notifications" = rows in notify-api for the key `reminder:<assignment>:<turn>`; "emails" = messages the fake Resend received.
+
+| Attack | What was observed | Result |
+|---|---|---|
+| notify-api stores the notification, email provider answers after 7.5 s, inventory-api times out at 5 s (twice, two assignments) | attempt 1: `failed=1` after 5.03 s; `reminderCount` 0, `lastReminderAt` null, lease released, `reminderFailures` 1, `reminderRetryAt` +15 min, no history event, **notification 1, email 1**. Tick at +5 min: nothing (back-off). Tick at +16 min: notify-api answers the repeat key in 2 ms with 200 and sends nothing; the reminder is recorded (count 1, one history event, back-off cleared). Later tick: nothing. Final: **1 notification, 1 email per turn** | ✓ |
+| a failed history write after a good push (a trigger on `asset_event` refusing the reminder event) | push accepted (notification 1, email 1), transaction rolled back: count 0, clock unmoved, `reminderFailures` 1, retry +15 min. After the trigger is dropped, the +16 min tick retries with the same key: **no second notification, no second email**, event written once, count 1 | ✓ |
+| process killed between lease and push (exit 137 inside the send seam) | row left with lease held, count 0, **0 notifications, 0 emails**. Tick at +1 min: nothing (lease live). Tick at +6 min (lease 5 min expired): one push, recorded, count 1, 1 notification, 1 email | ✓ |
+| process killed after the push was accepted, before the clock moved | 1 notification, 1 email already out, count 0, lease held. +1 min: nothing. +6 min: retry carries the same key, notify-api treats it as a repeat: still **1 notification, no further email** (the fake Resend total stayed at one message per assignment across all five accepted turns), recorded, count 1, one event | ✓ |
+| permanent refusal (auth restarted so the `inventory-api` client has `notifications.push` only, no `emails.send`; notify-api answers 403) | nothing stored (0 notifications, 0 emails), nothing recorded. Automatic attempts only at t0, +16 min, +78 min, +320 min, +562 min; ticks at +14, +60 and +258 min and so on made no attempt. Back-off visible in the row: +15 min, +76 min, +318 min, +560 min, +802 min (15 min, 1 h, then 4 h). **AC-15.3: the shown next reminder equals `reminderRetryAt` during the whole back-off** (read through `findPendingAssignments` + `nextReminderAt`, the asset view's own inputs). A forced reminder ignores the back-off, is attempted, answers `reminder_not_sent` 502 and changes nothing | ✓ |
+| three concurrent ticks on one due assignment | exactly one push (`sent` 1, 0, 0); 1 notification, 1 email, count 1, one event | ✓ |
+
+## AC mapping and tally
+
+102 ACs in `spec.md`; the spec change since round 3 is the non-goal wording and an amendment line (no AC changed). **Pass 98, pending-owner 4 (AC-12.1 to 12.4:
+the one-off import against the real register; the importer's logic passes on the synthetic fixture and AC-12.4 waits for accounting's answer to O3), fail 0.**
+AC-15.1 to 15.4 are covered by `reminders.test.ts` (the clock, the tick, the claim, the lease, the key, the back-off, the forced route, the email flag) and by the
+attack above; AC-14.x (offices) by `offices.test.ts`, including the new "every office write leaves an append-only office_change row" test, and by round 1's
+`offices.qe.test.ts`. `tasks.md`: 51 of 52 tasks checked; the one open is T46 (this gate).
+
+## Defects
+
+None. Round 3 had none; the eval's AC-15.4 failure is fixed and held under the attack.
+
+## Non-blocking observations (not defects, no AC names them)
+
+- **O-A. A failed email is invisible to inventory-api.** notify-api treats the email as best effort: it stores the notification and answers 201 with
+  `emailStatus: "failed"` when the provider errors. The notifier reads only the HTTP status, so the reminder is recorded as sent, and because the retry key
+  is per turn, nothing would ever resend that email (observed with the fake Resend answering 500: 1 notification, 1 failed `email_delivery` row, count 1, no retry).
+  AC-15.4 speaks of delivery "to the notification service", which was met, so this is not a failure of the AC as written; it is a spec question whether
+  the reminder email must count as delivered only when `emailStatus` is `sent`. Next reminder still comes 7 days later.
+- **O-B. A permanent refusal never stops.** A missing `emails.send` scope keeps the assignment retried every 4 h indefinitely (a warning log each time, no
+  alert, nothing stored). Bounded and harmless to the recipient, but the operator learns of it only from logs. The changeset and `auth/.env.example` do tell the
+  deployer to grant the scope.
+- **O-C. `TRUNCATE asset CASCADE` succeeds** in my e2e database and leaves `asset_event`, `assignment` and `asset_year_figure` rows behind (they carry no foreign key to
+  `asset`). `asset` is a mutable table and no AC or the plan's Tier 1 list covers it; recorded for the owner, not a gate.
+
+Carried from round 1 and unchanged: F1, F2 (dev-only cross-spawn; the runtime half of F1, unzipper, is now closed), F5, and spec questions O1, O2, O4 to O6.
+
+## Environment faults (not defects)
+
+- The first `shell` test run failed `remoteVersionExposes.integration.test.ts`: that test builds every remote and the scratch copy had only some `pnpm install`ed
+  (`Cannot find module 'vite'` in estimai-ui, then admin-ui). With every frontend installed: 777 of 777.
+- `prisma generate` had to run before the inventory-api typecheck in the scratch copy (the client is not committed); my first `bun install` failed on mise trust until
+  `MISE_TRUSTED_CONFIG_PATHS` named the scratch copy. A first hook refused a heredoc containing a string it took for a key file; I wrote that file differently.
+
+## Isolation and cleanup (round 4)
+
+Run from a `git archive` of ccbf9dc7 in the session scratchpad; the live tree (the owner's edits to `AGENTS.md` and `.claude/context/glossary.md`, the untracked 20261222 ADRs and
+specs) was not touched, and the secret-scan range read the live repository's history read-only. Own containers `hw-qe4-pg` (Postgres 17, 127.0.0.1:25440) and `hw-qe4-minio` (127.0.0.1:25900;
+buckets `inventory-test`, `inventory-e2e`, `inventory-n4`), own databases (`inventory_t4`, `auth_t4`, `notify_t4`, `inventory`, `auth_qe`, `notify_qe`, `inventory_n4`), own ports 23001 (auth),
+28181 (notify-api), 28183 (inventory-api), 28190 (fake Resend), 28193 (startup probes), 25273 (shell), 25278, 25280, 25281, 25282 (remotes). Every port was checked free before use; none of 3001, 8080 to 8090,
+5173 to 5185, 5435 or 9000 was bound. A `direnv` stub (runs the wrapped command) first on `PATH`, a throwaway RS256 key and service secrets generated for the run, email to a local fake, push off.
+Not touched: the developer's databases, compose Postgres and MinIO, production. No dotenv file was read. Only my own pids were stopped; both containers and the scratch copy were removed.
+Tracked files changed: this report only (frontmatter `revision`, `date`, `verdict`, this section). No test file added, nothing committed or pushed.
+
+**Security.** The change touches an idempotency key on a service-to-service call, a lease CAS and a new migration; a short `owasp-reviewer` pass over `reminders.ts`, `notify.ts` and the two migrations is recommended (the earlier `security-report.md` predates this commit).

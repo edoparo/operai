@@ -1,0 +1,102 @@
+{
+ "schema": "wellforge-run/v3",
+ "plugin_version": "2.83.0",
+ "run_id": "2026-12-23T09-30-00Z-implement-20261006-hardware-inventory",
+ "command": "implement",
+ "feature": "20261006-hardware-inventory",
+ "rigor": "production",
+ "rigor_recorded": null,
+ "started": "2026-12-23T07:40:00Z",
+ "finished": "2026-12-23T09:30:00Z",
+ "agents": [
+  {
+   "agent": "product-owner",
+   "task": "spec non-goal reconciled (main loop, owner-requested)",
+   "outcome": "done"
+  },
+  {
+   "agent": "backend-dev",
+   "task": "fix round: AC-15.4 lease + per-turn key + back-off, AC-15.3 shown time, TRUNCATE guards, office_change, exceljs, .env.example",
+   "outcome": "done"
+  },
+  {
+   "agent": "architect",
+   "task": "plan amendment 2026-12-23 + reminders ADR amendment",
+   "outcome": "done"
+  },
+  {
+   "agent": "designer",
+   "task": "design amendment 2026-12-23 (offices, reminders)",
+   "outcome": "done"
+  },
+  {
+   "agent": "quality-engineer",
+   "task": "full QE round 4 with AC-15.4 attack against a real notify-api",
+   "outcome": "PASS"
+  },
+  {
+   "agent": "owasp-reviewer",
+   "task": "security review round 2",
+   "outcome": "PASS WITH NOTES"
+  }
+ ],
+ "drift_events": [
+  {
+   "what": "spec.md non-goal amended 2026-12-23",
+   "resolved": "tasks re-synced 2026-12-23, no task change"
+  }
+ ],
+ "collision_events": [],
+ "env_faults": [
+  "shell remoteVersionExposes integration test needs every remote installed",
+  "prisma generate needed before the inventory-api typecheck in a scratch copy"
+ ],
+ "verdicts": {
+  "qe": "PASS",
+  "security": "PASS"
+ },
+ "fix_rounds": {
+  "used": 1,
+  "cap": 2
+ },
+ "revisions": {
+  "qe": "ccbf9dc72d6ea78c6f138bd6c3387dbeb9cf3636",
+  "security": "ccbf9dc72d6ea78c6f138bd6c3387dbeb9cf3636"
+ },
+ "evidence": {
+  "qe": {
+   "revision": "ccbf9dc72d6ea78c6f138bd6c3387dbeb9cf3636",
+   "environment": "2.83.0",
+   "policy": "evidence-v1",
+   "scope": "full"
+  },
+  "security": {
+   "revision": "ccbf9dc72d6ea78c6f138bd6c3387dbeb9cf3636",
+   "environment": "2.83.0",
+   "policy": "evidence-v1",
+   "scope": "full"
+  }
+ },
+ "security": {
+  "notes": [
+   "R1 forced send meeting a live lease answers reminder_too_soon with retryAfterSeconds 0",
+   "R2 lease and back-off use the replica clock",
+   "R3 a soft-failed email is not re-sent on a key repeat (accepted, plan R-11)",
+   "R4 cross-spawn via prisma CLI in inventory-api bun.lock",
+   "R5 src/test-support ships in the image (not imported)",
+   "L1, L3 owner decisions open; L2 future dates accepted"
+  ]
+ },
+ "isolation": "QE: own containers hw-qe4-pg (127.0.0.1:25440) and hw-qe4-minio (127.0.0.1:25900), own databases, buckets and ports (23001, 28181-28193, 25273-25282, each checked free), no dev ports bound, fake Resend, throwaway secrets, git archive; all removed. Security: read-only from git objects. Backend tests on inventory_test only",
+ "result": "Fix round for the eval FAIL: QE PASS at ccbf9dc7 (98/102 ACs, 4 pending-owner, 0 fail; AC-15.4 held under every attack, one notification and one email per turn) and security PASS WITH NOTES (L4, L5, L6, I3 closed; 0 critical/high/medium)",
+ "notes": [
+  "QE O-A: an email notify-api failed (201 emailStatus failed) is recorded as sent and never re-sent: spec question for the owner",
+  "QE O-B: a permanent refusal retries every 4 h with only a warning log",
+  "QE O-C: TRUNCATE asset CASCADE leaves asset_event, assignment and asset_year_figure rows (no FK to asset; asset is mutable)",
+  "Agent decisions in specs/20261006-hardware-inventory/decisions.md"
+ ],
+ "tokens": null,
+ "cost_usd": null,
+ "terse": false,
+ "control_run_id": null
+}

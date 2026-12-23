@@ -1,12 +1,13 @@
 ---
 spec: 20261006
 stage: security
-date: 2026-12-22
-revision: 2abe37ebb8410db7109d158f35428dc899a5675e
+date: 2026-12-23
+revision: ccbf9dc72d6ea78c6f138bd6c3387dbeb9cf3636
 scope: full
 verdict: PASS WITH NOTES
 trace_verdict: PASS
 supersedes: the 2026-10-08 review recorded in .forge/runs/2026-10-08T11-40-00Z-orchestrate-015-hardware-inventory.json (FAIL)
+rounds: round 1 at 2abe37eb (PASS WITH NOTES), round 2 at ccbf9dc7 (PASS WITH NOTES)
 ---
 
 # Security review: hardware inventory (OWASP Top 10, rigor production)
@@ -70,3 +71,51 @@ Scope: `inventory-api`, `inventory-ui`, the auth parts it depends on, the specs,
 **PASS WITH NOTES** — 0 critical · 0 high · 0 medium · 7 low · 6 info.
 
 Suggested follow-ups, in order: L2 (refuse future dates), L5 with I3 (idempotency key and scope check for reminders), L6 (TRUNCATE trigger migration), then the owner decisions on L1 and L3.
+
+
+# Round 2 (2026-12-23, at ccbf9dc72d6ea78c6f138bd6c3387dbeb9cf3636)
+
+Read from git objects, no tracked file changed, tests not run. Scope: the diff 2abe37eb..ccbf9dc7 (inventory-api, `auth/.env.example`) plus a spot-check that nothing else moved; the fiscal-year, ledger and assignment-route files are unchanged.
+
+**Verdict: PASS WITH NOTES.** 0 critical · 0 high · 0 medium · 5 low · 6 info. Nothing blocking.
+
+## Round-1 findings re-checked
+
+| Finding | Status | Evidence |
+|---|---|---|
+| L1 current fiscal year closable on any day (owner decision) | Unchanged, low | `fiscal-years/close.repo.ts:60` refuses only `year_in_future`; not in the diff |
+| L2 future and far-future dates accepted | Unchanged, low | `ledger/dispose.schemas.ts`, `assets/register.schemas.ts` not in the diff; no `date_in_future` rule |
+| L3 manager can assign to self (owner decision) | Unchanged, low | `assignments.routes.ts` not in the diff |
+| L4 office changes unaudited | **Closed** | migration `20261223100100`: `office_change` with UPDATE/DELETE triggers (`inventory_append_only`) and a BEFORE TRUNCATE guard; rows written in the office write's transaction (`offices.routes.ts` create and patch); PATCH diffs against the row read `FOR UPDATE`; only `actorUserId`, no email or name; FK to `office` `ON DELETE RESTRICT`, no FK on the actor |
+| L5 no idempotency key, retry forever | **Closed** (residuals R1–R3) | per-turn key, lease, back-off, clock moved after the push |
+| L6 TRUNCATE not blocked | **Closed** for the application; an operator-slip guard, not a privilege boundary | statement-level BEFORE TRUNCATE on the five tables, also fired on a cascaded child; see R5 |
+| L7 dependencies | **Half closed** | `exceljs` is a devDependency, imported only by `scripts/legacy/*.ts`, absent from the `--production` image; `cross-spawn@7.0.6` (prisma CLI, Windows-only) still in `bun.lock:238` (R4) |
+| I3 `auth/.env.example` | **Closed** | `inventory-api` entry reads `notifications.push emails.send` |
+
+## New code
+
+- **Idempotency key** (`lib/notify.ts`, `reminderCopy`): `reminder:<cuid>:<int>`, matches notify-api's `^[A-Za-z0-9._:-]+$` (`notify-api/src/system/notifications.schemas.ts:39-41`), about 40 of 200 characters; scoped by notify-api to the verified `sub` `system:inventory-api`, so no collision across assignments (cuid) or turns (integer), no suppression by another caller, and no user input in the key.
+- **Lease CAS** (`reminders.ts` `remind`): `updateMany` on status, `lastReminderAt`, `reminderCount` and `reminderClaimedAt` as read, so two attempts never both hold the lease; a tick and a forced send cannot push at once (loser `lost_race`, route 409); the clock and count move only in the transaction that writes the history event, guarded by `reminderClaimedAt = leaseAt`, and a slow push whose lease expired fails its recording while notify-api answers the other attempt's push as a repeat; a crash or failed history write leaves the clock unmoved and the retry reuses the key.
+- **Back-off**: 15 min, 1 h, then 4 h, set only by push or history failures, never by a user; capped, so automatic delivery is never suppressed indefinitely; forced send ignores and does not touch it; success resets it; logs `sent=N failed=N` and `error.name` only.
+- **Migrations**: `inventory_no_truncate()` is plpgsql, not SECURITY DEFINER, no search_path-dependent object, fixed message with `TG_TABLE_NAME`; `20261223100000` additive (three columns, non-negative CHECK); `office_change.changes` holds office names, entity values and an archived flag (business data).
+- **Error bodies**: `reminder_too_soon` and `reminder_not_sent` carry no row data; `retryAfterSeconds` is the only number.
+
+## Findings
+
+### Low
+- **R1 [A04]** A forced send that meets a live lease (`reminders.ts:99`, `lost_race`) answers 409 `reminder_too_soon` with `retryAfterSeconds: 0`; no duplicate, UX only. Fix: a distinct `reminder_in_progress` with the remaining lease as `retryAfterSeconds`.
+- **R2 [A04]** Lease and back-off times come from each replica's clock, not the database's; harmless at seconds of skew against a 5-minute lease, and a duplicate under large skew is still absorbed by the key. Optional: the database's `now()` in the CAS.
+- **R3 [A09]** A repeat of the key is answered 200 before any address lookup, so an attempt whose email failed softly is not re-emailed; delivered in-app. Accepted residual (plan R-11).
+- **R4 [A06]** `cross-spawn@7.0.6` remains in `inventory-api/bun.lock:238` (prisma CLI only); add inventory-api to the Prisma tooling bump.
+- **R5 [A05]** `src/test-support/dbCleanup.ts` (trigger disable and wipe through `$executeRawUnsafe`, constant table names) ships in the image because the Dockerfile copies all of `src`; no production module imports it, and reaching it needs code execution that already holds the owner role. Hardening: exclude `src/test-support` from the image; a non-owner runtime role.
+- L1, L2, L3 carried unchanged (owner decisions on L1 and L3 not yet recorded).
+
+### Info
+- I1 the key is per turn, not per attempt; a forced send between automatic turns shares the turn it becomes, and the next turn gets a new key — correct.
+- I2 `reminderFailures` grows without bound and is only surfaced through `reminderRetryAt`; harmless.
+- I3 `office_change.actorUserId` is a pseudonymous id without FK, retained for audit as the project's rule says.
+- I4 `nextReminderAt` reflects the back-off; nothing new leaks to its readers.
+- I5 env-doctor does not assert the `.env.example` scope; low value.
+- I6 round-1 info on access paths unchanged; the only guarded-route change is the office PATCH, whose scope checks are unchanged.
+
+**Round 2 verdict: PASS WITH NOTES** — 0 critical · 0 high · 0 medium · 5 low (R1–R5; L1–L3 carried) · 6 info.
