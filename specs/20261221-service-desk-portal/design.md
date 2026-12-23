@@ -10,6 +10,11 @@ Two surfaces: **P** (`desk-portal/`, new, for people outside wellD, often on a p
 `../20261221-service-desk/design.md`. It follows the plan as amended on 2026-12-23; `R-…` marks are
 the plan's corrections.
 
+**US-10 (the title guests see), amended 2026-12-23** (D50, D51, A28 to A32), is designed from the spec while the plan is being
+amended; what these screens need from the plan is listed under *Gaps*. **The title** below means a desk's own title, else the
+**default title** ("Service desk WellD" unless the deployment sets another). It replaces the fixed product name everywhere in
+this document.
+
 The portal keeps `@operai/ui` tokens, type and components, follows the system's light or dark
 preference (no theme toggle; the stylesheet does it, no script) and carries no Operai chrome and no
 link into Operai (AC-3.10). It serves its own fonts (D44) under a policy with no inline style or
@@ -133,6 +138,17 @@ P starts from the browser's language (`resolveLocale`: Italian or else English).
 switches in place: no reload, typed text and chosen files are kept, `<html lang>` and the stored
 choice are updated. W follows the suite as today.
 
+### US-10 The title guests see (W, then P)
+
+1. **Entry** the Desk card of a project with a desk: the **Title** section shows what guests see (W5). A new desk shows the
+   default (AC-10.2); activating asks for nothing.
+2. **Change** opens a dialog that says where the client reads the title, before anything is typed.
+3. **Save** sets, changes or, with the field empty, removes the desk's own title. The card shows the new value and confirms;
+   focus returns to **Change**.
+4. A refusal keeps the dialog and the typed text, except a card that is out of date, which closes it (W5).
+5. The guest sees it on the next page of that desk they open, or after a reload (AC-10.10, A32). Nothing is pushed, nothing
+   typed is lost, nobody is signed out.
+
 ### US-2 A guest from the CRM, and the access email (W)
 
 1. Desk card, **Add guest**: the dialog reads the client's contacts when it opens (AC-2.10).
@@ -147,8 +163,8 @@ choice are updated. W follows the suite as today.
 
 A closed or cancelled project keeps **Remove** (base AC-1.10, D39). Nothing else changes from the
 base design: **Add guest** stays, `aria-disabled` and described by the closed note; reactivate and
-change of assignee stay unavailable. The confirmation says the guest cannot be added back while the
-project stays closed.
+change of assignee stay unavailable, and so does the change of title (AC-10.6). The confirmation says the
+guest cannot be added back while the project stays closed.
 
 ### Ticket drawer (W)
 
@@ -157,14 +173,15 @@ confirmation says guests lose it too.
 
 ## Screens & states
 
-### Portal frame (all of P; AC-3.11)
+### Portal frame (all of P; AC-3.11, AC-10.7, AC-10.9)
 
 `PortalFrame` is the root route's component, and the root's pending, error and not-found views render
-**inside** it (a root error view that replaces the component would lose the name and the link).
+**inside** it (a root error view that replaces the component would lose the title and the link).
 
-- **Header** (`banner`): the product name **Service desk by wellD**, the same in both languages, never
-  truncated; the desk menu (only with two or more desks; with one, the h1 names it); the signed-in
-  address; language button; **Sign out**. Signed out: name and language button only.
+- **Header** (`banner`): **the title**, where the fixed product name was and in the same style: plain text, not a link, not a
+  heading, not a live region, the same in both languages; the desk menu (only with two or more desks; it and the h1 keep
+  naming desks by **project name**); the signed-in address; language button; **Sign out**. Signed out: title and language
+  button only.
 - **Main**: one `<main>`, `ToolLayout width="narrow"` (40rem) on every screen, so the width never
   jumps. h1 is the desk name on desk screens, otherwise the screen's name.
 - **Footer** (`contentinfo`), on every page and state, signed in or not: the link **Privacy notice** /
@@ -172,14 +189,53 @@ confirmation says guests lose it too.
   with a visually hidden "opens in a new tab". It is in the flow after the content (not fixed over
   it); the page is at least the window's height, so on a short page it sits at the bottom.
 - **Desk menu**: taller than the screen, it scrolls inside (R-G12).
-- **Starting** (`/me` pending): `SkeletonRows`. **`/me` failed** (network, 5xx): warning `Banner`
+- **Starting** (`/me` pending): `SkeletonRows` (title as in the table below). **`/me` failed** (network, 5xx): warning `Banner`
   with **Try again**. It never redirects to sign-in, which would read as being signed out.
 - **Unknown address**: `StatePanel` "Page not found", **Go to your desks**.
-- **Tab titles** hold no personal data and no ticket text: "Sign in · Service desk by wellD",
-  "Tickets · Service desk by wellD", "Ticket · Service desk by wellD".
+- **Tab titles** hold no personal data and no ticket text: "{screen} · {title}" with the screen names as today ("Sign in",
+  "Tickets", "New ticket", "Ticket"), so the screen stays readable when a long title is cut by the tab. No screen name on the
+  no-access view: the title alone. The title in the tab is the one in the header (table below).
 
-**Narrow widths (360 px, and 320 px reflow without sideways scroll):** the header wraps (name; desk
-menu; address, language, sign out), the address truncates with its full text in `title` and in the
+#### Which title, when
+
+A title is shown only once it is the right one: the portal never shows one that the next answer would replace.
+
+| What is on screen | Header | Tab |
+|---|---|---|
+| Sign-in page, both steps; any signed-out state | default, at once | "Sign in · {default}" |
+| `/me` not yet answered, at `/` or at a desk's or ticket's address; `/` on its way to the first desk | **no title**, one line of height kept | left as the HTML has it (the default) |
+| A desk's page (S4 to S7) for a desk `/me` lists: while its content loads, loaded, or failed (tickets cannot be shown, ticket not available) | that desk's title | "{screen} · {that title}" |
+| Desk not available, no access to any desk, page not found (also under a desk's address), `/me` could not be read | default | "{screen} · {default}" or the default |
+| Page brought back by Back or Forward, while `/me` is asked again | no title, as the address is hidden today | the default, the desk's title removed |
+| Signing in again over a form (S8) | unchanged: the desk's | unchanged |
+| A later read of `/me` fails with the page still shown | unchanged | unchanged |
+
+- The title comes from the **desk page actually shown**, never from the address alone: `/d/{listed desk}/no-such-page` is
+  "page not found" and shows the default.
+- Moving to another desk shows that desk's title at once (`/me` already holds it). The title changes under the guest only when
+  they move to another desk, lose access, or a manager changed it.
+- **A new title** (AC-10.10) arrives with `/me`: it is read on each entry to a desk's page (as today), and also on switching
+  between **Not done** and **Done** and on pressing **Edit**, which today read the tickets but not `/me`. Re-reading changes
+  no key and remounts nothing, so typed text and chosen files stay.
+- The HTML's own `<title>` is the deployment's default, so a sign-in tab never changes. On a reload of a desk's page the tab
+  goes from the default to "{screen} · {title}", as it goes today from no screen name to one. Nothing about a desk is kept in
+  browser storage to avoid this.
+
+#### Long titles, and a title like the project's name
+
+- The title wraps and is never truncated, clamped or scrolled (AC-10.3): it may break inside a word
+  (`overflow-wrap: anywhere`) and its box may shrink below that word's width (`min-w-0 max-w-full`). The header has no fixed
+  height and is not sticky, so it grows. Expected at 320 px: two or three lines for 60 characters, one unbroken word
+  included; more with text enlarged to 200 %, still with no sideways scroll. The desk menu and the address, language and
+  **Sign out** group drop to their own lines.
+- Written inside `<bdi>`, so that a title holding right-to-left text or direction marks does not reorder what is beside it,
+  and with `translate="no"`, so that a translating browser leaves it as written.
+- **Title equal or close to the project's name:** both are shown, unchanged (AC-10.7). Header (16 px) and h1 (20 px) stay in
+  their two rows. No comparison is made and nothing is hidden: any rule for "nearly the same" would sometimes hide a name the
+  guest needs. The manager is told the project's name is shown under the title (W5).
+
+**Narrow widths (360 px, and 320 px reflow without sideways scroll):** the header wraps (title, itself on
+several lines when long; desk menu; address, language, sign out), the address truncates with its full text in `title` and in the
 accessible text; the footer link stays, on its own line; tabs use `TabNav wrap`; page and form primary
 buttons are full width below 30rem, Primary above Cancel; long titles and addresses wrap
 (`overflow-wrap: anywhere`); attachment names are cut with an ellipsis by `AttachmentList`; dialogs use
@@ -405,7 +461,8 @@ reading the desk again does not drop it.
 ### W3 Desk card on a closed or cancelled project
 
 **Remove** shows on each row for a manager. **Add guest** stays as the base has it (`aria-disabled`,
-described by the closed note). `RemoveGuestDialog` uses the closed body. After removal, focus goes to
+described by the closed note), and so does **Change** in the Title section (W5). The title stays shown: guests of a closed
+project still read the desk under it (AC-5.9). `RemoveGuestDialog` uses the closed body. After removal, focus goes to
 the **Guests** heading, as after any removal. Loading, empty, failed and reader states are the base
 design's.
 
@@ -421,6 +478,59 @@ design's.
   R-G7). The guest is not named again here. Pictures in the text carry no mark (see Gaps).
 - Delete confirmation of a ticket adds "The desk's guests will no longer see it." (AC-6.8).
 - Loading, empty and error states of the drawer are unchanged.
+
+### W5 Desk card: Title (AC-10.2 to AC-10.6)
+
+A fourth section of the existing card, between **Default assignee** and **Guests**: above the list whose access email carries
+the title, leaving the two sections above where they are. Each setting of this card is a value with its own button and dialog,
+saved alone; the title follows. No inline form, so there is no half-typed, unsaved value on the project page.
+
+```
+Title                                                    [Change]
+Service desk WellD
+This desk has no title of its own, so this is the default.
+Guests see it on this desk's pages and on the access email.
+```
+
+- h4 **Title**; **Change** (`sm`, `aria-haspopup="dialog"`, accessible name "Change title"), for `may.manage` only.
+- The value is text, never an input: the title guests see, `wrap-anywhere`, in `<bdi>`.
+- Under it, `text-xs text-soft`: the default line only while the desk has no title of its own (this is what tells the default
+  from a typed value; a manager who types the default's words gets an own title, without that line, which then stays if the
+  deployment's default changes), then who sees it.
+
+| Card state | Title section |
+|---|---|
+| Manager, desk active | value, lines above, **Change** |
+| Manager, desk deactivated, project open | **Change** works (AC-10.6); the last line is "Guests do not see this desk while it is deactivated." |
+| Manager, project closed or cancelled | **Change** `aria-disabled`, described by the closed note; pressing does nothing (D-9) |
+| Reader (no manage-projects for the entity) | value and lines, no button (AC-10.5) |
+| No desk, internal project | no section (no desk, no title) |
+| Card loading, load failed, denied | the card's own states, unchanged; no section |
+| `DeskView` without `defaultTitle` (an older projects-api) | no section |
+
+**Dialog** "Change title" (`FormDialog`, mounted beside the card, ADR 20261118). Its description says who reads the title and
+where. One `Field` **Title**: `type="text"`, not required, prefilled with the desk's own title or **empty**, no placeholder
+(a placeholder in the box reads as a value), `autocomplete="off"`, focused on open. Its hint gives the limit and names the
+default that an empty field gives. **Save**, **Cancel**.
+
+- **No `maxLength` on the input:** it would cut a pasted title without a word (AC-10.4). The form checks instead.
+- Check on submit and on blur of a changed field, the server's rule exactly: control characters are tested on the raw value,
+  then the outer spaces are removed, then the length is counted as the server counts it (as for a guest's name today).
+- **Save** is disabled while the trimmed text equals the desk's own title, or both are empty. Enter then does nothing, as in
+  the assignee dialog. To empty an own title: clear the field, **Save**. There is no separate reset button.
+- Sends `title` (the trimmed text, or `null` when empty) with the card's version (`If-Match`).
+
+| Dialog state | Shows |
+|---|---|
+| Over 60 characters | field error naming the count, focus on the field, text kept, nothing sent |
+| A control character (a pasted tab; see Gaps for line breaks) | field error, as above |
+| Server refuses the title (`validation_failed`) | the same field, "This title could not be accepted…", text kept |
+| Saving | fields disabled, **Saving…**, dialog not dismissible |
+| Success | dialog closes, card shows the answer, `Saved` "Title saved." or "Title removed. Guests see the default title."; focus on **Change** |
+| Card out of date (409 `version_conflict`, 428) | as every change of this card: dialog closes, `StaleWriteBanner` with **Reload**; nothing changed. The typed text is not kept; after reload the card shows the title as it now is |
+| `project_not_open` | the card's existing message in the dialog, **Save** blocked; on close the card and project are read again, focus on **Status** |
+| `forbidden`, `out_of_scope`, authorisation unavailable | the card's existing sentences, in the dialog, text kept |
+| Network, other 5xx | the request's message in the dialog, text kept, **Save** again. If the first save had in fact happened, the retry meets the out-of-date case and the reload shows it |
 
 ## Component inventory
 
@@ -444,6 +554,8 @@ desk-portal bundles it itself (`link:`), with the `./rich-text` entry, `tokens.c
 | Loading, empty, error | reuse `SkeletonRows`, `VisuallyHidden`, `StatePanel`, `Banner`, `Spinner` |
 | Dates, locale | reuse `formatDate`, `resolveLocale`, `catalogGaps` |
 | Portal header, `<main>`, footer with the privacy link, skip link | **NEW** `desk-portal` `PortalFrame`: every existing frame belongs to the shell and is Operai chrome (AC-3.10) |
+| The title in the header and the tab (US-10) | change `PortalFrame`, `useTabTitle` and `index.html` in `desk-portal`; utilities only, no library change |
+| Title section and its dialog (W5) | reuse `Button`, `FormDialog`, `Field`, `Saved`, `StaleWriteBanner`, `Banner` and `useDeskWrite`, inside `DeskCard.tsx`, the shape of the Default assignee section. **Nothing new** |
 | Email and code steps | **NEW** `desk-portal` `SignInSteps`: no sign-in component in the library (Operai's is server-rendered by `auth`); used by S1/S2 and S8 |
 | New and edit form | **NEW** `desk-portal` `TicketForm`: composition of the library fields, one form for S6 and S7 |
 | Switching language in place | **NEW** `desk-portal` strings context: `selectStrings` resolves once at load and a reload would lose typed text |
@@ -462,9 +574,11 @@ from these catalogs. Errors are held as codes, so a language switch retranslates
 
 ### Portal
 
+US-10 adds no portal string. The product name leaves the catalog: the default title, "Service desk WellD", is a deployment
+setting, the same in both languages, and a desk's own title comes from the server, shown as written.
+
 | English | Italiano |
 |---|---|
-| Service desk by wellD (not translated) | Service desk by wellD |
 | Privacy notice | Informativa sulla privacy |
 | (opens in a new tab) | (si apre in una nuova scheda) |
 | Skip to content | Vai al contenuto |
@@ -579,8 +693,8 @@ Library labels, the wording projects-ui already uses for task descriptions:
 
 | Key (`strings/desk.ts`) | English | Italiano |
 |---|---|---|
-| `status.closedActiveNote` (changed) | This project is closed or cancelled. Guests can be removed but not added, the default assignee cannot be changed, and the desk can be deactivated. | Questo progetto è chiuso o annullato. Gli ospiti si possono rimuovere ma non aggiungere, l’assegnatario predefinito non si può cambiare e il desk si può disattivare. |
-| `status.closedInactiveNote` (changed) | This project is closed or cancelled. The desk cannot be reactivated. Guests can still be removed. | Questo progetto è chiuso o annullato. Il desk non si può riattivare. Gli ospiti si possono ancora rimuovere. |
+| `status.closedActiveNote` (changed) | This project is closed or cancelled. Guests can be removed but not added, the default assignee and the title cannot be changed, and the desk can be deactivated. | Questo progetto è chiuso o annullato. Gli ospiti si possono rimuovere ma non aggiungere, l’assegnatario predefinito e il titolo non si possono cambiare e il desk si può disattivare. |
+| `status.closedInactiveNote` (changed) | This project is closed or cancelled. The desk cannot be reactivated, and the default assignee and the title cannot be changed. Guests can still be removed. | Questo progetto è chiuso o annullato. Il desk non si può riattivare, e l’assegnatario predefinito e il titolo non si possono cambiare. Gli ospiti si possono ancora rimuovere. |
 | `closed.announce` (changed) | This project is closed or cancelled. You can still remove guests and deactivate the desk. | Questo progetto è chiuso o annullato. Puoi ancora rimuovere ospiti e disattivare il desk. |
 | `errors.projectClosedChange` (changed) | This project was closed or cancelled, so this change was not made. You can still remove guests and deactivate the desk. | Questo progetto è stato chiuso o annullato, quindi la modifica non è stata fatta. Puoi ancora rimuovere ospiti e disattivare il desk. |
 | `removeDialog.body` (changed) | They lose access to this desk at their next request. Their tickets stay on the project, unchanged. You can add the address again. | Perdono l'accesso a questo desk alla prossima richiesta. I loro ticket restano sul progetto, invariati. Puoi aggiungere di nuovo l'indirizzo. |
@@ -598,6 +712,20 @@ Library labels, the wording projects-ui already uses for task descriptions:
 | `saved.guestAddedSent` | Guest added. Access email sent. | Ospite aggiunto. Email di accesso inviata. |
 | `accessEmail.failed` | {label} was added, but the access email could not be sent. Remove and add them again to retry. | {label}: ospite aggiunto, ma non è stato possibile inviare l'email di accesso. Per riprovare, rimuovilo e aggiungilo di nuovo. |
 | `accessEmail.skipped` | {label} was added. No access email was sent: email is not set up. | {label}: ospite aggiunto. Nessuna email di accesso inviata: l'email non è configurata. |
+| `title.title` / `change` / `changeFor` | Title / Change / Change title | Titolo / Cambia / Cambia il titolo |
+| `title.isDefault` | This desk has no title of its own, so this is the default. | Questo desk non ha un titolo proprio, quindi vale quello predefinito. |
+| `title.seen` | Guests see it on this desk's pages and on the access email. | Gli ospiti lo vedono nelle pagine di questo desk e nell'email di accesso. |
+| `title.unseen` | Guests do not see this desk while it is deactivated. | Finché il desk è disattivato, gli ospiti non lo vedono. |
+| `titleDialog.title` | Change title | Cambia il titolo |
+| `titleDialog.where` | The client's people read this title, so write only what they may read. Guests see it at the top of this desk's pages, in the browser tab and on the access email (sender name, header and footer). The sign-in page and the email with the code always show the default title. Emails already sent do not change. | Questo titolo lo leggono le persone del cliente: scrivi solo ciò che possono leggere. Gli ospiti lo vedono in cima alle pagine di questo desk, nella scheda del browser e nell'email di accesso (nome del mittente, intestazione e piè di pagina). La pagina di accesso e l'email con il codice mostrano sempre il titolo predefinito. Le email già inviate non cambiano. |
+| `titleDialog.label` | Title | Titolo |
+| `titleDialog.hint` | Up to 60 characters, shown as written in both languages. The project's name already appears under it in the portal. Leave it empty to use the default, “{default}”. | Massimo 60 caratteri, mostrati come li scrivi in entrambe le lingue. Nel portale, sotto, compare già il nome del progetto. Lascia vuoto per usare il titolo predefinito, “{default}”. |
+| `titleDialog.submit` / `busy` | Save / Saving… | Salva / Salvataggio… |
+| `titleDialog.tooLong` | The title can have at most 60 characters. This one has {n}. | Il titolo può avere al massimo 60 caratteri. Questo ne ha {n}. |
+| `titleDialog.badCharacter` | The title holds a character that cannot be used, such as a tab or a line break. Type it again. | Il titolo contiene un carattere non ammesso, come una tabulazione o un a capo. Riscrivilo. |
+| `titleDialog.refused` | This title could not be accepted. It can have up to 60 characters, with no tabs or line breaks. | Il titolo non è stato accettato. Può avere fino a 60 caratteri, senza tabulazioni né a capo. |
+| `saved.title` | Title saved. | Titolo salvato. |
+| `saved.titleRemoved` | Title removed. Guests see the default title. | Titolo rimosso. Gli ospiti vedono il titolo predefinito. |
 | tasks: `ticket.guestsSee` | The desk's guests see this ticket's title, description and files. | Gli ospiti del desk vedono titolo, descrizione e file di questo ticket. |
 | tasks: `ticket.fromGuest` | From a guest | Da un ospite |
 | tasks: `ticket.deleteNote` | The desk's guests will no longer see it. | Gli ospiti del desk non lo vedranno più. |
@@ -609,7 +737,7 @@ alone; reduced motion comes from the tokens.
 
 | Screen | Keyboard and focus | Semantics and announcements | Contrast, size, reflow |
 |---|---|---|---|
-| Frame | skip link first; order: desk menu, language, sign out, main, privacy link; route change focuses the screen's h1 or h2 | `banner`, one `main`, `contentinfo`; the privacy link says it opens a new tab; `<html lang>` follows the switch; the language button carries `lang` of the language it names | targets 24 px or more; no sideways scroll at 320 px or 200% zoom |
+| Frame | skip link first; order: desk menu, language, sign out, main, privacy link (the title is not focusable); route change focuses the screen's h1 or h2 | `banner`, one `main`, `contentinfo`; the title is plain text in the banner, in `<bdi>`, not a heading and not announced when it changes; the privacy link says it opens a new tab; `<html lang>` follows the switch; the language button carries `lang` of the language it names | targets 24 px or more; no sideways scroll at 320 px or 200% zoom, a 60-character unbroken title included |
 | S1, S2 | Enter submits; on step change focus the step's first field; on failure focus the code field with its text selected | `Field` labels, `aria-invalid`, error linked by description; "new code sent" polite, failures assertive | one single code input, not eight boxes; paste allowed |
 | S3 | heading focused on arrival | `StatePanel` alert | as frame |
 | Desk menu | menu-button pattern: Enter/Space/arrows open, Escape returns to trigger; choosing navigates (nothing changes on arrow movement) | current desk `aria-current`; trigger name includes the current desk | a list longer than the screen scrolls and focus brings the item into view |
@@ -620,6 +748,7 @@ alone; reduced motion comes from the tokens.
 | W1 | order: contact, email, name, Add; Enter and Escape as the W1 table | combobox roles; polite result count; "filled from contact" and "no address" announced | hint and error text in token text colours |
 | W2 | focus on the new entry's label after close (base) | `sent` polite; `failed`/`skipped` polite persistent `Banner` with a dismiss button | tone plus words plus icon |
 | W3 | focus on the Guests heading after removal | Remove named "Remove {label}" | unchanged |
+| W5 | **Change** follows the assignee's in tab order; dialog focus on the field; Enter saves, Escape closes; focus returns to **Change**; on a closed project the button stays reachable | h4 "Title"; button "Change title" (holds its visible label); the dialog is described by the where-it-appears text, the field by its hint and error; `aria-invalid`; `Saved` polite; disabled button described by the closed note | `text-soft` lines; a long title wraps in the card |
 | W4 | note is not focusable | "From a guest" is part of the file row's text; the form hint is linked to the description field | `text-soft` |
 
 ## Traceability
@@ -627,28 +756,68 @@ alone; reduced motion comes from the tokens.
 | AC | Where |
 |---|---|
 | 1.7, 2.5, 2.6, 2.8 | US-3 step 8, S3, S4; 2.8 needs no UI of its own |
-| 2.4 | W2 (the email itself is notify-api's) |
+| 2.4 | W2 (the email itself, title included, is notify-api's) |
 | 2.10–2.13 | W1; 2.13's refusals are the dialog's |
 | 2.14 | no UI: the list simply does not change |
 | 3.1–3.5 | S1, S2 |
 | 3.6, 3.7 | US-3 steps 6, 7; S8 |
 | 3.8, 3.9 | desk menu; S3 |
 | 3.10 | portal frame |
-| 3.11 | portal frame: name in the header and footer privacy link on every page and state, signed in or not, narrow widths included; S1, S2, S3, S4–S7, not found, loading, failed |
+| 3.11 | portal frame: title in the header (left empty only while it is not yet known) and footer privacy link on every page and state, signed in or not, narrow widths included; S1, S2, S3, S4–S7, not found, loading, failed |
+| 10.1 | no UI (deployment setting): the default on the sign-in page, W5's default line and dialog hint |
+| 10.2 | W5: section, default line, nothing asked on activation |
+| 10.3 | W5 dialog (trim, empty); frame § Long titles |
+| 10.4 | W5 check and refusal states; title as text, never a link (frame) |
+| 10.5 | W5 reader and out-of-date rows |
+| 10.6 | W5 closed and deactivated rows; W3 |
+| 10.7 | frame § Which title, when; desk menu and h1 unchanged |
+| 10.8 | no screen (notify-api); W5 says so to the manager |
+| 10.9 | frame § Which title, when (sign-in, no access, not available, not found, failed) |
+| 10.10 | frame § Which title, when: the re-reads of `/me` |
+| 10.11 | frame § Which title, when (signed out, restored page); nothing kept in storage |
 | 4.1–4.5, 6.7, 6.8 | S4, S5, W4 |
 | 5.1–5.3, 5.8 | S6 (no state control anywhere) |
 | 5.4 | no UI (server assigns) |
 | 5.5–5.7, 5.9, 5.10 | S5, S7, US-5 closed project |
 | base 1.10 (D39) | W3 |
-| 8.1 | Copy. 8.2 is the emails: no screen |
+| 8.1 | Copy. 8.2 is the emails: no screen; the title is not translated |
 
 Beyond the criteria, each small and removable: owner and "you" on list rows; the visibility line on
 S6 and in the colleague's ticket form; "I already have a code"; the unsaved-changes and
-changed-meanwhile confirms; **Leave them out** and the confirm before editing with files outstanding.
+changed-meanwhile confirms; **Leave them out** and the confirm before editing with files outstanding; for US-10, the extra
+`/me` reads on switching tab and on **Edit**, and `translate="no"` on the title.
 
 ## Gaps
 
 No design decision waits on the user: G1 to G14 are decided and worked in above. What remains:
+
+**US-10: what these screens need from the plan**
+
+- `DeskView` answers `title` (own, or `null`) and `defaultTitle`; the desk `PATCH` takes `title` (a string, or `null`), with
+  `If-Match`. A refused title is `validation_failed`.
+- Each desk of `/me` and `verify` answers the title guests see, resolved by the server. No answer to a request without a session
+  holds a desk's own title (AC-10.11). Where the member is absent (an older server), the portal shows its default.
+- The portal knows the default title **without asking a server**: the sign-in page and the "could not be loaded" page show it
+  when the server cannot answer, and at first paint. Assumed: a build setting of `desk-portal` (also filling the HTML
+  `<title>`), held equal to the server's by `env-doctor`.
+- The client's length and control-character rule is the server's one, as for a guest's name.
+
+**US-10: where the spec does not hold to the letter**
+
+- **AC-3.11, "every page shows a title".** Until `/me` answers on a desk's address, none is shown: showing the default there
+  would swap it for the desk's on every reload.
+- **AC-10.2, "the Desk card has an optional field".** The card shows the value; the field is in its **Change** dialog, as for
+  the card's other settings.
+- **AC-10.4, a line break.** A one-line input cannot hold one: the browser removes it or turns it into a space when pasted,
+  so the screen never gets to refuse it. The refusal is the server's, for any other caller. A tab is refused on screen.
+- **AC-10.3 and AC-10.4, "any other characters".** A title made only of invisible characters (a zero-width space) is not
+  empty: it is saved and the header and card show nothing. Refusing it needs a spec change.
+- **AC-10.9, "a page that could not be loaded".** Read as: the portal does not know which desk. A desk's page whose tickets
+  fail to load keeps the desk's title, or it would swap back on **Try again**. A page that breaks while drawing keeps what
+  the header had.
+- **AC-10.11.** Two places still hold a title after the session: the browser's history, which records the tab titles that
+  AC-10.7 asks for, and a page left open under S8 when the session ran out. Neither gives it to anyone who had not already
+  been shown it on that browser; a shared computer is the case to know.
 
 **Go-live, management (not a design question)**
 
