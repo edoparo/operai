@@ -477,7 +477,7 @@ from these catalogs. Errors are held as codes, so a language switch retranslates
 | Enter a valid email address. | Inserisci un indirizzo email valido. |
 | Send code / Sending… | Invia il codice / Invio… |
 | I already have a code | Ho già un codice |
-| If {email} has access to a service desk, we have sent it a code. It is valid for 10 minutes. | Se {email} ha accesso a un service desk, le abbiamo mandato un codice. È valido per 10 minuti. |
+| If {email} has access to a service desk, we have sent it a code. It is valid for 10 minutes. | Se {email} ha accesso a un service desk, abbiamo mandato un codice a quell’indirizzo. È valido per 10 minuti. |
 | Code | Codice |
 | 8 digits. Only the newest code works; after 5 wrong tries it stops working. | 8 cifre. Vale solo il codice più recente; dopo 5 tentativi errati smette di funzionare. |
 | Enter the 8 digits of the code. | Inserisci le 8 cifre del codice. |
