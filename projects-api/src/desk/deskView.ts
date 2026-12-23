@@ -2,7 +2,7 @@
  * The desk as the manager routes answer it (specs/20261221-service-desk plan § API contracts `DeskView`; AC-1.1, AC-1.6).
  *
  * `defaultAssignee.onProject` is `true`, `false`, or `null` when an attached team's members could not be read: unknown is not
- * nobody (specs/20261126-teams D3), so the card warns of `false` only. The guests are the CURRENT entries (not removed, not
+ * nobody (specs/20261126-teams D3), so the card says "no longer on the project" of `false` only. The guests are the CURRENT entries (not removed, not
  * erased), by label. An address is personal data of a non-employee: it is in this answer for `projects:access` holders (the
  * task view's own audience) and in no log line, error body or example (ADR 20261221-a-guests-identity-lives-only-in-projects-api-…).
  */
@@ -29,23 +29,41 @@ export const deskInclude = {
 
 export type DeskRow = Prisma.ServiceDeskGetPayload<{ include: typeof deskInclude }>;
 
+const teamIdsOf = (project: OnProjectFacts): string[] => project.attachedTeams.map((team) => team.teamId);
+
+/** `true`/`false` when the project's rows and `teams` settle whether `userId` is on it, `null` when a team is not known. */
+function standingGiven(project: OnProjectFacts, userId: string, teams: Parameters<typeof onProjectKnown>[1]): boolean | null {
+  const known = onProjectKnown(
+    {
+      projectManagerId: project.projectManagerId,
+      memberIds: project.members.map((m) => m.userId),
+      attachedTeamIds: teamIdsOf(project),
+    },
+    teams,
+  );
+  if (known.ids.includes(userId)) return true;
+  return known.complete ? false : null;
+}
+
 /**
  * Whether `userId` is on the project: `true`/`false` when that is known, `null` when an attached team's members could not be
  * read and the person is not among those known (the teams plan's D3). Reads teams by the decisions' cached path (D2), once, and
  * not at all for a project without an attached team. A decision (activation, a change of default assignee) refuses on `null`.
  */
 export async function standingOnProject(project: OnProjectFacts, userId: string): Promise<boolean | null> {
-  const attachedTeamIds = project.attachedTeams.map((team) => team.teamId);
+  const attachedTeamIds = teamIdsOf(project);
   const read = attachedTeamIds.length === 0 ? null : await teamReader.cached(attachedTeamIds);
-  const known = onProjectKnown(
-    { projectManagerId: project.projectManagerId, memberIds: project.members.map((m) => m.userId), attachedTeamIds },
-    read === null ? new Map() : read.teams,
-  );
-  if (known.ids.includes(userId)) return true;
-  return known.complete ? false : null;
+  return standingGiven(project, userId, read === null ? new Map() : read.teams);
 }
 
-const GuestEntrySchema = z.object({
+/**
+ * The same, from the project's own rows alone: no team is read, so on a project with an attached team anyone but the manager
+ * and the listed members is `null`. For a deactivation, which makes no outbound call for the desk (AC-1.8).
+ */
+export const standingWithoutTeams = (project: OnProjectFacts, userId: string): boolean | null =>
+  standingGiven(project, userId, new Map());
+
+export const GuestEntrySchema = z.object({
   guestId: z.string(),
   email: z.string(),
   name: z.string().nullable(),

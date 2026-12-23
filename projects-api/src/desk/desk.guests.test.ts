@@ -101,6 +101,7 @@ describe("POST /projects/{id}/desk/guests (AC-2.1)", () => {
     const res = await add(project.id, { email: "tess@client.test", name: "Tess Guest" });
     expect(res.status).toBe(201);
     expect(res.headers.get("ETag")).toBe('"2"');
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
     expect(Object.keys(res.json).sort()).toEqual(["entry", "version"]);
     expect(res.json.version).toBe(2);
     expect(res.json.entry).toMatchObject({ email: "tess@client.test", name: "Tess Guest" });
@@ -498,6 +499,7 @@ describe("DELETE /projects/{id}/desk/guests/{guestId} (AC-2.7)", () => {
     const res = await remove(project.id, guest.id);
     expect(res.status).toBe(200);
     expect(res.headers.get("ETag")).toBe('"2"');
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
     expect(res.json).toEqual({ version: 2 });
     const [entryAfter] = await entriesOf(desk.id);
     expect(entryAfter!.removedAt).toBeInstanceOf(Date);
