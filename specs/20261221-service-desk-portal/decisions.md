@@ -300,3 +300,16 @@ The user allowed the change of the production templates. They hold references an
 - reinterpretation: for **Save**, a value the rule refuses is compared as typed, not as a parsed title — why: pressing Save must still say why it is refused — where: `projects-ui/src/components/DeskCard.tsx`
 - default: routine — choice of test cases, README wording (2)
 - known limit, accepted by the main loop: a title made only of a few rare signs is judged wrongly (Arabic number signs such as U+0600 count as nothing to see; U+16FE4, U+1D159, U+13441, U+13442 and noncharacters count as seen) — why: one more list in two places for a title nobody types; beside any other character the title is kept as typed
+
+## T31 · frontend-dev · 2026-12-23
+- reinterpretation: "no title until `/me` has answered" also holds on `/sign-in` and in the hand-over after signing in — why: the design's own rule, no title that the next answer would replace — where: `desk-portal/src/lib/title.ts`
+- reinterpretation: a restored page whose `/me` then fails shows the default, not an empty header — where: `title.ts`
+- assumption: an answer of `/title` that fails, is 404 or is not a non-blank string counts as unanswered and is asked again with the next `/me`; one after 5 s is ignored — where: `title.ts`, `SessionProvider.tsx`
+- default: `/me` is read when **Edit** is pressed, before the confirm about files still outstanding, so an ended session or a lost desk is found there and not only on saving — where: `TicketPage.tsx`
+- scope: a restored sign-in page stayed "checking" for ever; now it does not — where: `SessionProvider.tsx`
+- scope: the fake API of the tests answers `/title`, and one assertion of `TicketPage.test.tsx` ignores that call
+- default: routine — names, fixture shapes
+- known limit: if the frame itself failed to draw only once a title had arrived, the error view, which draws the frame again, would fail for ever; seen only with a failure put there on purpose, and nothing the server sends causes it
+- a run of the suite that never ended was one of the deliberate breaks, badly made; nothing in the code loops
+- not seen: a real restore from the browser's Back cache (the event was sent by hand), Safari, a screen reader
+- found, outside this task: with two desks or more, enlarged text and a long project name, the desk menu (T18) makes the page scroll sideways at 320 and 360 px: T34
