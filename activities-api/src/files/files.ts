@@ -12,6 +12,7 @@ import { z } from "@hono/zod-openapi";
 import { db } from "../lib/db";
 import type { Prisma } from "../lib/generated/prisma/client";
 import { PersonRefSchema } from "../lib/http";
+import type { OptionalPeople } from "../lib/people";
 import { ProblemError, unprocessable } from "../lib/problem";
 import { requireStorage, storageOrNull } from "../lib/storage";
 
@@ -28,7 +29,10 @@ export const FileSchema = z.object({
   fileName: z.string(),
   contentType: z.string(),
   sizeBytes: z.number().int(),
-  uploadedBy: PersonRefSchema,
+  /** The colleague who uploaded it; null when a guest did (specs/20261221-service-desk-portal). */
+  uploadedBy: PersonRefSchema.nullable(),
+  /** A guest uploaded it. Which guest is never said here: the ticket's owner is the only guest a view names. */
+  uploadedByGuest: z.boolean(),
   createdAt: z.string(),
 });
 
@@ -36,19 +40,20 @@ export const FileSchema = z.object({
 export const storedFiles = {
   where: { status: "stored" },
   orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-  select: { id: true, kind: true, fileName: true, contentType: true, sizeBytes: true, uploadedByUserId: true, createdAt: true },
+  select: { id: true, kind: true, fileName: true, contentType: true, sizeBytes: true, uploadedByUserId: true, uploadedByGuestId: true, createdAt: true },
 } satisfies Prisma.Activity$filesArgs;
 
 export type StoredFileRow = Prisma.ActivityFileGetPayload<{ select: (typeof storedFiles)["select"] }>;
 
-export function toFileView(row: StoredFileRow, person: (id: string) => z.infer<typeof PersonRefSchema>) {
+export function toFileView(row: StoredFileRow, maybe: OptionalPeople) {
   return {
     id: row.id,
     kind: row.kind,
     fileName: row.fileName,
     contentType: row.contentType,
     sizeBytes: row.sizeBytes,
-    uploadedBy: person(row.uploadedByUserId),
+    uploadedBy: maybe(row.uploadedByUserId),
+    uploadedByGuest: row.uploadedByGuestId !== null,
     createdAt: row.createdAt.toISOString(),
   };
 }

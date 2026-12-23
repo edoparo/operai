@@ -52,7 +52,8 @@ export const ActivitySchema = z.object({
   project: z.object({ id: z.string(), name: z.string().nullable() }).nullable(),
   contact: z.object({ id: z.string(), name: z.string().nullable() }).nullable(),
   deal: z.object({ id: z.string(), title: z.string().nullable() }).nullable(),
-  author: PersonRefSchema,
+  /** Null on a ticket a guest or an application opened (specs/20261221-service-desk-portal): no colleague wrote it. */
+  author: PersonRefSchema.nullable(),
   /** The wellD colleagues who took part, besides the author and the assignee (US-8, specs/20261110-activities US-5). */
   participants: z.array(PersonRefSchema),
   /** The Meetings meeting this activity mirrors (specs/20261104-meetings US-14), or null. */
@@ -191,7 +192,7 @@ export async function toViews(
       project: host.entityType === "project" ? ref : null,
       contact: row.contactId ? { id: row.contactId, name: contact?.label ?? null } : null,
       deal: row.dealId ? { id: row.dealId, title: deal?.label ?? null } : null,
-      author: person(row.authorUserId),
+      author: maybe(row.authorUserId),
       participants: row.participants.map((participant) => person(participant.userId)),
       // `scheduled`: planned in Operai ("Scheduled by ... for ..."); `cancelled`: the row stays and shows "Cancelled" (specs/20261126-meeting-scheduling AC-6.4, AC-6.5).
       meeting:
@@ -224,7 +225,7 @@ export async function toViews(
               })),
               blocked: row.blockedBy.some(({ blocker }) => blocker.completedAt === null),
               description: hidden ? null : ((row.description as Record<string, unknown> | null) ?? null),
-              files: hidden ? [] : row.files.map((file) => toFileView(file, person)),
+              files: hidden ? [] : row.files.map((file) => toFileView(file, maybe)),
             }
           : null,
       ticket: row.ticketGuestId ? ticketOf(row.ticketGuestId, guest, ticketOwner) : null,
