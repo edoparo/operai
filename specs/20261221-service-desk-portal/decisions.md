@@ -268,3 +268,13 @@ The user allowed the change of the production templates. They hold references an
   - an empty body on create or edit answers 400 but logs an `[uncaught]` stack with a fixed message, as the sign-in routes already do;
   - `PATCH {}` is accepted and only moves the ticket's update time.
 - for T23: every write needs `Content-Type: application/json`, those with no body too; the limits are per guest and in memory, so a fresh guest per run; uploads need the bucket to accept the portal's origin
+
+## T28 · backend-dev · 2026-12-23
+- reinterpretation: the sender name also drops half surrogate pairs — why: the receiver does not rely on the sender's rule, and half a pair is no character — where: `notify-api/src/channels/senderName.ts`
+- assumption: "exactly one address" in `RESEND_FROM` means one `@` with something on both sides and no space, control character, bracket, comma, semicolon, colon, quote or backslash; anything else (a quoted local part too) sends without the title, with one log line per send — why: the plan does not define it — where: `senderName.ts`
+- default: `data.title` also refuses NUL, beyond the plan's 1 to 120 — why: every free text of this service does — where: `notify-api/src/system/emails.schemas.ts`
+- default: a title of direction characters only leaves header and footer empty and the sender as the bare address — why: the plan says an invisible title shows as nothing (open question to the user) — where: `emailTemplates.ts`, `senderName.ts`
+- default: routine — helper names and test placement (2)
+- drift, corrected in the plan: encoded words (`=?…?=`) passed the plan's five replacements; `=` before `?` is now replaced too
+- for the security review to judge: text typed by a colleague is part of the `from` of every guest email; no mail program and not Resend itself was tried with it (R26, two real sends at go-live)
+- for T30: `title` is a non-empty string or is left out; `null` or `""` is a 400 and that email is not sent
