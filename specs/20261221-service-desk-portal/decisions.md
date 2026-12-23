@@ -31,3 +31,11 @@ It is drift: amend the spec/plan and re-sync tasks — do not quietly edit the c
 - default: `DESK_PORTAL_URL` blank counts as absent, with a warning at start — where: `notify-api/src/lib/env.ts`
 - scope: the test pinning the template policy table lists the two new entries — where: `emails.idempotency.test.ts`
 - default: routine — clipping of the desk's name, test database guard, README and OpenAPI wording (4)
+
+## T4 · backend-dev · 2026-12-23
+- scope: half a surrogate pair in any description string is refused, although the plan lists only size, NUL and depth — why: Postgres cannot store it, so it would be a 500 — where: `activities-api/src/files/editorDoc.ts`
+- assumption: the same mark twice on one node is refused — why: the editor never writes it, and thousands of repeats would nest that deep when drawn — where: `editorDoc.ts`
+- assumption: every attribute the editor declares is required (`null` allowed where the plan says so, absent not) — why: the editor always writes them — where: `editorDoc.ts`, affects T5
+- default: an empty `content` or `marks` list is accepted where zero is allowed — where: `editorDoc.ts`
+- default: routine — test layout and fixture content (1)
+- found, not fixed (outside this feature): on the colleagues' own routes, a description nested thousands deep or holding half a surrogate pair would likely answer 500 instead of 400 — where: `activities-api/src/files/description.ts`
