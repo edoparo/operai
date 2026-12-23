@@ -4338,7 +4338,7 @@ One push to `main` redeploys every connected Railway service in no fixed order, 
 |---|---|---|
 | 1 | `auth` knows the scope `desk-tickets.write`, and nothing that needs a new variable | 1 |
 | 2 | `notify-api`, `activities-api`, `projects-api`, `projects-ui` and the shared library | 2 to 5 |
-| 3 | `desk-portal` (only once the app has its pages) | 6 |
+| 3 | `desk-portal` | 6 |
 
 ### What a person sets in production, in this order
 

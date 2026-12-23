@@ -325,3 +325,11 @@ The user allowed the change of the production templates. They hold references an
 - scope: the margin of "a code still works just before 10 minutes" went from 5 s to 30 s — why: the same weakness with the real clock as the guest-limit test, which was repaired — where: `portal.signIn.test.ts`
 - default: routine — expectations gained `title`, one test renamed (2)
 - known: `projects-api/bunfig.toml` asks for a 10 s test timeout, but the timeouts seen under load were 5 s; not touched
+
+## T24 · devops · 2026-12-23
+- reinterpretation: both "only spaces" sentences of `desk.routes.ts` changed, the comment and the API description — why: false in the same way
+- scope: a `teams:read` row added to the scope table beside `desk-tickets.write` — why: the list of projects-api's eight scopes named one the table did not have — where: `auth/README.md`
+- scope: `.changeset/service-desk-base.md` left as it is — why: the record of the base; the new one says that a closed project's desk "now also takes the removal of a guest" (D39)
+- default: the portal's detail is in `desk-portal/README.md`, the title rules and variables in `projects-api/README.md`; AGENTS.md keeps what a code change must know
+- by the main loop: three wordings (AGENTS.md's title row, a comment of `deskApi.ts`, a row of `infra/README.md` that no longer waits for the portal's pages)
+- known: the rule "something can be seen" is in two files (projects-api, projects-ui) outside `scripts/check-shared-copies.ts`; the two are held by the same list of cases

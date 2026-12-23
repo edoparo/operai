@@ -948,7 +948,7 @@ The authoritative glossary is `.claude/context/glossary.md` § Service desk.
 | `ticket owner` | The guest who opened a ticket, or on whose behalf it was opened; shown in the task's drawer with the host's word on them: listed, removed, erased or unknown |
 | `default assignee` | The person on the project to whom a desk assigns every ticket a guest or an application opens; may leave the project, then shown as no longer on it |
 | `portal` | The guest's pages (desks, a desk's tickets, one ticket), the app `desk-portal`; never Operai's own screens |
-| `title` (of a desk) / `default title` | The name guests see on the portal and its emails: the desk's own, else the default ("Service desk WellD" unless the deployment sets another); never translated, never "Operai" |
+| `title` (of a desk) / `default title` | The name guests see on the portal and its emails: the desk's own, else the default ("Service desk WellD" unless the deployment sets another); never translated |
 | `desk name` | The project's name, as guests see it |
 | `sign-in code` / `guest session` | The 8-digit code emailed to a guest (10 minutes, once, 5 wrong attempts) and the 24-hour session it opens; never an Operai session |
 | `former guest` / `declared file` | What a ticket shows as owner once its guest is erased / a file named when a ticket is opened and uploaded after, accepted for 1 hour whatever the ticket's state |
