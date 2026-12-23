@@ -1,19 +1,20 @@
 /**
  * The desk-ticket path (specs/20261221-service-desk-portal; plan § "the desk-ticket path", P5, P9): how a ticket a guest or an
- * application opens reaches activities-api. The portal calls it, and so does the webhook (specs/20261221-service-desk-webhook).
+ * application opens reaches activities-api, and how a guest reads one. The portal calls it, and so does the webhook
+ * (specs/20261221-service-desk-webhook).
  *
  * projects-api decides WHO (session or key, entry, desk active, project state): the caller has decided it before calling in
  * here. activities-api enforces WHAT on `/system/v1/desk-tickets/*`, reached as `system:projects-api` (scope
  * `desk-tickets.write`) with a 10 s deadline per send.
  *
  *   - `PUT` is sent once more, same id and body, when no complete answer arrived: it creates or replays (R-N2). An answer,
- *     whatever its status, is never retried.
+ *     whatever its status, is never retried. A read is sent once: when it fails it is an error, never an empty answer.
  *   - `desk_unconfigured` states that nothing was written; `tickets_unavailable` that the write may have happened, so a
  *     refused token after a lost send is the second, never the first.
  *   - A refusal the plan names passes on with its code and at most `field`, `allowed`, `max`, `maxBytes`: never
  *     activities-api's own words.
  *   - Nothing here logs or repeats a title, a description, a guest id, a token or an answer's body: a log line holds the
- *     ticket id, an HTTP status or an error's name.
+ *     ticket or project id, an HTTP status or an error's name.
  */
 
 import { z } from "@hono/zod-openapi";
@@ -82,6 +83,14 @@ const UploadSchema = z.object({
 });
 const CreatedSchema = z.object({ ticket: SysTicketSchema, uploads: z.array(UploadSchema) });
 
+// A list's row, a page of them and a download link.
+const SysSummarySchema = SysTicketSchema.omit({ description: true, files: true });
+const PageSchema = z.object({ items: z.array(SysSummarySchema), nextCursor: z.string().nullable() });
+const LinkSchema = z.object({ url: z.string(), expiresAt: z.string() });
+
+export type SysTicketSummary = z.infer<typeof SysSummarySchema>;
+export type SysPage = z.infer<typeof PageSchema>;
+export type DownloadLink = z.infer<typeof LinkSchema>;
 export type SysFile = z.infer<typeof SysFileSchema>;
 export type SysTicket = z.infer<typeof SysTicketSchema>;
 export type Upload = z.infer<typeof UploadSchema>;
@@ -152,6 +161,11 @@ const EXTRAS: Readonly<Record<string, z.ZodTypeAny>> = {
   maxBytes: z.number(),
 };
 
+/** One body for every way of not finding a ticket or a file, whoever finds it out (AC-4.5). */
+const NOT_FOUND = { ticket_not_found: "Ticket not found", file_not_found: "File not found" } as const;
+const notFound = (code: keyof typeof NOT_FOUND): ProblemError =>
+  new ProblemError({ status: 404, code, detail: NOT_FOUND[code] });
+
 function passedOn(status: number, code: string, body: Record<string, unknown>): ProblemError {
   const extras: Record<string, unknown> = {};
   for (const [name, shape] of Object.entries(EXTRAS)) {
@@ -179,11 +193,11 @@ const jsonOf = (text: string): unknown => {
 };
 
 /** One send. It rejects only when no complete answer arrived: the deadline passed or the connection broke. */
-async function sendOnce(url: string, token: string, payload: string): Promise<Answer> {
+async function sendOnce(method: "GET" | "PUT", url: string, token: string, payload?: string): Promise<Answer> {
   const res = await fetch(url, {
-    method: "PUT",
-    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: payload,
+    method,
+    headers: { Authorization: `Bearer ${token}`, ...(payload === undefined ? {} : { "Content-Type": "application/json" }) },
+    ...(payload === undefined ? {} : { body: payload }),
     signal: AbortSignal.timeout(settings.timeoutMs),
     // The request carries the service credential: a redirect would replay it to another host.
     redirect: "manual",
@@ -191,17 +205,116 @@ async function sendOnce(url: string, token: string, payload: string): Promise<An
   return { status: res.status, text: await res.text() };
 }
 
-/** Creates the ticket, or replays its creation (R-G4): the same id and content answers the ticket with `created: false`. */
-export async function openDeskTicket(desk: TicketDesk, input: NewDeskTicket): Promise<OpenedDeskTicket> {
+interface Peer {
+  readonly baseUrl: string;
+  readonly tokens: ServiceTokenProvider;
+}
+
+function peerOrRefuse(): Peer {
   const { baseUrl, tokens } = settings;
   if (!baseUrl || !tokens) throw unconfigured();
+  return { baseUrl, tokens };
+}
+
+/** `about` names the call in a log line: an id, never anything typed. */
+async function tokenOrRefuse(tokens: ServiceTokenProvider, about: string): Promise<string> {
+  try {
+    return await tokens.getToken();
+  } catch (error) {
+    // A `ServiceTokenError` names an HTTP status only; anything else is logged by its name, its message may carry a header.
+    const reason = error instanceof ServiceTokenError ? error.message : errorName(error);
+    console.error(`[desk] no service token for ${about}: ${reason}`);
+    throw unavailable();
+  }
+}
+
+/**
+ * What an answer that is no success is to the caller. `lost` says that an earlier send of the same write got no answer, so
+ * that nothing may be stated about what was written.
+ */
+function refusalOf(answer: Answer, peer: Peer, token: string, about: string, lost: boolean): ProblemError {
+  const { status } = answer;
+  if (status === 401) {
+    // The token's scope is not granted (yet): forgotten, so the next request mints one that may hold it.
+    peer.tokens.invalidate(token);
+    console.error(`[desk] activities-api refused the service token for ${about}`);
+    return lost ? unavailable() : unconfigured();
+  }
+  const body = jsonOf(answer.text);
+  const refusal = (typeof body === "object" && body !== null ? body : {}) as Record<string, unknown>;
+  const { code } = refusal;
+  if (status === 503 && (code === "storage_unconfigured" || code === "storage_unavailable")) return storageUnavailable();
+  if (status >= 400 && status < 500 && typeof code === "string" && PASSED_ON.has(code)) {
+    if (code === "ticket_not_found" || code === "file_not_found") return notFound(code);
+    return passedOn(status, code, refusal);
+  }
+  console.error(`[desk] activities-api answered HTTP ${status} for ${about}`);
+  return unavailable();
+}
+
+// ─── Reading ─────────────────────────────────────────────────────────────────
+
+/** An id any ticket or file may have. Anything else is not asked about: it could also change the address that is asked. */
+const RECORD_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** One GET of `/system/v1/desk-tickets<path>`, in `schema`'s shape, or a refusal. */
+async function readFrom<T>(path: string, query: URLSearchParams, schema: z.ZodType<T>, about: string): Promise<T> {
+  const peer = peerOrRefuse();
+  const token = await tokenOrRefuse(peer.tokens, about);
+  let answer: Answer;
+  try {
+    answer = await sendOnce("GET", `${peer.baseUrl}/system/v1/desk-tickets${path}?${query}`, token);
+  } catch (error) {
+    console.error(`[desk] no answer from activities-api for ${about} (${errorName(error)})`);
+    throw unavailable();
+  }
+  if (answer.status !== 200) throw refusalOf(answer, peer, token, about, false);
+  const parsed = schema.safeParse(jsonOf(answer.text));
+  if (parsed.success) return parsed.data;
+  console.error(`[desk] activities-api answered HTTP 200 in another shape for ${about}`);
+  throw unavailable();
+}
+
+export interface DeskTicketPage {
+  /** `open` is every ticket that is not done; absent is all of them. */
+  readonly state?: "open" | "done" | undefined;
+  readonly cursor?: string | undefined;
+  readonly limit: number;
+}
+
+/** A page of a project's tickets, newest first. */
+export async function listDeskTickets(projectId: string, page: DeskTicketPage): Promise<SysPage> {
+  const query = new URLSearchParams({ projectId, limit: String(page.limit) });
+  if (page.state !== undefined) query.set("state", page.state);
+  if (page.cursor !== undefined) query.set("cursor", page.cursor);
+  return readFrom("", query, PageSchema, `the tickets of project=${projectId}`);
+}
+
+/** One ticket of the project, or 404 `ticket_not_found`. */
+export async function readDeskTicket(projectId: string, ticketId: string): Promise<SysTicket> {
+  if (!RECORD_ID.test(ticketId)) throw notFound("ticket_not_found");
+  return readFrom(`/${ticketId}`, new URLSearchParams({ projectId }), SysTicketSchema, `ticket=${ticketId}`);
+}
+
+/** A short-lived link to a stored file of a ticket of the project. */
+export async function deskTicketFileLink(projectId: string, ticketId: string, fileId: string): Promise<DownloadLink> {
+  if (!RECORD_ID.test(ticketId)) throw notFound("ticket_not_found");
+  if (!RECORD_ID.test(fileId)) throw notFound("file_not_found");
+  return readFrom(`/${ticketId}/files/${fileId}/url`, new URLSearchParams({ projectId }), LinkSchema, `ticket=${ticketId}`);
+}
+
+// ─── Opening ─────────────────────────────────────────────────────────────────
+
+/** Creates the ticket, or replays its creation (R-G4): the same id and content answers the ticket with `created: false`. */
+export async function openDeskTicket(desk: TicketDesk, input: NewDeskTicket): Promise<OpenedDeskTicket> {
+  const peer = peerOrRefuse();
 
   const id = input.ticketId ?? crypto.randomUUID();
   const project = await withoutGuestData(() => db.project.findUnique({ where: { id: desk.projectId }, select: { name: true } }));
   // A desk holds a RESTRICT key on its project.
   if (!project) throw new Error("the desk's project is gone");
 
-  const url = `${baseUrl}/system/v1/desk-tickets/${encodeURIComponent(id)}`;
+  const url = `${peer.baseUrl}/system/v1/desk-tickets/${encodeURIComponent(id)}`;
   // Serialized once: the second send is byte for byte the first.
   const payload = JSON.stringify({
     projectId: desk.projectId,
@@ -213,48 +326,28 @@ export async function openDeskTicket(desk: TicketDesk, input: NewDeskTicket): Pr
     files: input.files?.map(({ fileId, kind, name, type, size }) => ({ fileId, kind, name, type, size })),
   });
 
-  let token: string;
-  try {
-    token = await tokens.getToken();
-  } catch (error) {
-    // A `ServiceTokenError` names an HTTP status only; anything else is logged by its name, its message may carry a header.
-    const reason = error instanceof ServiceTokenError ? error.message : errorName(error);
-    console.error(`[desk] no service token for ticket=${id}: ${reason}`);
-    throw unavailable();
-  }
+  const about = `ticket=${id}`;
+  const token = await tokenOrRefuse(peer.tokens, about);
 
   let answer: Answer;
   let lost = false;
   try {
-    answer = await sendOnce(url, token, payload);
+    answer = await sendOnce("PUT", url, token, payload);
   } catch (error) {
     lost = true;
-    console.warn(`[desk] no answer from activities-api for ticket=${id} (${errorName(error)}), sending once more`);
+    console.warn(`[desk] no answer from activities-api for ${about} (${errorName(error)}), sending once more`);
     try {
-      answer = await sendOnce(url, token, payload);
+      answer = await sendOnce("PUT", url, token, payload);
     } catch (again) {
-      console.error(`[desk] no answer from activities-api for ticket=${id} (${errorName(again)})`);
+      console.error(`[desk] no answer from activities-api for ${about} (${errorName(again)})`);
       throw unavailable();
     }
   }
 
   const { status } = answer;
-  const body = jsonOf(answer.text);
-
-  if (status === 200 || status === 201) {
-    const parsed = CreatedSchema.safeParse(body);
-    if (parsed.success) return { ...parsed.data, created: status === 201 };
-  } else if (status === 401) {
-    // The token's scope is not granted (yet): forgotten, so the next request mints one that may hold it.
-    tokens.invalidate(token);
-    console.error(`[desk] activities-api refused the service token for ticket=${id}`);
-    throw lost ? unavailable() : unconfigured();
-  } else {
-    const refusal = (typeof body === "object" && body !== null ? body : {}) as Record<string, unknown>;
-    const { code } = refusal;
-    if (status === 503 && (code === "storage_unconfigured" || code === "storage_unavailable")) throw storageUnavailable();
-    if (status >= 400 && status < 500 && typeof code === "string" && PASSED_ON.has(code)) throw passedOn(status, code, refusal);
-  }
-  console.error(`[desk] activities-api answered HTTP ${status} for ticket=${id}`);
+  if (status !== 200 && status !== 201) throw refusalOf(answer, peer, token, about, lost);
+  const parsed = CreatedSchema.safeParse(jsonOf(answer.text));
+  if (parsed.success) return { ...parsed.data, created: status === 201 };
+  console.error(`[desk] activities-api answered HTTP ${status} for ${about}`);
   throw unavailable();
 }
