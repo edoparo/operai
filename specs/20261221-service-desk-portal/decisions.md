@@ -11,3 +11,8 @@ It is drift: amend the spec/plan and re-sync tasks — do not quietly edit the c
 - default: an upload link held 45 s or more is renewed before use — why: links last 60 s — where: design.md § Flows, US-5
 - default: files that failed to upload can be left out, and editing with files outstanding asks first — where: design.md S5, S7
 - default: the guest-visibility hint also shows when a colleague creates a ticket for a guest — where: design.md W4
+
+## T1 · backend-dev · 2026-12-23
+- reinterpretation: read and edited the tracked template `auth/.env.example` although the brief said never to touch an env file — why: the task names it and tests require it to match the documented scopes; it holds placeholders only — where: `auth/.env.example`
+- reinterpretation: the commit names Claude Sonnet 5.6 as co-author, not the model the brief named — why: it is the model that wrote it — where: T1's commit
+- default: routine — order of the scope in the list, test file name (2)
