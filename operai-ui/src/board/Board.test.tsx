@@ -262,8 +262,8 @@ describe('a bounded board (AC-6.9 to AC-6.11)', () => {
   })
 })
 
-describe('tokens.css: the bounded list (design S11, D36)', () => {
-  const css = readFileSync(resolve(__dirname, '../styles/tokens.css'), 'utf8')
+describe('tokens.core.css: the bounded list (design S11, D36)', () => {
+  const css = readFileSync(resolve(__dirname, '../styles/tokens.core.css'), 'utf8')
   const body = (selector: string) => {
     const start = css.indexOf(`${selector} {`)
     expect(start, selector).toBeGreaterThanOrEqual(0)
