@@ -251,7 +251,10 @@ The page's `useDesk` holds the `DeskView` and its `version`. Every desk write se
 version from its answer: `PATCH` answers the view; `POST …/guests` answers `{entry, version}` and `DELETE …/guests/{id}`
 answers `{version}` (D33). The card applies the answer **locally** (append the entry, drop the entry, replace the view) and stores
 the version, so a second write from the same page (for example Add guest, then Change default assignee) carries a current
-`If-Match` without an extra `GET`. A `409 version_conflict | 428` still means someone else wrote in between: `StaleWriteBanner`,
+`If-Match` without an extra `GET`. If a guest write answers a version more than one ahead of the card's, a colleague changed the
+desk in between: the card shows the guest change, keeps its own version and reads the desk again in place (plan P11). A
+deactivation's answer can say `onProject: null` because it reads no team: the card keeps what it already knew of the same person
+and never shows the "Could not check" warning for it. A `409 version_conflict | 428` still means someone else wrote in between: `StaleWriteBanner`,
 Reload re-reads in place. Only two answers still force a read: `404 guest_not_listed` (no version in it) and
 `409 desk_inactive`. If the hosting plan ships without the version in the guest answers, the fallback is one `GET` after
 each guest write; no screen changes.
@@ -316,8 +319,8 @@ the desk resource (D-3); the card gets `desk`, `project`, `canManage`.
 3. **Guests**: heading with a soft count ("3 guests"), **Add guest** (manager). The list (`<ul>`): each entry label in
    `font-medium` (name, else email), the email under it in `text-xs text-soft` when named (D-1), **Remove** (`ghost`, `sm`,
    `aria-label` "Remove {label}", manager). More than 10 entries: the first 10 and **Show all (n)** / **Show fewer**
-   (`aria-expanded`, `aria-controls`), the `AttachedTeams` pattern. Empty: "No guests yet. Add the email addresses of the
-   client's people."
+   (`aria-expanded`, `aria-controls`), the `AttachedTeams` pattern. Empty: a `StatePanel` (level 4), "No guests yet" with "Add
+   the email addresses of the client's people."; a reader and a closed project have their own words (§ Copy).
 
 **Closed or cancelled project, existing desk (D32).** The card is read-only except Deactivate. The server refuses Reactivate,
 Change default assignee, Add entry and Remove entry there (AC-1.10) and accepts Deactivate (AC-1.11), so the controls follow
@@ -327,7 +330,8 @@ button repeated on every list row would add dead tab stops with the same reason,
 (a cancelled project never reopens). The closed note replaces the earlier "takes no new tickets" line (no AC says that). Its
 wording depends on the desk: active ("can only be deactivated: its guests and default assignee cannot be changed") or
 deactivated ("cannot be changed or reactivated"). It is the `aria-describedby` target of the disabled controls. The guest list
-gets no extra caption; an empty list reads "No guests on the list." instead of inviting the reader to add some.
+gets no extra caption; an empty list reads "No guests on the list" and says why none can be added, instead of inviting the reader to
+add some.
 
 **Reader (no `project:manage` for the entity).** Same content, **no buttons at all** (Activate, Deactivate, Change, Add, Remove,
 Choose another person all absent, never disabled): the page's read-only banner says why (AC-1.3). A reader still sees the closed
@@ -635,7 +639,7 @@ Italian uses the suite's own words (task = attività, guest = ospite, ticket sta
 | `desk.assignee.off.bodyClosed` | The desk keeps them as its default assignee. It cannot be changed while the project is closed or cancelled. | Il desk li mantiene come assegnatario predefinito. Non si può cambiare finché il progetto è chiuso o annullato. |
 | `desk.assignee.off.action` | Choose another person | Scegli un’altra persona |
 | `desk.assignee.unknown.title(name)` | Could not check whether {name} is on the project | Impossibile verificare se {name} è sul progetto |
-| `desk.assignee.unknown.body` | The people on the project could not be read just now. Nothing was changed. | Le persone del progetto non si sono potute leggere in questo momento. Non è stato modificato nulla. |
+| `desk.assignee.unknown.body` | The people on the project could not be read just now. | Le persone del progetto non si sono potute leggere in questo momento. |
 | `desk.changeDialog.title / submit / busy` | Change default assignee / Save / Saving… | Cambia l’assegnatario predefinito / Salva / Salvataggio… |
 | `desk.changeDialog.hint` | Tickets already open keep their assignee. | I ticket già aperti mantengono il loro assegnatario. |
 | `desk.changeDialog.current(name)` | Currently {name}, who is no longer on the project. | Attualmente {name}, che non è più sul progetto. |
@@ -643,8 +647,9 @@ Italian uses the suite's own words (task = attività, guest = ospite, ticket sta
 | `desk.picker.label / hint` | Default assignee / The person every ticket a guest or an application opens is assigned to. | Assegnatario predefinito / La persona a cui è assegnato ogni ticket aperto da un ospite o da un'applicazione. |
 | `desk.picker.nobody` | Nobody is on this project yet. Add the project manager or team members first. | Nessuno è ancora sul progetto. Aggiungi prima il project manager o i membri del team. |
 | `desk.guests.title / count(n)` | Guests / 1 guest · {n} guests | Ospiti / 1 ospite · {n} ospiti |
-| `desk.guests.empty` | No guests yet. Add the email addresses of the client's people. | Ancora nessun ospite. Aggiungi gli indirizzi email delle persone del cliente. |
-| `desk.guests.emptyClosed` | No guests on the list. | Nessun ospite nella lista. |
+| `desk.guests.empty.manager.title / body` | No guests yet / Add the email addresses of the client's people. | Ancora nessun ospite / Aggiungi gli indirizzi email delle persone del cliente. |
+| `desk.guests.empty.reader.title / body` | No guests on the list / Someone who manages this project can add them. | Nessun ospite nella lista / Può aggiungerli chi gestisce questo progetto. |
+| `desk.guests.empty.closed.title / body` | No guests on the list / Guests cannot be added while the project is closed or cancelled. | Nessun ospite nella lista / Non si possono aggiungere ospiti finché il progetto è chiuso o annullato. |
 | `desk.guests.add` / `addInactive` | Add guest / Reactivate the service desk to add guests. | Aggiungi ospite / Riattiva il service desk per aggiungere ospiti. |
 | `desk.guests.remove(label)` | Remove {label} | Rimuovi {label} |
 | `desk.guests.showAll(n)` / `showFewer` | Show all ({n}) / Show fewer | Mostra tutti ({n}) / Mostra meno |

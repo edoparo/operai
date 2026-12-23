@@ -51,6 +51,10 @@ Decision ledger: `ledger.md`
 > above the Tasks card; the sections below it are the Meetings card and the purchase order or terms
 > card, and AC-6.9 now says so. Re-approved by the user on 2026-12-22. D38 (2026-12-22, user)
 > narrows AC-6.12 and AC-6.13 to a moved card the lane has loaded.
+>
+> **Addition 2026-12-23 (code review, no change of behaviour).** AC-1.12 states what a deactivated
+> desk refuses to its manager. The plan decided it (P12, R-N3) and the code does it, but no criterion
+> said so. Acceptance criteria: 26 to 27.
 
 ## Problem
 
@@ -117,6 +121,9 @@ project's client can send their requests there.
   and nothing changes (D32).
 - AC-1.11 Given a closed or cancelled project with an active desk, when a manager deactivates the
   desk, then the desk is deactivated (D32).
+- AC-1.12 Given a deactivated desk, when someone adds an entry to its list or opens a ticket for one
+  of its guests, then the action is refused and nothing changes; on a project neither closed nor
+  cancelled, an entry can still be removed.
 
 Deactivating a desk is its manager's action (AC-1.3); what a deactivated desk does to its guests
 (AC-1.7) is a portal criterion.
