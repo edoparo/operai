@@ -168,6 +168,12 @@ describe("DESK_DEFAULT_TITLE, the optional default title (specs/20261221-service
     }
   });
 
+  it("is exactly \"Service desk WellD\" when nothing in the value can be seen (D52)", () => {
+    for (const value of ["\u200B", " \u3164 \u2800 ", "\u00AD\u200E\u202E", "\u200B".repeat(61)]) {
+      expect({ value, title: titleOf(value) }).toEqual({ value, title: "Service desk WellD" });
+    }
+  });
+
   it("is what the deployment sets, without its outer spaces, up to 60 characters", () => {
     expect(titleOf("  Acme  Help  ")).toBe("Acme  Help");
     expect(titleOf("🙂".repeat(60))).toBe("🙂".repeat(60));

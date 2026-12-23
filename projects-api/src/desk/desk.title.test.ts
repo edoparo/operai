@@ -104,7 +104,8 @@ describe("PATCH sets, changes and empties the title (AC-10.2, AC-10.3)", () => {
     expect(await db.serviceDeskEntry.findMany({ where: { deskId: desk.id } })).toEqual(entries);
   });
 
-  it.each([null, "", "  "])("%j leaves the desk with no title of its own", async (title) => {
+  // The last four hold nothing that can be seen (D52); the whole list of cases is deskTitle.test.ts's.
+  it.each([null, "", "  ", "\u200B", " \u3164 \u2800 ", "\u00AD\u200E\u202E", "\u200B".repeat(61)])("%j leaves the desk with no title of its own", async (title) => {
     const { project } = await seedDesk();
     const res = await patch(project.id, { title }, "pmCh", 1);
     expect(res.status).toBe(200);

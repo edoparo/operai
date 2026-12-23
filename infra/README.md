@@ -4357,7 +4357,7 @@ Values are never written in the repository. Railway variables are unmanaged in `
 | 9 | Before the first guest | people | The go-live items below are closed. Until then the portal is not opened and no guest is added | |
 
 **Optional, at any time:** `DESK_DEFAULT_TITLE` on `projects-api`, only if wellD wants the default title guests see to be other than "Service desk WellD"
-(US-10). Not a secret, and no other service or app holds it, so env-doctor has nothing to compare. Absent, empty or only spaces means "Service desk WellD". At most
+(US-10). Not a secret, and no other service or app holds it, so env-doctor has nothing to compare. Absent, empty or with nothing that can be seen (only spaces or invisible characters) means "Service desk WellD". At most
 60 characters, with no line break or other control character (a trailing newline pasted with the value counts): a wrong value and the new deployment does not start,
 names the variable without printing the value, and Railway keeps the old one serving.
 

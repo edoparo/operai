@@ -353,6 +353,48 @@ describe('W5: the dialog (AC-10.2, AC-10.3)', () => {
     expect(save().disabled).toBe(false)
   })
 
+  it('cannot save, on a desk with no title, what holds nothing that can be seen (D52); Enter does nothing', async () => {
+    install()
+    await renderCard()
+    open()
+    for (const text of ['\u200B', ' \u3164 \u2800 ', '\u00AD\u200E\u202E', '\u200B'.repeat(61)]) {
+      type(text)
+      expect({ text, disabled: save().disabled }).toEqual({ text, disabled: true })
+      enter()
+      fireEvent.blur(field())
+      expect(field().getAttribute('aria-invalid')).toBeNull()
+    }
+    expect(writes()).toHaveLength(0)
+    expect(dialog()).not.toBeNull()
+    type('\u200Ba')
+    expect(save().disabled).toBe(false)
+  })
+
+  it('removes the own title when the field holds only what cannot be seen: null is sent (D52)', async () => {
+    server.desk = deskView({ title: 'Acme help' })
+    install()
+    await renderCard()
+    open()
+    type(' \u200B\u3164 ')
+    expect(save().disabled).toBe(false)
+    press()
+    await screen.findByText('Title removed. Guests see the default title.')
+    expect(writes()[0]?.body).toEqual({ title: null })
+    expect(value().textContent).toBe(DEFAULT)
+  })
+
+  it('takes an invisible character added to the desk’s title as a change, and sends it as typed', async () => {
+    server.desk = deskView({ title: 'Acme help' })
+    install()
+    await renderCard()
+    open()
+    type('Acme\u200B help')
+    expect(save().disabled).toBe(false)
+    press()
+    await screen.findByText('Title saved.')
+    expect(writes()[0]?.body).toEqual({ title: 'Acme\u200B help' })
+  })
+
   it('sends the trimmed title with the card’s version, shows the answer, says so and returns focus to Change', async () => {
     install()
     await renderCard()

@@ -118,7 +118,7 @@ or `DESK_CODE_PEPPER`, and with `ENABLE_TEST_AUTH` on. Set the three before depl
 | `ACTIVITIES_INTERNAL_URL` | `http://localhost:8087` | required in production; activities-api's base URL, for a desk's tickets (`/system/v1/desk-tickets/*`, scope `desk-tickets.write`). Needs the service credential. Unset: the routes that open or change a ticket answer 503 `desk_unconfigured` |
 | `DESK_PORTAL_URL` | `http://localhost:5188` | required in production; the guests' portal, an exact origin (no path, no trailing slash): https, or http on localhost. notify-api takes the same value |
 | `DESK_CODE_PEPPER` | `openssl rand -base64 32` | **secret**, required in production; base64 of at least 32 bytes, keys the hash of a guest's sign-in code |
-| `DESK_DEFAULT_TITLE` | unset | optional, also in production; the default title guests see (below). Absent, empty or only spaces: `Service desk WellD`. A value the title rule refuses stops the start, naming the variable and the rule, never the value. No other service holds it |
+| `DESK_DEFAULT_TITLE` | unset | optional, also in production; the default title guests see (below). Absent, empty or with nothing that can be seen (only spaces or invisible characters): `Service desk WellD`. A value the title rule refuses stops the start, naming the variable and the rule, never the value. No other service holds it |
 | `ENABLE_TEST_AUTH` | unset | `true` lets `POST /test/desk-session` sign a guest in without a code, for the e2e. Refused at start in production |
 | `ESTIMAI_INTERNAL_URL` | `http://localhost:8080` | optional; estimai-api's base URL. Unset: taking a `fixed_price` deal that has an estimate answers 503 `estimai_unconfigured` |
 | `NOTIFY_INTERNAL_URL` | `http://localhost:8081` | optional; notify-api's base URL. The ops-manager's notification after a take is pushed here as `system:projects-api`. Unset, or without the service credential: no push, no failure (best effort) |
@@ -130,12 +130,14 @@ The title is the name guests see at the top of the portal and on their emails: a
 has one, else the default, `DESK_DEFAULT_TITLE`. `GET /projects/{id}/desk` answers both, `title`
 (`null` = none of its own) and `defaultTitle`. `PATCH` takes `title?: string | null` under the same
 rules as every other change of a desk (`project:manage` for the project's entity, `If-Match`, no
-change on a closed or cancelled project); `null`, `""` or only spaces removes it. Activation takes no
-title.
+change on a closed or cancelled project); `null`, `""` or a title in which nothing can be seen removes
+it. Activation takes no title.
 
 One rule (`src/desk/deskTitle.ts`) reads the variable and the `PATCH`: no control character, line
-break or line separator anywhere; outer spaces removed; at most 60 characters, counted as Unicode
-code points. Nothing is cut or rewritten. A refused `PATCH` is 400 `validation_failed` with
+break or line separator anywhere; outer spaces removed; a title in which nothing can be seen (only
+spaces, zero-width or direction characters, soft hyphens, fillers, blank Braille cells) counts as
+empty; at most 60 characters, counted as Unicode code points. Nothing is cut or rewritten: one visible
+character keeps the title as typed, its invisible ones included. A refused `PATCH` is 400 `validation_failed` with
 `field: "title"`. The database holds `NULL` or 1 to 60 characters.
 
 crm-api and estimai-api also need `SERVICE_AUDIENCE` (auth's value) to accept the credential, and

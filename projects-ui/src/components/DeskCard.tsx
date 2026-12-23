@@ -207,9 +207,11 @@ function titleProblem(parsed: ParsedDeskTitle): string | null {
 
 /**
  * TitleDialog — the title the desk's guests see (specs/20261221-service-desk-portal AC-10.2 to AC-10.6, design W5): one field,
- * prefilled with the desk's own title, empty when it has none. An emptied field removes it. The input has no `maxLength`, which
+ * prefilled with the desk's own title, empty when it has none. A field emptied, or left with nothing that can be seen (D52),
+ * removes it. The input has no `maxLength`, which
  * would cut a pasted title without a word (AC-10.4): the server's rule is checked here, on submit and on leaving a changed
- * field, and the server decides again. Save is unavailable while it would change nothing.
+ * field, and the server decides again. Save is unavailable while it would change nothing: the title that would be sent is the
+ * one the desk has. A value the rule refuses is compared as typed, so that pressing Save says why.
  */
 function TitleDialog({
   project,
@@ -232,7 +234,7 @@ function TitleDialog({
   const { fieldsRef, focusRefused } = useRefusedFieldFocus()
   const write = useDeskWrite({ onClosedRefused })
   const parsed = parseDeskTitle(text)
-  const canSubmit = (text.trim() || null) !== own && !write.blocked
+  const canSubmit = (parsed.ok ? parsed.title : text.trim() || null) !== own && !write.blocked
 
   const refuse = (message: string | null) => {
     setFieldError(message)

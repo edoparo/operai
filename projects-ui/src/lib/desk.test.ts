@@ -108,6 +108,80 @@ describe('the desk after a write that answers it whole (AC-1.6)', () => {
   })
 })
 
+// D52, the cases of "nothing to see". The same list, character for character, in projects-api/src/desk/deskTitle.test.ts and
+// projects-ui/src/lib/desk.test.ts: the server and the dialog must give the same result. Change both together.
+const UNSEEN = [
+  '\u200B', // zero-width space
+  '\u200C', // zero-width non-joiner
+  '\u200D', // zero-width joiner
+  '\u2060', // word joiner
+  '\u00AD', // soft hyphen
+  '\u034F', // combining grapheme joiner
+  '\u061C', // Arabic letter mark
+  '\u200E', // left-to-right mark
+  '\u200F', // right-to-left mark
+  '\u202A', // embedding
+  '\u202B', // embedding
+  '\u202C', // pop
+  '\u202D', // override
+  '\u202E', // override
+  '\u2066', // isolate
+  '\u2067', // isolate
+  '\u2068', // isolate
+  '\u2069', // pop isolate
+  '\u115F', // Hangul filler
+  '\u1160', // Hangul filler
+  '\u3164', // Hangul filler
+  '\uFFA0', // Hangul filler
+  '\u2800', // blank Braille cell
+  '\u180E', // Mongolian vowel separator
+  '\uFE0F', // variation selector
+  '\u{E0041}', // tag character
+  '\uFFF9', // annotation anchor: a format character, not default-ignorable
+]
+const NOTHING_TO_SEE = [
+  ...UNSEEN,
+  UNSEEN.join(''),
+  '\u200B\u200E\u00AD',
+  '  \u200B  \u2800 \u3164  ',
+  '\u200B \u200B',
+  '\uFEFF',
+  '\u200B'.repeat(61),
+  '\u2800 '.repeat(61),
+  '\u{E0041}'.repeat(200),
+]
+/** One visible character beside invisible ones: a title, kept as typed. */
+const SEEN_TITLES = [
+  ...UNSEEN.flatMap((c) => [`a${c}`, `${c}a`, `${c}a${c}`]),
+  'a',
+  '.',
+  '\u{1F642}', // an emoji alone
+  '\u{1F469}\u200D\u{1F4BB}', // a joined emoji
+  '\u2764\uFE0F', // an emoji with a variation selector
+  '\u2801', // a Braille cell with a dot
+  'a\u200B \u200Bb',
+]
+
+describe('nothing to see is no title, as on the server (AC-10.1, AC-10.3, D52)', () => {
+  it('is none for each invisible character, alone, together, between spaces and more than 60 of them', () => {
+    for (const raw of NOTHING_TO_SEE) {
+      expect({ raw, result: parseDeskTitle(raw) }).toEqual({ raw, result: { ok: true, title: null } })
+    }
+  })
+
+  it('keeps as typed a title with one visible character, invisible ones included', () => {
+    for (const raw of SEEN_TITLES) {
+      expect({ raw, result: parseDeskTitle(raw) }).toEqual({ raw, result: { ok: true, title: raw } })
+    }
+  })
+
+  it('counts the invisible characters of a title that can be seen', () => {
+    const longest = `a${'\u200B'.repeat(59)}`
+    expect(parseDeskTitle(longest)).toEqual({ ok: true, title: longest })
+    expect(parseDeskTitle(`${longest}\u200B`)).toEqual({ ok: false, reason: 'too_long', count: 61 })
+  })
+})
+
 describe('the title rule, the server’s (AC-10.3, AC-10.4)', () => {
   const CR = String.fromCharCode
 

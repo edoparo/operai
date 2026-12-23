@@ -89,8 +89,9 @@ const envSchema = z
     // SECRET: keys the HMAC of a guest's sign-in code. Required in production; never echoed.
     DESK_CODE_PEPPER: z.string().refine(isPepper, "DESK_CODE_PEPPER must be base64 of at least 32 bytes").optional(),
     // The title guests see where a desk has none of its own, and on the portal's and the emails' pages that are not a desk's
-    // (US-10, AC-10.1). Optional, not one of PRODUCTION_DESK_KEYS: absent, empty or only spaces means "Service desk WellD";
-    // a value the title rule refuses stops the start. Not shared with another service: notify-api is told it with each email.
+    // (US-10, AC-10.1). Optional, not one of PRODUCTION_DESK_KEYS: absent, empty or with nothing that can
+    // be seen (D52) means "Service desk WellD"; a value the title rule refuses stops the start. Not shared with another service:
+    // notify-api is told it with each email.
     DESK_DEFAULT_TITLE: z
       .string()
       .optional()
