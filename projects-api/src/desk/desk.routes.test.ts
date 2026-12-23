@@ -305,6 +305,38 @@ describe("PATCH /projects/{id}/desk: deactivate, reactivate, change (AC-1.3, 1.5
     expect(await deskOf(project.id)).toMatchObject({ active: false, version: 2, defaultAssigneeId: "user-pm-ch" });
   });
 
+  it("a deactivation says what the project's own rows prove about the default assignee, and reads no team (AC-1.6, AC-1.8)", async () => {
+    const project = await seed();
+    await seedDesk(project.id, { defaultAssigneeId: "user-viewer" });
+    resetCounters();
+    const alone = await patch(project.id, { active: false }, "pmCh", 1);
+    // No attached team: the manager and the listed members are everybody, so "not on the project" is known.
+    expect(alone.json.defaultAssignee).toMatchObject({ id: "user-viewer", onProject: false });
+    expect(outboundCalls()).toBe(0);
+
+    const teamed = await seed();
+    await seedDesk(teamed.id, { defaultAssigneeId: "user-tm" });
+    await attachTeam(teamed.id, makeTeam({ members: [{ id: "user-tm", appAccess: true }] }).id);
+    resetCounters();
+    const viaTeam = await patch(teamed.id, { active: false }, "pmCh", 1);
+    expect(viaTeam.json.defaultAssignee).toMatchObject({ id: "user-tm", onProject: null });
+    expect(outboundCalls()).toBe(0);
+  });
+
+  it("every answer that carries the list is `no-store`: a guest's address is personal data", async () => {
+    const project = await seed();
+    const answers = [
+      await activate(project.id),
+      await read(project.id),
+      await patch(project.id, { active: false }, "pmCh", 1),
+    ];
+    expect(answers.map((res) => [res.status, res.headers.get("Cache-Control")])).toEqual([
+      [201, "no-store"],
+      [200, "no-store"],
+      [200, "no-store"],
+    ]);
+  });
+
   it("deactivate then reactivate keeps the current entries: back to active, `deactivatedAt` null, version 3 (AC-1.9)", async () => {
     const { project, desk } = await seedWithList();
     const before = await entriesOf(desk.id);

@@ -22,8 +22,8 @@ import {
   assertVersion,
   casMiss,
   commonErrors,
-  etag,
   isRecordNotFound,
+  isUniqueViolation,
   requireIfMatch,
   updateIfVersion,
 } from "../lib/http";
@@ -31,7 +31,8 @@ import { loadPeople } from "../lib/people";
 import { ProblemError, conflict, unprocessable, validationHook } from "../lib/problem";
 import { assertProjectOpen, lockProjectOpen } from "../projects/projectState";
 import type { Prisma } from "../lib/generated/prisma/client";
-import { DeskViewSchema, deskInclude, onProjectSelect, standingOnProject, toDeskView } from "./deskView";
+import { deskHeaders, deskNotFound, projectNotFound } from "./answers";
+import { DeskViewSchema, deskInclude, onProjectSelect, standingOnProject, standingWithoutTeams, toDeskView } from "./deskView";
 
 const ACTIVATE = "a desk";
 const CHANGE = "changes to a desk";
@@ -43,15 +44,9 @@ const ChangeDeskSchema = z
   .strict()
   .refine((body) => body.active !== undefined || body.defaultAssigneeId !== undefined, "Nothing to change");
 
-const projectNotFound = () => new ProblemError({ status: 404, code: "project_not_found", detail: "Project not found" });
-const deskNotFound = () => new ProblemError({ status: 404, code: "desk_not_found", detail: "This project has no service desk" });
 const deskExists = () => conflict("desk_exists", "This project already has a service desk");
 const teamsUnavailable = () =>
   new ProblemError({ status: 503, code: "teams_unavailable", detail: "Teams are unavailable; try again shortly" });
-
-/** Postgres' unique index on `service_desk.projectId` refused a second desk for the project. */
-const isUniqueViolation = (error: unknown): boolean =>
-  typeof error === "object" && error !== null && (error as { code?: unknown }).code === "P2002";
 
 const json = (schema: z.ZodTypeAny) => ({ content: { "application/json": { schema } } });
 
@@ -127,7 +122,7 @@ deskRouter.openapi(readDeskRoute, async (c) => {
     standingOnProject(project, desk.defaultAssigneeId),
     loadPeople(c, [desk.defaultAssigneeId]),
   ]);
-  c.header("ETag", etag(desk.version));
+  deskHeaders(c, desk.version);
   return c.json(
     toDeskView(desk, {
       assignee: person(desk.defaultAssigneeId),
@@ -168,10 +163,11 @@ deskRouter.openapi(activateDeskRoute, async (c) => {
       });
     })
     .catch((error: unknown) => {
+      // The unique index on `service_desk.projectId` refused a second desk for the project.
       throw isUniqueViolation(error) ? deskExists() : error;
     });
   const { person } = await loadPeople(c, [defaultAssigneeId]);
-  c.header("ETag", etag(row.version));
+  deskHeaders(c, row.version);
   return c.json(toDeskView(row, { assignee: person(defaultAssigneeId), onProject: true, canManage: true }), 201);
 });
 
@@ -232,17 +228,15 @@ deskRouter.openapi(changeDeskRoute, async (c) => {
         }
       });
 
-  // The standing the answer shows: just checked for a new assignee; for a deactivation nothing is read from auth (AC-1.8), so
-  // only what the project's own rows say is claimed (`null` is "not known", never "not on the project").
+  // The standing the answer shows: just checked for a new assignee; for a deactivation no team is read (AC-1.8), so with a team
+  // attached it can be `null`, "not looked at", and the card keeps what it already knew.
   const onProject =
     defaultAssigneeId !== undefined
       ? true
       : deactivationOnly
-        ? project.projectManagerId === row.defaultAssigneeId || project.members.some((m) => m.userId === row.defaultAssigneeId)
-          ? true
-          : null
+        ? standingWithoutTeams(project, row.defaultAssigneeId)
         : await standingOnProject(project, row.defaultAssigneeId);
   const { person } = await loadPeople(c, [row.defaultAssigneeId]);
-  c.header("ETag", etag(row.version));
+  deskHeaders(c, row.version);
   return c.json(toDeskView(row, { assignee: person(row.defaultAssigneeId), onProject, canManage: true }), 200);
 });

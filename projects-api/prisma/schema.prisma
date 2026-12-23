@@ -201,7 +201,7 @@ model ServiceDesk {
   active            Boolean   @default(true)
   /// `auth` user id; may leave the project later (A16), so it is not a member reference.
   defaultAssigneeId String
-  /// Optimistic-concurrency counter (If-Match on every manager write).
+  /// Optimistic-concurrency counter: a change of the desk itself needs If-Match; adding or removing a guest bumps it without one.
   version           Int       @default(1)
   /// The last activation.
   activatedAt       DateTime  @default(now())

@@ -176,8 +176,8 @@ export async function toViews(
     const ref = { id: row.hostId, name: labelOf(entity) };
     const contact = row.contactId ? session.relatedOf("contact", row.contactId, row.hostId) : undefined;
     const deal = row.dealId ? session.relatedOf("deal", row.dealId, row.hostId) : undefined;
-    // US-9: the details are not sent at all to a caller who may not see them (AC-9.2).
     const guest = row.ticketGuestId ? session.relatedOf("guest", row.ticketGuestId, row.hostId) : undefined;
+    // US-9: the details are not sent at all to a caller who may not see them (AC-9.2).
     const hidden = !mayReadDetails(row, userId, session.inSalesTeam(host));
     return {
       id: row.id,

@@ -25,12 +25,14 @@ import { PROJECT_MANAGE, assertCanManage, authorized, requireCapability } from "
 import type { AuthzVariables } from "../auth/authz.middleware";
 import { db } from "../lib/db";
 import { env } from "../lib/env";
-import { IdParams, IdSchema, commonErrors, etag, hasNoNul } from "../lib/http";
+import { IdParams, IdSchema, commonErrors, hasNoNul, isUniqueViolation } from "../lib/http";
 import { isNulDatabaseError } from "../lib/nul";
 import { ProblemError, conflict, unprocessable, validationHook } from "../lib/problem";
 import type { Prisma } from "../lib/generated/prisma/client";
 import { assertProjectOpen, lockProjectOpen } from "../projects/projectState";
 import { isAllowedDomain } from "./allowedDomains";
+import { deskHeaders, deskNotFound, projectNotFound } from "./answers";
+import { GuestEntrySchema } from "./deskView";
 
 const CHANGE = "changes to a desk's list";
 
@@ -58,21 +60,13 @@ const NameSchema = z
 
 const AddGuestSchema = z.object({ email: EmailSchema, name: NameSchema.optional() }).strict();
 
-const DeskEntrySchema = z.object({
-  guestId: z.string(),
-  email: z.string(),
-  name: z.string().nullable(),
-  addedAt: z.string(),
-});
-const GuestAddedSchema = z.object({ entry: DeskEntrySchema, version: z.number().int() });
+const GuestAddedSchema = z.object({ entry: GuestEntrySchema, version: z.number().int() });
 const GuestRemovedSchema = z.object({ version: z.number().int() });
 
 const GuestParams = z.object({ id: IdSchema, guestId: IdSchema.refine(hasNoNul) });
 
 // ─── Refusals ────────────────────────────────────────────────────────────────
 
-const projectNotFound = () => new ProblemError({ status: 404, code: "project_not_found", detail: "Project not found" });
-const deskNotFound = () => new ProblemError({ status: 404, code: "desk_not_found", detail: "This project has no service desk" });
 const deskInactive = () => conflict("desk_inactive", "This desk is deactivated; reactivate it before adding to its list");
 const alreadyListed = () => conflict("already_listed", "This address is already on the list");
 const guestNotListed = () => new ProblemError({ status: 404, code: "guest_not_listed", detail: "This guest is not on the list" });
@@ -96,10 +90,6 @@ async function withoutGuestData<T>(work: () => Promise<T>): Promise<T> {
 
 /** The guest of an address, if one exists (a lower-cased, trimmed address; erased guests hold none). */
 const guestFor = (tx: Prisma.TransactionClient, email: string) => tx.deskGuest.findFirst({ where: { email }, select: { id: true } });
-
-/** Prisma's unique-violation code: the entry's primary key refused a second row for the pair. */
-const isUniqueViolation = (error: unknown): boolean =>
-  typeof error === "object" && error !== null && (error as { code?: unknown }).code === "P2002";
 
 const json = (schema: z.ZodTypeAny) => ({ content: { "application/json": { schema } } });
 
@@ -179,7 +169,8 @@ deskGuestsRouter.openapi(addGuestRoute, async (c) => {
       if (!guest) {
         await tx.deskGuest.createMany({ data: [{ email }], skipDuplicates: true });
         guest = await guestFor(tx, email);
-        if (!guest) throw deskNotFound();
+        // Inserted just now, or by another desk's add that the unique index made this one wait for: a miss is a fault (500).
+        if (!guest) throw new Error("no guest row after the insert");
       }
 
       const now = new Date();
@@ -194,6 +185,7 @@ deskGuestsRouter.openapi(addGuestRoute, async (c) => {
         await tx.serviceDeskEntry
           .create({ data: { deskId: desk.id, guestId: guest.id, name: name ?? null, addedById: c.get("userId"), addedAt: now } })
           .catch((error: unknown) => {
+            // The entry's primary key refused a second row for the pair.
             throw isUniqueViolation(error) ? alreadyListed() : error;
           });
       }
@@ -202,7 +194,7 @@ deskGuestsRouter.openapi(addGuestRoute, async (c) => {
       return { entry: { guestId: guest.id, email, name: name ?? null, addedAt: now.toISOString() }, version };
     }),
   );
-  c.header("ETag", etag(added.version));
+  deskHeaders(c, added.version);
   return c.json(added, 201);
 });
 
@@ -234,6 +226,6 @@ deskGuestsRouter.openapi(removeGuestRoute, async (c) => {
       return tx.serviceDesk.update({ where: { id: desk.id }, data: { version: { increment: 1 } }, select: { version: true } });
     }),
   );
-  c.header("ETag", etag(removed.version));
+  deskHeaders(c, removed.version);
   return c.json({ version: removed.version }, 200);
 });
