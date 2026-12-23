@@ -278,3 +278,12 @@ The user allowed the change of the production templates. They hold references an
 - drift, corrected in the plan: encoded words (`=?…?=`) passed the plan's five replacements; `=` before `?` is now replaced too
 - for the security review to judge: text typed by a colleague is part of the `from` of every guest email; no mail program and not Resend itself was tried with it (R26, two real sends at go-live)
 - for T30: `title` is a non-empty string or is left out; `null` or `""` is a 400 and that email is not sent
+
+## T32 · frontend-dev · 2026-12-23
+- reinterpretation: the design's copy keys `title.*` are `guestTitle.*` — why: `desk.title` is already the card's own heading — where: `projects-ui/src/strings/desk.ts`
+- reinterpretation: leaving the field only ever adds a message; editing removes it — why: otherwise leaving the field erased what the server had refused — where: `projects-ui/src/components/DeskCard.tsx`, `TitleDialog`
+- assumption: any 400 `validation_failed` on this save is about the title, whatever `field` says — why: the title is all that is sent — where: `TitleDialog`
+- assumption: a reader of a deactivated desk also reads "Guests do not see this desk while it is deactivated" — why: the design gives the line for a manager only, and the other line would be untrue — where: `DeskCard.tsx`
+- default: routine — test ids, typographic apostrophes in Italian (2)
+- seen in a real browser (Chromium, light theme, a harness around the real card): 320, 360 and 1280 px; not in the running shell nor against projects-api, which T23 covers
+- one test outside this feature failed once under load and not again (3 runs alone, 1 full run): `ProjectsShell.test.tsx`, "To start"
