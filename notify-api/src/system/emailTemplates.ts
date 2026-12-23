@@ -25,6 +25,7 @@
  */
 
 import {
+  DESK_BRAND,
   badge,
   button,
   divider,
@@ -41,7 +42,7 @@ import {
 
 // Every template renders into the Operai frame (emailLayout.ts): the ink header with the wordmark, a light card, one
 // button and a footer. The frame and its blocks escape every text they are given; a template passes caller data only
-// as text, never as markup.
+// as text, never as markup. The service desk guests' two emails carry DESK_BRAND in place of the Operai name (D49).
 
 export type InvitationTemplateData = {
   inviteUrl: string;
@@ -560,7 +561,7 @@ const renderDeskAccess = (data: DeskAccessTemplateData, deskPortalUrl: string): 
     lang: "it",
     title: subject,
     preheader: "Puoi accedere al service desk. / You can now sign in to the service desk.",
-    tool: "Service desk",
+    brand: DESK_BRAND,
     body: [
       heading("Accesso al service desk · Access to the service desk"),
       languageTag("Italiano"),
@@ -598,7 +599,7 @@ const renderDeskSignInCode = (data: DeskSignInCodeTemplateData, deskPortalUrl: s
     lang: "it",
     title: subject,
     preheader: "Il codice che hai chiesto per il service desk. / The service desk code you asked for.",
-    tool: "Service desk",
+    brand: DESK_BRAND,
     body: [
       heading("Il tuo codice · Your sign-in code"),
       languageTag("Italiano"),

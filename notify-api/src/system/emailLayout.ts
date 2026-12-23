@@ -145,9 +145,17 @@ export interface EmailFrame {
   readonly body: readonly SafeHtml[];
   /** Footer lines (escaped text or module `Html`), above the fixed brand line. */
   readonly footer: readonly (string | SafeHtml)[];
+  /**
+   * The only name the reader sees: it replaces the Operai wordmark and the fixed brand line with its tagline, for a
+   * reader who does not know Operai (a service desk guest, specs/20261221-service-desk-portal D49). Plain text.
+   */
+  readonly brand?: string | undefined;
 }
 
 export const TAGLINE = "AI tools built by craftspeople, for craftspeople.";
+
+/** What a service desk guest's emails carry, the portal's own name (AC-3.11): never translated. */
+export const DESK_BRAND = "Service desk by wellD";
 
 export function renderFrame(frame: EmailFrame): string {
   const tone = TONES[frame.tone ?? "neutral"];
@@ -160,6 +168,8 @@ export function renderFrame(frame: EmailFrame): string {
         `<p style="margin: 0 0 6px; font-family: ${FONT_BODY}; font-size: 12px; line-height: 1.5; color: ${EMAIL_COLORS.muted};">${out(line)}</p>`,
     )
     .join("");
+  const wordmark = frame.brand === undefined ? `Operai<span style="color: ${EMAIL_COLORS.accent};">.</span>` : escapeHtml(frame.brand);
+  const brandLine = frame.brand === undefined ? `Operai by wellD &middot; ${escapeHtml(TAGLINE)}` : escapeHtml(frame.brand);
 
   return [
     "<!DOCTYPE html>",
@@ -180,7 +190,7 @@ export function renderFrame(frame: EmailFrame): string {
     // Header band: the wordmark on ink, the tool on the right.
     `<tr><td bgcolor="${EMAIL_COLORS.ink}" style="background: ${EMAIL_COLORS.ink}; border-radius: 12px 12px 0 0; padding: 18px 28px;">`,
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>',
-    `<td style="font-family: ${FONT_DISPLAY}; font-size: 20px; font-weight: 800; letter-spacing: -0.01em; color: ${EMAIL_COLORS.inkText};">Operai<span style="color: ${EMAIL_COLORS.accent};">.</span></td>`,
+    `<td style="font-family: ${FONT_DISPLAY}; font-size: 20px; font-weight: 800; letter-spacing: -0.01em; color: ${EMAIL_COLORS.inkText};">${wordmark}</td>`,
     tool,
     "</tr></table>",
     "</td></tr>",
@@ -192,7 +202,7 @@ export function renderFrame(frame: EmailFrame): string {
     // Footer, outside the card.
     '<tr><td style="padding: 20px 28px 0;">',
     footer,
-    `<p style="margin: 12px 0 0; font-family: ${FONT_BODY}; font-size: 12px; line-height: 1.5; color: ${EMAIL_COLORS.muted};">Operai by wellD &middot; ${escapeHtml(TAGLINE)}</p>`,
+    `<p style="margin: 12px 0 0; font-family: ${FONT_BODY}; font-size: 12px; line-height: 1.5; color: ${EMAIL_COLORS.muted};">${brandLine}</p>`,
     "</td></tr>",
     "</table>",
     "</td></tr>",
