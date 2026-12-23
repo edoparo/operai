@@ -24,7 +24,7 @@
 import { beforeEach, describe, expect, it } from "bun:test";
 import { setupTestAuth } from "./test-support/testAuth";
 import { teamReadPersonLimiter } from "./lib/rateLimiter";
-import { PERSONAS, app, call, crm, db, makeDeal, makeTeam, resetWorld, seedDealProject, teamsAuth, type PersonaName } from "./test-support/world";
+import { PERSONAS, app, call, crm, db, makeContact, makeDeal, makeTeam, resetWorld, seedDealProject, teamsAuth, type PersonaName } from "./test-support/world";
 
 beforeEach(async () => {
   await resetWorld();
@@ -319,6 +319,27 @@ const SPECS: Record<string, RouteSpec> = {
       const guest = await db.deskGuest.create({ data: { email: "listed@client.test" } });
       await db.serviceDeskEntry.create({ data: { deskId: desk.id, guestId: guest.id, addedById: "user-pm-ch" } });
       return { method: "DELETE", path: `/projects/${id}/desk/guests/${guest.id}` };
+    },
+  },
+  // The client's CRM contacts for the add form (specs/20261221-service-desk-portal T10): the gates of an add, so `project:manage`
+  // for the PROJECT's entity, the company read from its row.
+  "GET /projects/:id/desk/contacts": {
+    need: "manage",
+    ok: 200,
+    prepare: async (entity) => {
+      const id = await withProject(entity);
+      await db.serviceDesk.create({ data: { projectId: id, defaultAssigneeId: "user-pm-ch", createdById: "user-pm-ch" } });
+      return { method: "GET", path: `/projects/${id}/desk/contacts` };
+    },
+  },
+  "GET /projects/:id/desk/contacts/:contactId": {
+    need: "manage",
+    ok: 200,
+    prepare: async (entity) => {
+      const id = await withProject(entity);
+      await db.serviceDesk.create({ data: { projectId: id, defaultAssigneeId: "user-pm-ch", createdById: "user-pm-ch" } });
+      crm.contacts = [makeContact({ id: "matrix-contact" })];
+      return { method: "GET", path: `/projects/${id}/desk/contacts/matrix-contact` };
     },
   },
   "PUT /projects/:id/purchase-order/bexio-order": {

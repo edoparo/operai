@@ -262,6 +262,8 @@ describe("POST /projects/{id}/desk/guests: the refusals (AC-2.1, AC-2.2, AC-2.3)
       { email: "ok@client.test", name: "nul\u0000" },
       { email: "ok@client.test", name: 3 },
       { email: "ok@client.test", extra: 1 },
+      // AC-2.11: an entry filled from a CRM contact is one like any other. The add knows of no contact.
+      { email: "ok@client.test", contactId: "contact-1" },
     ];
     for (const body of bodies) {
       const res = await add(project.id, body);

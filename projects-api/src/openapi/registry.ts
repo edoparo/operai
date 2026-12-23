@@ -27,7 +27,8 @@ export function setupOpenAPI(app: OpenAPIHono): void {
         name: "Service desk",
         description:
           "A client project's service desk (specs/20261221-service-desk): activation, default assignee and the list of guests; " +
-          "project:manage for the project's entity writes, projects:access reads",
+          "project:manage for the project's entity writes, projects:access reads. The client's CRM contacts for adding a guest " +
+          "(specs/20261221-service-desk-portal) are read live with project:manage, never stored, and no-store",
       },
       {
         name: "Purchase orders",

@@ -1,14 +1,15 @@
 /**
  * What a project's state allows (specs/20261103-projects AC-5.2 for terms; specs/20261221-service-desk R-D32, P10 for the desk).
  *
- * A `closed` or `cancelled` project takes no new terms and no desk write except a deactivation, until it is reopened.
+ * A `closed` or `cancelled` project takes no new terms and no desk write except a deactivation and the removal of a guest
+ * (specs/20261221-service-desk-portal D39), until it is reopened.
  * One rule, one code, one `state` member: the terms routes and the desk routes answer the same 409 `project_not_open`.
  */
 
 import type { Prisma } from "../lib/generated/prisma/client";
 import { conflict, notFound } from "../lib/problem";
 
-/** The project states in which a project takes no new terms and no desk write but a deactivation. */
+/** The project states in which a project takes no new terms and no desk write but a deactivation or a guest's removal (D39). */
 export const CLOSED_STATES: readonly string[] = ["closed", "cancelled"];
 
 /**

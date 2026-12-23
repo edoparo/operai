@@ -14,6 +14,7 @@ import { teamsRouter } from "./projects/teams.routes";
 import { termsRouter } from "./terms/terms.routes";
 import { deskRouter } from "./desk/desk.routes";
 import { deskGuestsRouter } from "./desk/desk.guests";
+import { deskContactsRouter, withoutContactIds } from "./desk/desk.contacts";
 import { bexioRouter } from "./purchase-orders/bexio.routes";
 import { companiesRouter } from "./companies/companies.routes";
 import { meetingHostRouter } from "./meeting-host/meeting-host.routes";
@@ -55,8 +56,9 @@ app.use("*", (c, next) => {
 
 // Log method / PATH ONLY (no query string) / status / duration — NEVER log
 // bodies (terms, who is on which project — see src/lib/logger.ts).
-// The query string carries search terms, which is why it is dropped too.
-app.use("*", requestLogger());
+// The query string carries search terms, which is why it is dropped too. A CRM contact's id, which is in the path of one
+// route, is left out of the line and of a refusal's body (specs/20261221-service-desk-portal P15).
+app.use("*", withoutContactIds(requestLogger()));
 
 // A global cap on request bodies: the largest legitimate body is a take with its
 // terms (a handful of positions), so 64 KiB is generous. Refused as a 413 Problem
@@ -82,6 +84,7 @@ app.route("/", teamsRouter);
 app.route("/", termsRouter);
 app.route("/", deskRouter);
 app.route("/", deskGuestsRouter);
+app.route("/", deskContactsRouter);
 app.route("/", bexioRouter);
 app.route("/", companiesRouter);
 app.route("/", activityHostRouter);
