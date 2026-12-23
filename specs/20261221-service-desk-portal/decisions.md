@@ -198,3 +198,24 @@ Left as it is, for the security review to judge:
 - default: a ticket keeps `?state=done` in its address, for the way back — where: `router.ts`
 - default: the list and the ticket are read again when Back brings the page back (AC-6.7) — where: `lib/useRead.ts`
 - default: routine — component split, meanings of the states, fixtures (5)
+
+## T11 · backend-dev · 2026-12-23
+- assumption: `state` is optional on the list and absent means every ticket; a page is 50 — why: the plan does not say it is required, and activities-api reads it so — where: `projects-api/src/desk/portal/tickets.routes.ts`
+- assumption: a ticket or file id that is not 1 to 64 of `A-Za-z0-9_-` is a 404 with no call to activities-api — why: an id like `..` would change the address called with the service token — where: `RECORD_ID` in `projects-api/src/desk/deskTickets.ts`
+- default: a failed read answers the codes of a failed write and is sent once — where: `deskTickets.ts`
+- default: the two not-found refusals carry one fixed text (AC-4.5) — where: `deskTickets.ts`
+- assumption: an entry whose guest has no address and is not erased reads `unknown`, never `former` — where: `projects-api/src/desk/ownerLabel.ts`
+- default: routine — file split, test shapes, fixtures (3)
+- for T12: an activities-api 413 is still `tickets_unavailable`; `requireDesk` sets `projectId`; `sendOnce` takes GET and PUT only; `portalTicket` and `portalFile` build the answers; `sessionFor` gives a session without the wait
+- for the security review to judge: the guest's reads have no limit and each one calls activities-api; a description is passed on as stored, so a colleague writing through the API can put odd attributes in it (the portal rebuilds it before drawing, T19)
+
+## T20 · frontend-dev · 2026-12-23
+- reinterpretation: a 400 on `description` says "could not be accepted. It may be too long, or hold pasted content that cannot be kept"; "too long" alone is the form's own check — why: design S6 — where: `desk-portal/src/components/NewTicketForm.tsx`
+- assumption: on a replayed creation, a file that is neither stored nor given a link is sent by asking for a new link — why: nothing else tells a stored file from an expired one — where: `desk-portal/src/lib/uploads.ts`
+- scope: opening a ticket that had already been sent also sends the files still missing from it — why: they would vanish unsaid — where: `NewTicketForm.tsx`
+- scope: a 413 and 422 `image_not_found` show at the description, 409 `too_many_files` at the files; the limit of 10 is checked again on send — why: undo can bring a picture back — where: `NewTicketForm.tsx`
+- default: the discard dialog says "What you have not sent is lost." / "Quello che non hai inviato va perso.", with "Close", "Dismiss", "Try again" — why: the design gives the title and the buttons only — where: `desk-portal/src/strings/newTicket.ts`
+- scope: files on their way are kept in memory above the pages, by address, desk and ticket, and dropped at sign-out — why: the form is gone while they upload; T21 builds on it — where: `lib/uploads.ts`, `components/UploadsProvider.tsx`
+- default: routine — component split, test helpers, a `browser` option (6)
+- limits: no timeout on a stalled request or upload; a guest who chooses Discard while the creation is on its way may still have made the ticket, without its files; the library's file refusal does not change language on a switch and shows under the editor
+- seen in a real browser by the main loop (Chromium, simulated API and bucket, 320, 360 and 1280 px, light, dark, Italian): a double press sends once, uploads run one at a time, no sideways scroll, no call outside, the discard dialog's focus. Pasting formatted text reports `style-src-attr` twice: harmless, T23 allows it

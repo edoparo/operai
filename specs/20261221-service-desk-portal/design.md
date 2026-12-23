@@ -545,7 +545,7 @@ from these catalogs. Errors are held as codes, so a language switch retranslates
 | The description could not be accepted. It may be too long, or hold pasted content that cannot be kept. | La descrizione non è stata accettata. Può essere troppo lunga o contenere testo incollato che non si può conservare. |
 | You have reached the limit of files for this hour. Try again in {n} minutes. / in a few minutes. | Hai raggiunto il limite di file per quest'ora. Riprova tra {n} minuti. / tra qualche minuto. |
 | A ticket holds at most 20 files. | Un ticket contiene al massimo 20 file. |
-| Leave them out | Lascia perdere |
+| Leave them out | Continua senza |
 | Some files have not been uploaded. If you edit the ticket now, add them again. / Edit anyway / Stay here | Alcuni file non sono stati caricati. Se modifichi il ticket ora, dovrai aggiungerli di nuovo. / Modifica comunque / Resta qui |
 | Some pictures never arrived and were taken out of the text. Add them again if you need them. | Alcune immagini non sono mai arrivate e sono state tolte dal testo. Se ti servono, aggiungile di nuovo. |
 | {name} is no longer on this ticket. | {name} non è più in questo ticket. |
