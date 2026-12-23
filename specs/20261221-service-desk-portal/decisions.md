@@ -246,3 +246,9 @@ The user allowed the change of the production templates. They hold references an
 - default: the "Service desk" label beside the name is gone — why: it would say the name twice — where: `notify-api/src/system/emailTemplates.ts`
 - default: the name has no accent dot — why: the dot belongs to the Operai wordmark — where: `notify-api/src/system/emailLayout.ts`
 - open, for the user: a guest still reads "operai" in the sender's address (`RESEND_FROM`, one setting for every email, e.g. `no-reply@operai.welld.io`) and in the portal's address (`desk.operai.welld.io`)
+
+## T26 · frontend-dev · 2026-12-23
+- scope: an open list that starts to scroll later (the window shrinks) no longer takes back a focus that had left it — why: that second request for focus only served the first open — where: `operai-ui/src/components/Menu.tsx`
+- default: routine — test placement and fixture shape (1)
+- seen in a real browser, before and after: the library's three menu stories and the portal's desk menu with 2 and 30 desks, by click, Enter and Space (Chromium only; the shell's own menus were not opened in a running shell)
+- for T24: the shell compiles the library, so the changeset names `shell` too
