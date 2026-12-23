@@ -176,3 +176,12 @@ Left as it is, for the security review to judge:
 - open: signing in from a desk's link landed on the first desk once and did not repeat. The likely cause is the page still mounted after moving on, with `next` gone; the effect now acts only while the address is `/sign-in`. No test can fail for it: T23 checks it in a browser
 - for the security review to judge: two guests in two tabs of one browser share the cookie, so a form left open by the first is sent as the second when both see that desk
 - not changed: the library's `.tool-title` does not wrap one long word; the portal wraps the desk's name itself
+
+## T10 · backend-dev · 2026-12-23
+- scope: the request logger is wrapped so that the log line and an error's body say `:contactId` in place of a contact's id — why: the plan keeps the id out of both and it is in the route's path — where: `withoutContactIds` in `projects-api/src/desk/desk.contacts.ts`, `src/index.ts`
+- reinterpretation: a contact id of any shape that matches nothing is 404 `contact_not_found`, never 400 — why: every way of not finding a contact answers the same — where: `desk.contacts.ts`
+- assumption: a blank address in the CRM is `email: null`; any other value passes as it is — why: the screen says "no address" only on `null` — where: `desk.contacts.ts`
+- default: a control character in a CRM name becomes a space, and the cut at 120 never splits a character — why: the add would refuse the filled form — where: `entryName`
+- assumption: a project without a company lists no contacts and finds none, with no CRM call — where: `desk.contacts.ts`
+- default: routine — test layout, fixtures, OpenAPI wording (3)
+- for the security review to judge: a contact's id is in the URL, so the hosting platform's access log holds it; no limit on the two reads, so a manager of the entity can read a client's addresses one contact at a time
