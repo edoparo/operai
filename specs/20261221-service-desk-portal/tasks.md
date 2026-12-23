@@ -23,7 +23,9 @@ the services, T23 (e2e) and T24 (docs) for everything.
 their tests run only with `DATABASE_URL` pointed at `notify_test` / `auth_test` on the compose Postgres (port 5435), without
 direnv and with `bun --no-env-file`. 14 test files of notify-api load its env file with `override: true`, so a value there beats
 the one on the command: run them through a preload that disables `dotenv` and refuses any other database. A new migration is applied to the test database first (`bunx prisma migrate deploy`). Frontends: `pnpm lint && pnpm build
-&& pnpm test`. Library: `mise run ui:check`.
+&& pnpm test`. Library: `mise run ui:check`. Frontend tests need the pinned Node 24: with
+the machine's Node 26 jsdom has no `localStorage` and hundreds fail. `mise run` and `mise exec` do not reach nested shells here, so
+put it first on the path: `env -u BASH_ENV PATH="$(mise where node)/bin:$PATH" pnpm test`, and run `ui:check`'s own steps the same way.
 
 **Local environment (a person, before T23).** Agents cannot write or read the uncommitted env files. A person adds: to auth's
 `SERVICE_CLIENTS`, the scopes `emails.send desk-tickets.write` on `projects-api` (only once T1's code is what runs, or auth does
@@ -80,7 +82,7 @@ not start); to projects-api, `ACTIVITIES_INTERNAL_URL`, `DESK_PORTAL_URL`, `DESK
 
 ## operai-ui
 
-- [ ] T13: [FE] operai-ui the font import split: `tokens.core.css`, `tokens.css` as two statements, the package export — refs: AC-3.11 — deps: none
+- [x] T13: [FE] operai-ui the font import split: `tokens.core.css`, `tokens.css` as two statements, the package export — refs: AC-3.11 — deps: none
   - touch: `operai-ui/src/styles/*`, `operai-ui/package.json`, `operai-ui/src/board/Board.test.tsx`, `operai-ui/src/foundations/*`, `operai-ui/src/components/ConfirmDialog.test.tsx`, `operai-ui/src/components/Banner.test.tsx`, `operai-ui/src/components/components.test.tsx`, `operai-ui/src/components/DataTable.test.tsx`, `operai-ui/README.md`, `operai-ui/docs/design-system.md`, `inventory-ui/src/a11y.test.tsx`, `admin-ui/src/pages/LegalEntitiesPage.a11y.test.tsx`
   - done when: a test holds `tokens.css` to its two statements (R-G1); the eight tests that read the sheet read `tokens.core.css` (six in the library, one in inventory-ui, one in admin-ui: only the path they read changes); the shell's and one remote's built sheets, before and after, are byte-identical (both hashes given in the return); `mise run ui:check` green; no source file of the shell or of a remote changes; inventory-ui's and admin-ui's full suites green (`ui:check` runs neither)
 - [ ] T14: [FE] operai-ui optional members: `AttachmentItem.note` and `removable`, `DeferredFile.removable`, `injectStyles`, a `Menu` that scrolls — refs: AC-3.8, AC-5.5 — deps: T13, T4
@@ -124,7 +126,7 @@ not start); to projects-api, `ACTIVITIES_INTERNAL_URL`, `DESK_PORTAL_URL`, `DESK
   - done when: with the stack up, `cd shell && pnpm e2e desk-portal.spec.ts service-desk.spec.ts` passes the plan's e2e rows for every AC above, on a built preview at 5188 signed in through `POST /test/desk-session`; no `securitypolicyviolation` event and no request to a Google host while signing in, writing, pasting formatted text, adding a picture, uploading and downloading (R-G1, R-G8); Enter and Escape in the contact field in a real browser (R-G14); the pages reflow at 320 px; it creates its own `E2E …` data
 - [ ] T24: [DOCS] AGENTS.md, app READMEs and the feature's one changeset — refs: AC-3.10, AC-3.11 — deps: T12, T16, T21, T22
   - touch: `AGENTS.md`, `auth/README.md`, `desk-portal/README.md`, `.changeset/*`
-  - done when: AGENTS.md describes desk-portal (standalone, not a remote, not a `TOOLS` entry), the portal API, the system route, the notify templates, the scopes, port 5188 and the exception to "never detect the language in an app"; `auth/README.md` § Service scopes lists `desk-tickets.write` and projects-api's eight scopes; the changeset selects the apps of plan § Delivery order; `mise run changeset:check` green
+  - done when: AGENTS.md describes desk-portal (standalone, not a remote, not a `TOOLS` entry), the portal API, the system route, the notify templates, the scopes, port 5188, that a new token or rule goes in `operai-ui/src/styles/tokens.core.css`, and the exception to "never detect the language in an app"; `auth/README.md` § Service scopes lists `desk-tickets.write` and projects-api's eight scopes; the changeset selects the apps of plan § Delivery order; `mise run changeset:check` green
 - [ ] T25: All gates green, spec status → done — refs: all ACs — deps: T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, T16, T17, T18, T19, T20, T21, T22, T23, T24
   - touch: `specs/20261221-service-desk-portal/*`
   - done when: the relevant full checks pass; QE verdict PASS; security review PASS; eval PASS ≥ 80; `/wellforge:done` passes its gate and sets `status: done`
