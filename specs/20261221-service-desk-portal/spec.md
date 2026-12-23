@@ -18,6 +18,7 @@ Decision ledger: `../20261221-service-desk/ledger.md`
 > lists and wellD-side tickets.
 
 > **Amended 2026-12-23** (D43): US-2 gains AC-2.10 to AC-2.14, choosing a guest among the CRM's contacts (34 to 39 criteria).
+> **Amended 2026-12-23** (D45): US-3 gains AC-3.11, the portal's name and the link to wellD's privacy notice (39 to 40 criteria).
 
 ## Problem
 
@@ -107,6 +108,8 @@ desks without an account or a password.
   next request is refused with a page saying they no longer have access to any desk (A5).
 - AC-3.10 Signing in as a guest creates no Operai account and opens none of Operai's own screens
   (F4, A4).
+- AC-3.11 Every page of the portal, signed in or not, shows the name "Service desk by wellD" and a
+  link to wellD's privacy notice (D45).
 
 ### US-4 The guest sees their desk
 As a guest, I want to see every ticket of my desk and its state, so that I know what my
@@ -202,6 +205,13 @@ Technical decisions taken by the user, recorded verbatim in substance:
 - A ticket is a project task with an external mark (D5): a guest's ticket is a task in the same
   place as every project task.
 - No calling application is named in the specs (user, 2026-12-21).
+- The portal's fonts are served by us, never by Google, so no guest's network address reaches
+  Google (D44).
+- A signed-in guest has write limits: 20 tickets and 60 files per hour, per guest (D46).
+- When two people edit one ticket at the same time the last save wins, as for internal tasks
+  today (D47).
+- Go-live item, owner management: the address and the text of wellD's privacy notice (AC-3.11)
+  are supplied before go-live (D45).
 
 ## Open questions
 

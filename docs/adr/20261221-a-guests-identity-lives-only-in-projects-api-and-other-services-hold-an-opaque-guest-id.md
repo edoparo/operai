@@ -120,4 +120,22 @@ Described above.
 
 ---
 
+## Amendment 2026-12-23 — what another service may receive of a guest
+
+**Date:** 2026-12-23  
+**Amends:** § Decision, point 3 ("No other service receives a guest's address or name"). The original text above is unchanged. Point 3 is narrowed to the three cases below; nothing else in Decisions 1, 2 or 4 changes.  
+**Source:** specs/20261221-service-desk-portal, plan P4 and P5 and review item A2 (approved by the user on 2026-12-23); the base code in `activities-api/src/hosts/client.ts` and `activities-api/src/activities/view.ts`.
+
+Point 3 reads, from 2026-12-23: **a guest's address or name may pass through another service for one request, to be sent or shown, and never be written into that service's store, log, idempotency key, error body or cache.** Three cases are the complete list.
+
+1. **notify-api receives a guest's address for one send and keeps none of it.** Only projects-api calls it, and only for the two templates of the guest portal, `desk_access` (the access email when a guest is added) and `desk_sign_in_code` (the sign-in code), through `POST /system/emails`. Both are policy-marked `keepAddress: false`: `email_delivery.to` is NULL for them, and the idempotency keys hold a desk id, a guest id, a time or a code id, never an address. The log holds the template, the caller and the status. notify-api never receives a guest's name, because neither template carries one. Until the portal plan's migration (`email_delivery.to` made nullable) lands, `email_delivery.to` keeps the address for every template, so this exception is not yet in force. The provider (Resend) keeps its own delivery record of the address; that is a processor retention item for the go-live sign-off (portal plan R6), not a copy this ADR can remove.
+2. **activities-api shows a ticket owner's name and address from projects-api's live answer, and stores neither.** The host resolve returns a `guest` related item (state, name, email) and activities-api copies it into the response to a reader who may see the task: the board, the drawer and a write's answer (`full` mode). In `GET /activities?ids=`, which hours-api and meetings-api call as the person, the answer carries the guest id and the state only, with `name` and `email` set to `null` (`id_and_state` mode). A ticket row keeps `ticketGuestId` and nothing else; host answers are never cached; the one log line on a host failure names the host and a reason code. When projects-api cannot answer, the state is `unknown` and the name and address are `null`, never a guessed label.
+3. **Any other service receives neither.** A service that needs a guest's label reads it from projects-api live, as in case 2, renders `unknown` when it cannot answer, and stores nothing of it.
+
+**The rule applied to a new case.** A place that receives a guest's address or name is allowed only when it is one of the three cases above, or when a later decision names it. Each of the following is a copy this ADR forbids, whatever service holds it: a row, a log line, an error body, an idempotency key, a notification text, an export, or a cache that outlives the request that read it. Erasure reaches a guest's name and address only in projects-api. The copies in cases 1 and 2 are not retained by their receivers, so erasure needs no call to them.
+
+*This amendment is a reading of Decision 3 for the notify-api and activities-api paths that the approved portal plan and the base code take. It creates no new mechanism.*
+
+---
+
 *This ADR was generated during a WellForge spec-driven session. Review and amend before committing.*
