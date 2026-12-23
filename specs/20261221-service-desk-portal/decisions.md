@@ -318,3 +318,10 @@ The user allowed the change of the production templates. They hold references an
 - default: routine — a box around the library's menu holds the button to the column, since `Menu` takes no `className`; one of the box's two width classes is redundant and kept, as in the boxes beside it
 - scope: at 320 px with text at 200 %, the open list ends 8 px past the screen (its border and part of the focus outline; no text is cut and the page does not scroll) — why: the library's `.menu-list { min-width: 10rem }`, not to be changed in this task, and the same before it — where: `operai-ui/src/styles/tokens.core.css`
 - measured in Chromium only; Safari and Firefox not tried
+
+## T30 · backend-dev · 2026-12-23
+- default: the proof of AC-10.11 also requires that no route but `/me` and `verify` names even the guest's own title, and tries a guest whose only desk is deactivated — why: the plan says no other portal route answers one — where: `projects-api/src/desk/portal/portal.title.test.ts`
+- reinterpretation: `/title` is left out of the matrix's "an Operai token is not a guest session" and has a case of its own — why: it asks for no session by design — where: `projects-api/src/matrix.test.ts`
+- scope: the margin of "a code still works just before 10 minutes" went from 5 s to 30 s — why: the same weakness with the real clock as the guest-limit test, which was repaired — where: `portal.signIn.test.ts`
+- default: routine — expectations gained `title`, one test renamed (2)
+- known: `projects-api/bunfig.toml` asks for a 10 s test timeout, but the timeouts seen under load were 5 s; not touched
