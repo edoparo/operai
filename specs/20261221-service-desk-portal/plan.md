@@ -542,6 +542,13 @@ available" (R-N8).
   an optional cost, 1 when absent, so existing callers do not change.
 - Windows live in the process. The projects-api entry of `scripts/check-single-replica.ts` names them.
 - Tickets of an external application do not count here: the webhook has its own limits.
+- **At most 3 writes of one guest at the same time (R-S1)**, over all their desks and every write route: a creation, an edit, a
+  file declared, a link, a confirm, a removal. One more is 429 `too_many_requests` with `Retry-After: 1`; it spends no window and
+  activities-api is not called. The place is given back when the request ends, however it ends. Why: a write holds one of
+  activities-api's 10 database connections while it waits for the ticket's row or the bucket, so a guest who sent a hundred
+  confirms at once would have held them all, and every colleague's task would have waited. The portal sends one write at a time
+  per tab, so an ordinary guest does not meet it. An hourly window on confirm, edit and removal was not added: it would let the
+  whole hour's allowance go in one burst, and would refuse a guest who does nothing wrong.
 
 **Errors that come from activities-api.** projects-api passes on a 4xx whose code this plan names, with `field`, `allowed`, `max` or
 `maxBytes` when present and nothing else. `storage_unconfigured` and `storage_unavailable` both reach the portal as 503
@@ -1220,6 +1227,9 @@ Further checks:
 - **Write limits (R-B6)**, `portal.limits.test.ts`: the 21st creation in an hour → 429 with `Retry-After` and no activities call; 6
   creations of 10 files, then one file more → 429; a refused creation spends neither window; another guest is not affected; the
   limits hold across two desks of one guest.
+- **Writes at the same time (R-S1)**, `portal.limits.test.ts`: with three writes of a guest waiting on activities-api, the fourth, on
+  any write route and any desk, is 429 with `Retry-After: 1` and no activities call; another guest is not affected; each place comes
+  back after an answer, a refusal, an error and a deadline.
 - **Same ticket id (R-N1, R-N2, R-G4)**, `portal.tickets.test.ts` and `deskTickets.routes.test.ts`: the fake activities-api stores the
   ticket and drops the answer → one ticket, one `task_assigned`, 200; the same id with another title → 409 `id_taken`; an id of an
   internal task or of another guest's ticket → the same 409, byte for byte; two timeouts → 503 `tickets_unavailable`.
@@ -1500,6 +1510,11 @@ Where each rule is written; the reasons are there, and in `decisions.md`.
 § The title guests see (US-10) is the whole of it. Corrected to match: the count of criteria, § Architecture, § Data model, § API
 contracts, § Environment, § UI surface, § Test strategy, § Risks (R26 to R28), § Security, § Delivery order, § ADR candidates and §
 Glossary candidates. D49's fixed name (T27) and D45's (T17) are replaced; the code they added is what is changed.
+
+
+### Amendment after the security review (2026-12-23, revision `a9d645ef`)
+
+R-S1 (finding F1, medium): at most 3 writes of one guest at the same time, § What a signed-in guest may write.
 
 ---
 
