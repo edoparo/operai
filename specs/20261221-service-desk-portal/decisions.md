@@ -95,3 +95,21 @@ It is drift: amend the spec/plan and re-sync tasks — do not quietly edit the c
 - scope: the Edit form's own list of files does not say "From a guest" — why: the library has no note for a form's file and the design names the drawer — where: `projects-ui/src/components/TaskFormDialog.tsx`
 - default: `uploadedByGuest` absent reads as false — why: an older activities-api omits it — where: `projects-ui/src/lib/activitiesApi.ts`
 - default: routine — test ids, comments (2)
+
+## T6 · backend-dev · 2026-12-23
+- scope: deleting a task now locks its row before its files' rows, looks again at what matches, and may take 10 s — why: a colleague deleting a ticket while its guest deleted a file deadlocked and got a 500; it is also the path of every task delete and of the CRM's — where: `deleteActivitiesWithFiles`, `activities-api/src/files/files.ts`
+- scope: the 4 s limit on a bucket HEAD or DELETE holds for the colleagues' routes too — why: one storage client — where: `activities-api/src/lib/storage.ts`
+- assumption: `confirm` refuses (409 `upload_expired`) also a file added later and left pending over an hour — why: the count of 20 files no longer sees it, so reviving it would pass the limit — where: `activities-api/src/system/deskTickets.files.ts`
+- reinterpretation: within the hour a declared file may be confirmed whatever the ticket's state, a stored one included, so a repeated confirm after a Start is 200 — why: a lost answer must not become a refusal — where: `confirmFile`
+- reinterpretation: the new-link route never answers `ticket_not_open`; a file not declared at creation is a 404 there — where: `renewUpload`
+- scope: a delete does not start when more than 3.5 s of its transaction are gone — why: an expired transaction frees the row, and a delete cannot be undone — where: `deleteFile`
+- default: a wait of 3 s at most for the row; a busy row, a deadlock or an expired transaction is 503 `storage_unavailable` — where: `deskTickets.files.ts`
+- default: the new-link route takes the lock too; `confirm` of a colleague's file is 403 `not_uploader`; adding a file under an id in use is one 409 `id_taken`, with no replay — where: `deskTickets.files.ts`
+- default: routine — split of the files, helpers, fixtures (3)
+- for T11 and T12: a `fileId` of any shape that matches nothing is 404 `file_not_found`; `confirm` can answer 409 `upload_expired`; `DELETE` needs its JSON body
+
+Left as they are, for the security review to judge:
+- Confirming, deleting and editing are not in the guest's write limits (D46 counts tickets and files). Many at once against a slow bucket hold database connections for a few seconds each.
+- A guest who adds a file, deletes it and then uses the link still open for 60 s leaves an object no row names, as on the colleagues' routes today. The 60 declarations an hour bound it.
+- An edit that adds a picture while the same guest deletes it can leave the text naming nothing; the next save says `image_not_found`.
+- A colleague's edit keeps the default 5 s of a transaction: behind two guest writes on a slow bucket it could answer 500.
