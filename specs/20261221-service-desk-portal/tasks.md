@@ -31,7 +31,7 @@ not start); to projects-api, `ACTIVITIES_INTERNAL_URL`, `DESK_PORTAL_URL`, `DESK
 
 ## auth
 
-- [ ] T1: [BE] auth knows the scope `desk-tickets.write`, and projects-api's documented scopes gain it and `emails.send` — refs: AC-5.1, AC-2.4 — deps: none
+- [x] T1: [BE] auth knows the scope `desk-tickets.write`, and projects-api's documented scopes gain it and `emails.send` — refs: AC-5.1, AC-2.4 — deps: none
   - touch: `auth/src/system/serviceClients.ts`, `auth/src/system/*.test.ts`, `auth/.env.example`
   - done when: `cd auth && bun run typecheck && bun test` green on `auth_test`, with a case that a client holding `desk-tickets.write` starts and mints it, an unknown scope still refuses to start, and `DOCUMENTED_CLIENT_SCOPES["projects-api"]` is the plan's exact list; the comment that says projects-api sends no email is corrected
 
@@ -122,8 +122,8 @@ not start); to projects-api, `ACTIVITIES_INTERNAL_URL`, `DESK_PORTAL_URL`, `DESK
   - touch: `shell/e2e/*`, `shell/e2e/helpers/*`, `shell/playwright.config.ts`
   - done when: with the stack up, `cd shell && pnpm e2e desk-portal.spec.ts service-desk.spec.ts` passes the plan's e2e rows for every AC above, on a built preview at 5188 signed in through `POST /test/desk-session`; no `securitypolicyviolation` event and no request to a Google host while signing in, writing, pasting formatted text, adding a picture, uploading and downloading (R-G1, R-G8); Enter and Escape in the contact field in a real browser (R-G14); the pages reflow at 320 px; it creates its own `E2E …` data
 - [ ] T24: [DOCS] AGENTS.md, app READMEs and the feature's one changeset — refs: AC-3.10, AC-3.11 — deps: T12, T16, T21, T22
-  - touch: `AGENTS.md`, `desk-portal/README.md`, `.changeset/*`
-  - done when: AGENTS.md describes desk-portal (standalone, not a remote, not a `TOOLS` entry), the portal API, the system route, the notify templates, the scopes, port 5188 and the exception to "never detect the language in an app"; the changeset selects the apps of plan § Delivery order; `mise run changeset:check` green
+  - touch: `AGENTS.md`, `auth/README.md`, `desk-portal/README.md`, `.changeset/*`
+  - done when: AGENTS.md describes desk-portal (standalone, not a remote, not a `TOOLS` entry), the portal API, the system route, the notify templates, the scopes, port 5188 and the exception to "never detect the language in an app"; `auth/README.md` § Service scopes lists `desk-tickets.write` and projects-api's eight scopes; the changeset selects the apps of plan § Delivery order; `mise run changeset:check` green
 - [ ] T25: All gates green, spec status → done — refs: all ACs — deps: T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, T16, T17, T18, T19, T20, T21, T22, T23, T24
   - touch: `specs/20261221-service-desk-portal/*`
   - done when: the relevant full checks pass; QE verdict PASS; security review PASS; eval PASS ≥ 80; `/wellforge:done` passes its gate and sets `status: done`
