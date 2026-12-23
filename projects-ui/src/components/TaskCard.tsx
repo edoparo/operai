@@ -9,6 +9,7 @@ import type { TaskBoardMode } from './TaskModel'
  * TaskCard — what a task's card on the board shows, and nothing more (design-system.md § Board): its title, where it
  * belongs (My tasks only: its project, or "Pre-sales" and its company and deal), its due date, its assignee, and a
  * state badge only when it needs attention. No buttons: the card opens the drawer, which has them all.
+ * `data-task-card` is how `TaskBoard` finds a task's card again, to give it the focus or bring it into view.
  */
 export default function TaskCard({
   task,
@@ -25,7 +26,7 @@ export default function TaskCard({
   const meeting = meetingHintOf(task)
   const ticket = isTicket(task)
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-1" data-task-card={task.id}>
       {(ticket || (mode === 'my' && (task.kind === 'pre_sales' || context !== null))) && (
         <div className="flex flex-wrap items-center gap-2 text-xs text-soft">
           {ticket && <TicketBadge testId={`task-card-ticket-${task.id}`} />}

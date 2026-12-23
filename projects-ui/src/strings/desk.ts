@@ -57,7 +57,7 @@ const en = {
     },
     unknown: {
       title: (name: string) => `Could not check whether ${name} is on the project`,
-      body: 'The people on the project could not be read just now. Nothing was changed.',
+      body: 'The people on the project could not be read just now.',
     },
   },
   changeDialog: {
@@ -83,8 +83,14 @@ const en = {
   guests: {
     title: 'Guests',
     count: (n: number) => (n === 1 ? '1 guest' : `${n} guests`),
-    empty: "No guests yet. Add the email addresses of the client's people.",
-    emptyClosed: 'No guests on the list.',
+    empty: {
+      manager: { title: 'No guests yet', body: "Add the email addresses of the client's people." },
+      reader: { title: 'No guests on the list', body: 'Someone who manages this project can add them.' },
+      closed: {
+        title: 'No guests on the list',
+        body: 'Guests cannot be added while the project is closed or cancelled.',
+      },
+    },
     add: 'Add guest',
     addInactive: 'Reactivate the service desk to add guests.',
     removeShort: 'Remove',
@@ -194,7 +200,7 @@ const it: typeof en = {
     },
     unknown: {
       title: (name: string) => `Impossibile verificare se ${name} è sul progetto`,
-      body: 'Le persone del progetto non si sono potute leggere in questo momento. Non è stato modificato nulla.',
+      body: 'Le persone del progetto non si sono potute leggere in questo momento.',
     },
   },
   changeDialog: {
@@ -220,8 +226,17 @@ const it: typeof en = {
   guests: {
     title: 'Ospiti',
     count: (n: number) => (n === 1 ? '1 ospite' : `${n} ospiti`),
-    empty: 'Ancora nessun ospite. Aggiungi gli indirizzi email delle persone del cliente.',
-    emptyClosed: 'Nessun ospite nella lista.',
+    empty: {
+      manager: {
+        title: 'Ancora nessun ospite',
+        body: 'Aggiungi gli indirizzi email delle persone del cliente.',
+      },
+      reader: { title: 'Nessun ospite nella lista', body: 'Può aggiungerli chi gestisce questo progetto.' },
+      closed: {
+        title: 'Nessun ospite nella lista',
+        body: 'Non si possono aggiungere ospiti finché il progetto è chiuso o annullato.',
+      },
+    },
     add: 'Aggiungi ospite',
     addInactive: 'Riattiva il service desk per aggiungere ospiti.',
     removeShort: 'Rimuovi',

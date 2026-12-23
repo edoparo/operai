@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import {
   Button,
   CheckboxGroupField,
@@ -37,6 +37,9 @@ import {
   taskFileProblem,
   taskFileUrlResolver,
 } from '../lib/taskFiles'
+import { ticketOwnerField } from '../lib/ticketOwnerField'
+import type { TicketOwnerChoice } from '../lib/ticketOwnerField'
+import { useRefusedFieldFocus } from '../hooks/useRefusedFieldFocus'
 import { useResource } from '../hooks/useResource'
 import type { ResourceState } from '../hooks/useResource'
 import { strings } from '../strings'
@@ -123,18 +126,12 @@ export default function TaskFormDialog({
   )
   // "Ticket for" (AC-6.5, design S10): create only. The guest is kept with the label it was chosen under, so it can still be
   // named once it has left the list. `goneId` is a guest the server refused as not on the desk (422 `guest_not_on_desk`).
-  const [ticketFor, setTicketFor] = useState<{ id: string; label: string } | null>(null)
+  const [ticketFor, setTicketFor] = useState<TicketOwnerChoice | null>(null)
   const [goneId, setGoneId] = useState<string | null>(null)
   const [errors, setErrors] = useState<Errors<FieldName>>({})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const fieldsRef = useRef<HTMLDivElement>(null)
-  // A refusal that came from the server and names a field: once its message is drawn, the first invalid field takes the
-  // focus (design S5, S10). The fields are disabled while the request runs, so the focus waits for the render after it.
-  const [refusedField, setRefusedField] = useState<object | null>(null)
-  useEffect(() => {
-    if (refusedField !== null) focusFirstInvalid(fieldsRef.current)
-  }, [refusedField])
+  const { fieldsRef, focusRefused } = useRefusedFieldFocus()
 
   const loadOpenTasks = useCallback(
     (signal: AbortSignal) => listProjectTasks(project.id, { status: 'open', pageSize: 100 }, { signal }),
@@ -177,47 +174,10 @@ export default function TaskFormDialog({
   const full = participants.length >= MAX_PARTICIPANTS
 
   const tk = strings.tasks.ticket.form
-  const entries = desk?.data?.active ? desk.data.guests : []
-  const deskState: 'absent' | 'loading' | 'failed' | 'inactive' | 'empty' | 'ready' =
-    task !== undefined || desk === undefined
-      ? 'absent'
-      : desk.status === 'loading'
-        ? 'loading'
-        : desk.status === 'error'
-          ? 'failed'
-          : desk.data === null
-            ? 'absent'
-            : !desk.data.active
-              ? 'inactive'
-              : entries.length === 0
-                ? 'empty'
-                : 'ready'
-  // A chosen guest who is not on the list as it stands now (or whom the server refused) cannot be saved: the person decides again.
-  const gone =
-    ticketFor !== null && (goneId === ticketFor.id || !entries.some((entry) => entry.guestId === ticketFor.id))
-  const ticketOptions = [
-    ...entries.map((entry) => ({
-      id: entry.guestId,
-      label:
-        gone && ticketFor?.id === entry.guestId
-          ? tk.gone(tk.entry(entry.name, entry.email))
-          : tk.entry(entry.name, entry.email),
-    })),
-    ...(gone && ticketFor !== null && !entries.some((entry) => entry.guestId === ticketFor.id)
-      ? [{ id: ticketFor.id, label: tk.gone(ticketFor.label) }]
-      : []),
-  ]
-  const ticketReason =
-    deskState === 'loading'
-      ? tk.loading
-      : deskState === 'inactive'
-        ? tk.inactive
-        : deskState === 'empty'
-          ? tk.empty
-          : null
+  // Offered for a new task only: an edit never names an owner (AC-6.6).
+  const ticketField = ticketOwnerField(task === undefined ? desk : undefined, ticketFor, goneId)
   const chooseTicketOwner = (id: string) => {
-    const entry = entries.find((candidate) => candidate.guestId === id)
-    setTicketFor(entry ? { id, label: tk.entry(entry.name, entry.email) } : null)
+    setTicketFor(ticketField.options.find((option) => option.id === id) ?? null)
     setGoneId(null)
     setErrors((current) => ({ ...current, ticketFor: undefined }))
   }
@@ -225,7 +185,7 @@ export default function TaskFormDialog({
   const submit = () => {
     const found: Errors<FieldName> = {
       subject: first(required(subject), maxLength(subject, 200)) ?? undefined,
-      ticketFor: gone ? tk.goneError : undefined,
+      ticketFor: ticketField.gone ? tk.goneError : undefined,
     }
     setErrors(found)
     if (hasErrors(found)) {
@@ -276,7 +236,7 @@ export default function TaskFormDialog({
         setGoneId(ticketOwnerGuestId)
         desk?.retry()
       }
-      if (hasFieldError(failure)) setRefusedField({})
+      if (hasFieldError(failure)) focusRefused()
       else setError(taskErrorMessage(failure, 'dialog'))
     })
   }
@@ -364,7 +324,7 @@ export default function TaskFormDialog({
             <p className="text-sm text-soft">{tk.fixed}</p>
           </div>
         )}
-        {deskState === 'failed' && ticketFor === null ? (
+        {ticketField.state === 'failed' && ticketFor === null ? (
           <div className="flex flex-col items-start gap-2" data-testid="task-form-ticket-failed">
             <p className="text-sm text-soft">{tk.failed}</p>
             <Button size="sm" onClick={() => desk?.retry()}>
@@ -372,17 +332,22 @@ export default function TaskFormDialog({
             </Button>
           </div>
         ) : (
-          (deskState !== 'absent' || ticketFor !== null) && (
-            <Field label={tk.for} hint={ticketReason ?? tk.hint} error={errors.ticketFor} testId="task-form-ticket-for">
+          (ticketField.state !== 'absent' || ticketFor !== null) && (
+            <Field
+              label={tk.for}
+              hint={ticketField.reason ?? tk.hint}
+              error={errors.ticketFor}
+              testId="task-form-ticket-for"
+            >
               {(control) => (
                 <select
                   {...control}
                   value={ticketFor?.id ?? ''}
-                  disabled={ticketFor === null && deskState !== 'ready'}
+                  disabled={ticketFor === null && ticketField.state !== 'ready'}
                   onChange={(event) => chooseTicketOwner(event.target.value)}
                 >
                   <option value="">{tk.none}</option>
-                  {ticketOptions.map((option) => (
+                  {ticketField.options.map((option) => (
                     <option key={option.id} value={option.id}>
                       {option.label}
                     </option>

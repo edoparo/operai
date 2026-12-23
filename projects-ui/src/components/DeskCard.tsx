@@ -13,20 +13,19 @@ import {
 } from '@operai/ui'
 import { useCurrentUserId } from '../hooks/useCurrentUserId'
 import { useDeskResource } from '../hooks/useDesk'
+import { useDeskWrite } from '../hooks/useDeskWrite'
+import { useRefusedFieldFocus } from '../hooks/useRefusedFieldFocus'
 import { isStaleWrite } from '../lib/api'
-import { activateDesk, commonRefusal, deskRefusalOf, updateDesk } from '../lib/deskApi'
-import type { DeskView } from '../lib/deskApi'
-import { errorMessage, statusOf } from '../lib/errors'
+import { afterDeskWrite } from '../lib/desk'
+import { activateDesk, updateDesk } from '../lib/deskApi'
+import type { DeskRefusal, DeskView } from '../lib/deskApi'
+import { isClosedState } from '../lib/domain'
 import { assignable, personName } from '../lib/people'
 import type { Project } from '../lib/types'
 import { strings } from '../strings'
 import { DeskStatusBadge } from './Badges'
 import DeskGuests from './DeskGuests'
-import { Loading, Saved, StaleWriteBanner } from './LoadState'
-
-/** A project in one of the two final states takes no desk write but deactivation (D32, AC-1.10, AC-1.11). */
-const isClosedProject = (project: Pick<Project, 'state'>): boolean =>
-  project.state === 'closed' || project.state === 'cancelled'
+import { LoadFailure, Loading, Saved, StaleWriteBanner } from './LoadState'
 
 type DialogHandlers = {
   /** A write that was refused because the project is closed or cancelled (409 `project_not_open`): the card reads again when the dialog closes. */
@@ -36,130 +35,165 @@ type DialogHandlers = {
 }
 
 /**
- * AssigneeDialog — choose the desk's default assignee among the people on the project: the **Activate** dialog (S2, AC-1.1,
- * the project manager preselected, AC-1.2) and the **Change default assignee** dialog (S4, AC-1.5). One `FormDialog`, its own
- * form, mounted beside the card (ADR 20261118). The server re-checks the person on the project (422
- * `assignee_not_on_project`, 503 `teams_unavailable`) and every other refusal (F1 step 4, F3 step 4).
+ * AssigneeDialog — choose the desk's default assignee among the people on the project: one `FormDialog`, its own form,
+ * mounted beside the card (ADR 20261118). `ActivateDialog` and `ChangeAssigneeDialog` say what it starts from and what it
+ * sends. The server re-checks the person on the project (422 `assignee_not_on_project`, 503 `teams_unavailable`) and every
+ * other refusal (F1 step 4, F3 step 4).
  */
 function AssigneeDialog({
-  mode,
   project,
-  desk,
+  copy,
+  description,
+  hint,
+  note = null,
+  proposedId,
+  currentId = null,
+  closedMessage,
+  request,
+  onRefusal = () => false,
   onDone,
-  onExists,
   onClosedRefused,
   onStale,
   onCancel,
+  testIdBase,
 }: DialogHandlers & {
-  mode: 'activate' | 'change'
   project: Project
-  desk: DeskView | null
+  copy: { title: string; submit: string; busy: string }
+  description?: string
+  hint: string
+  /** One more sentence after the hint. */
+  note?: string | null
+  /** Selected at the start, when they can be chosen. */
+  proposedId: string | null
+  /** The assignee now: choosing them again changes nothing, so it cannot be sent. */
+  currentId?: string | null
+  closedMessage?: string
+  request: (assigneeId: string) => Promise<DeskView>
+  /** A refusal of this use of the dialog alone; true when handled. */
+  onRefusal?: (refusal: DeskRefusal | null) => boolean
   onDone: (view: DeskView) => void
-  /** 409 `desk_exists` on activation: somebody activated it first. */
-  onExists: () => void
+  /** `${base}-dialog` and `${base}-assignee`. */
+  testIdBase: string
 }) {
   const currentUserId = useCurrentUserId()
   const people = assignable(project)
-  const t = mode === 'activate' ? strings.desk.activateDialog : strings.desk.changeDialog
-  const [selected, setSelected] = useState(() => {
-    if (mode === 'activate') {
-      const manager = project.projectManager
-      return manager !== null && people.some((person) => person.id === manager.id) ? manager.id : ''
-    }
-    const current = desk?.defaultAssignee
-    return current && current.onProject !== false && people.some((person) => person.id === current.id) ? current.id : ''
-  })
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [selected, setSelected] = useState(() =>
+    proposedId !== null && people.some((person) => person.id === proposedId) ? proposedId : '',
+  )
   const [fieldError, setFieldError] = useState<string | null>(null)
-  const [refused, setRefused] = useState(false)
-  const selectRef = useRef<HTMLSelectElement>(null)
-  // A refusal under the select takes the focus (design S4), after the render that enables the select again.
-  const [refusedField, setRefusedField] = useState<object | null>(null)
-  useEffect(() => {
-    if (refusedField !== null) selectRef.current?.focus()
-  }, [refusedField])
+  const { fieldsRef, focusRefused } = useRefusedFieldFocus()
+  const write = useDeskWrite({ onClosedRefused, closedMessage })
 
-  const incomplete = project.onProjectComplete === false
-  const left = mode === 'change' && desk?.defaultAssignee.onProject === false ? desk.defaultAssignee : null
-  const hint = [
-    people.length === 0
-      ? strings.desk.picker.nobody
-      : mode === 'activate'
-        ? strings.desk.picker.hint
-        : strings.desk.changeDialog.hint,
-    left ? strings.desk.changeDialog.current(left.name ?? strings.people.picker.noName) : null,
-    incomplete ? strings.desk.picker.incomplete : null,
+  const hints = [
+    people.length === 0 ? strings.desk.picker.nobody : hint,
+    note,
+    project.onProjectComplete === false ? strings.desk.picker.incomplete : null,
   ]
     .filter((part): part is string => part !== null)
     .join(' ')
-  const unchanged = mode === 'change' && desk !== null && selected === desk.defaultAssignee.id
-  const canSubmit = selected !== '' && !unchanged && !refused
+  const canSubmit = selected !== '' && selected !== currentId && !write.blocked
 
   const submit = () => {
     if (!canSubmit) return
-    setBusy(true)
-    setError(null)
     setFieldError(null)
-    const request =
-      mode === 'activate'
-        ? activateDesk(project.id, selected)
-        : updateDesk(project.id, desk!.version, { defaultAssigneeId: selected })
-    request.then(onDone, (failure: unknown) => {
-      setBusy(false)
-      if (isStaleWrite(failure)) return onStale()
-      const refusal = deskRefusalOf(failure)
-      if (refusal === 'desk_exists' && mode === 'activate') return onExists()
-      if (refusal === 'project_not_open') {
-        setRefused(true)
-        onClosedRefused()
-        return setError(
-          mode === 'activate' ? strings.desk.errors.projectClosed : strings.desk.errors.projectClosedChange,
-        )
-      }
-      if (refusal === 'assignee_not_on_project') {
-        setFieldError(strings.desk.errors.notOnProject)
-        return setRefusedField({})
-      }
-      if (refusal === 'teams_unavailable') return setError(strings.desk.errors.teamsUnavailable)
-      setError(commonRefusal(failure) ?? errorMessage(failure))
-    })
+    write.send(
+      () => request(selected),
+      onDone,
+      (refusal, failure) => {
+        if (isStaleWrite(failure)) onStale()
+        else if (refusal === 'assignee_not_on_project') {
+          setFieldError(strings.desk.errors.notOnProject)
+          focusRefused()
+        } else if (refusal === 'teams_unavailable') write.setError(strings.desk.errors.teamsUnavailable)
+        else return onRefusal(refusal)
+        return true
+      },
+    )
   }
 
   return (
     <FormDialog
-      title={t.title}
-      description={mode === 'activate' ? strings.desk.activateDialog.intro : undefined}
-      submitLabel={t.submit}
-      busyLabel={t.busy}
+      title={copy.title}
+      description={description}
+      submitLabel={copy.submit}
+      busyLabel={copy.busy}
       cancelLabel={strings.common.cancel}
       closeLabel={strings.common.close}
-      busy={busy}
+      busy={write.busy}
       canSubmit={canSubmit}
-      error={error}
+      error={write.error}
       onSubmit={submit}
       onCancel={onCancel}
-      testIdPrefix={`project-desk-${mode}-dialog`}
+      testIdPrefix={`${testIdBase}-dialog`}
     >
-      <Field
-        label={strings.desk.picker.label}
-        required
-        hint={hint}
-        error={fieldError ?? undefined}
-        testId={`project-desk-${mode}-assignee`}
-      >
-        {(control) => (
-          <select {...control} ref={selectRef} value={selected} onChange={(event) => setSelected(event.target.value)}>
-            {selected === '' && <option value="">{strings.desk.picker.choose}</option>}
-            {people.map((person) => (
-              <option key={person.id} value={person.id}>
-                {personName(person, currentUserId)}
-              </option>
-            ))}
-          </select>
-        )}
-      </Field>
+      <div ref={fieldsRef} className="contents">
+        <Field
+          label={strings.desk.picker.label}
+          required
+          hint={hints}
+          error={fieldError ?? undefined}
+          testId={`${testIdBase}-assignee`}
+        >
+          {(control) => (
+            <select {...control} value={selected} onChange={(event) => setSelected(event.target.value)}>
+              {selected === '' && <option value="">{strings.desk.picker.choose}</option>}
+              {people.map((person) => (
+                <option key={person.id} value={person.id}>
+                  {personName(person, currentUserId)}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+      </div>
     </FormDialog>
+  )
+}
+
+type AssigneeDialogUse = DialogHandlers & { project: Project; onDone: (view: DeskView) => void }
+
+/** The **Activate** dialog (S2, AC-1.1), the project manager proposed (AC-1.2). */
+function ActivateDialog({
+  onExists,
+  ...use
+}: AssigneeDialogUse & {
+  /** 409 `desk_exists`: somebody activated it first. */
+  onExists: () => void
+}) {
+  return (
+    <AssigneeDialog
+      {...use}
+      copy={strings.desk.activateDialog}
+      description={strings.desk.activateDialog.intro}
+      hint={strings.desk.picker.hint}
+      proposedId={use.project.projectManager?.id ?? null}
+      closedMessage={strings.desk.errors.projectClosed}
+      request={(assigneeId) => activateDesk(use.project.id, assigneeId)}
+      onRefusal={(refusal) => {
+        if (refusal !== 'desk_exists') return false
+        onExists()
+        return true
+      }}
+      testIdBase="project-desk-activate"
+    />
+  )
+}
+
+/** The **Change default assignee** dialog (S4, AC-1.5). Someone who left the project is named, never preselected (AC-1.6). */
+function ChangeAssigneeDialog({ desk, ...use }: AssigneeDialogUse & { desk: DeskView }) {
+  const current = desk.defaultAssignee
+  const left = current.onProject === false
+  return (
+    <AssigneeDialog
+      {...use}
+      copy={strings.desk.changeDialog}
+      hint={strings.desk.changeDialog.hint}
+      note={left ? strings.desk.changeDialog.current(current.name ?? strings.people.picker.noName) : null}
+      proposedId={left ? null : current.id}
+      currentId={current.id}
+      request={(defaultAssigneeId) => updateDesk(use.project.id, desk.version, { defaultAssigneeId })}
+      testIdBase="project-desk-change"
+    />
   )
 }
 
@@ -178,25 +212,19 @@ function ToggleDialog({
 }: DialogHandlers & { project: Project; desk: DeskView; onDone: (view: DeskView) => void }) {
   const deactivating = desk.active
   const t = deactivating ? strings.desk.deactivateDialog : strings.desk.reactivateDialog
-  const body = deactivating && isClosedProject(project) ? strings.desk.deactivateDialog.closedBody : t.body
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [refused, setRefused] = useState(false)
+  const body = deactivating && isClosedState(project.state) ? strings.desk.deactivateDialog.closedBody : t.body
+  const write = useDeskWrite({ onClosedRefused })
 
-  const confirm = () => {
-    setBusy(true)
-    setError(null)
-    updateDesk(project.id, desk.version, { active: !desk.active }).then(onDone, (failure: unknown) => {
-      setBusy(false)
-      if (isStaleWrite(failure)) return onStale()
-      if (deskRefusalOf(failure) === 'project_not_open') {
-        setRefused(true)
-        onClosedRefused()
-        return setError(strings.desk.errors.projectClosedChange)
-      }
-      setError(commonRefusal(failure) ?? errorMessage(failure))
-    })
-  }
+  const confirm = () =>
+    write.send(
+      () => updateDesk(project.id, desk.version, { active: !desk.active }),
+      onDone,
+      (_refusal, failure) => {
+        if (!isStaleWrite(failure)) return false
+        onStale()
+        return true
+      },
+    )
 
   return (
     <ConfirmDialog
@@ -206,9 +234,9 @@ function ToggleDialog({
       busyLabel={t.busy}
       cancelLabel={t.cancel}
       closeLabel={strings.common.close}
-      busy={busy}
-      error={error}
-      confirmDisabledReason={refused ? strings.desk.errors.projectClosedChange : undefined}
+      busy={write.busy}
+      error={write.error}
+      confirmDisabledReason={write.blocked ? strings.desk.errors.projectClosedChange : undefined}
       onConfirm={confirm}
       onCancel={onCancel}
       testIdPrefix="project-desk-toggle-dialog"
@@ -261,7 +289,7 @@ export default function DeskCard({
   }, [refocus])
 
   const view = desk.data
-  const closed = isClosedProject(project)
+  const closed = isClosedState(project.state)
 
   const dialogClosed = () => {
     if (!closedRefused) return
@@ -277,7 +305,7 @@ export default function DeskCard({
     dialogClosed()
   }
   const written = (next: DeskView, message: string, focus = false) => {
-    desk.replace(next)
+    desk.replace(afterDeskWrite(view, next))
     setDialog(null)
     setSaved(message)
     setNotice(null)
@@ -304,27 +332,14 @@ export default function DeskCard({
     // The card loads on its own, the other cards do not wait: the page's `Loading` under the card's own test id.
     body = <Loading label={t.loading} rows={2} actions={1} testId="project-desk-loading" />
   } else if (desk.status === 'error') {
-    body =
-      statusOf(desk.error) === 403 ? (
-        <StatePanel
-          role="alert"
-          headingLevel={4}
-          title={strings.common.permissionDenied.heading}
-          testId="project-desk-denied"
-        >
-          {strings.common.permissionDenied.body}
-        </StatePanel>
-      ) : (
-        <Banner
-          tone="warning"
-          data-testid="project-desk-load-error"
-          title={statusOf(desk.error) === 503 ? strings.common.authUnavailable.heading : strings.common.loadErrorTitle}
-          onRetry={desk.retry}
-          retryLabel={strings.common.retry}
-        >
-          {statusOf(desk.error) === 503 ? strings.common.authUnavailable.body : errorMessage(desk.error)}
-        </Banner>
-      )
+    body = (
+      <LoadFailure
+        error={desk.error}
+        onRetry={desk.retry}
+        testId="project-desk-load-error"
+        denied={{ headingLevel: 4, focusOnMount: false, testId: 'project-desk-denied' }}
+      />
+    )
   } else if (view === null) {
     body = (
       <StatePanel
@@ -502,10 +517,8 @@ export default function DeskCard({
         </div>
       </Card>
       {dialog === 'activate' && (
-        <AssigneeDialog
-          mode="activate"
+        <ActivateDialog
           project={project}
-          desk={null}
           {...handlers}
           onDone={(next) => written(next, t.saved.activated, true)}
           onExists={() => {
@@ -516,13 +529,11 @@ export default function DeskCard({
         />
       )}
       {dialog === 'change' && view !== null && (
-        <AssigneeDialog
-          mode="change"
+        <ChangeAssigneeDialog
           project={project}
           desk={view}
           {...handlers}
           onDone={(next) => written(next, t.saved.assignee)}
-          onExists={() => undefined}
         />
       )}
       {dialog === 'toggle' && view !== null && (

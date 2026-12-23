@@ -1,27 +1,18 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { Button, ConfirmDialog, Field, FormDialog } from '@operai/ui'
+import { Button, ConfirmDialog, Field, FormDialog, StatePanel } from '@operai/ui'
+import { useDeskWrite } from '../hooks/useDeskWrite'
+import { useRefusedFieldFocus } from '../hooks/useRefusedFieldFocus'
 import { ApiError } from '../lib/api'
-import { addGuest, commonRefusal, deskRefusalOf, removeGuest } from '../lib/deskApi'
+import { entryLabel, hasName, looksLikeEmail, nameFits, withGuestAdded, withGuestRemoved } from '../lib/desk'
+import { addGuest, removeGuest } from '../lib/deskApi'
 import type { DeskEntry, DeskView } from '../lib/deskApi'
-import { errorMessage } from '../lib/errors'
+import { hasErrors } from '../lib/validate'
+import type { Errors } from '../lib/validate'
 import { strings } from '../strings'
 
 /** Up to this many entries show at once; the rest are behind Show all (design § Desk card, the AttachedTeams pattern). */
 const ENTRIES_SHOWN = 10
-/** The longest name the server takes (design S5). */
-const NAME_MAX = 120
-
-/** An entry is shown by its name, else its email address (AC-2.9). */
-const labelOf = (entry: DeskEntry): string => (entry.name?.trim() ? entry.name : entry.email)
-const hasName = (entry: DeskEntry): boolean => Boolean(entry.name?.trim())
-
-/** The list is kept in label order, as the server sends it; an added entry takes its place without a read. */
-const byLabel = (a: DeskEntry, b: DeskEntry): number =>
-  labelOf(a).localeCompare(labelOf(b), undefined, { sensitivity: 'base' })
-
-/** A syntactic check only: the server decides which domains are allowed. */
-const looksLikeEmail = (value: string): boolean => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
 
 type Written = {
   /** A write was refused because the project is closed or cancelled (409 `project_not_open`): the card reads again when the dialog closes. */
@@ -36,6 +27,12 @@ type Latest = {
   desk: DeskView
   replace: (next: DeskView) => void
   retry: () => void
+}
+
+/** Shows the list after a guest write, and reads the desk again when a colleague's change came in between (D33). */
+const show = (current: Latest, after: { desk: DeskView; missedWrite: boolean }) => {
+  current.replace(after.desk)
+  if (after.missedWrite) current.retry()
 }
 
 /**
@@ -59,39 +56,25 @@ function AddGuestDialog({
   const t = strings.desk.addDialog
   const [email, setEmail] = useState('')
   const [name, setName] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [emailError, setEmailError] = useState<string | null>(null)
-  const [nameError, setNameError] = useState<string | null>(null)
-  const [refused, setRefused] = useState(false)
-  const emailRef = useRef<HTMLInputElement>(null)
-  const nameRef = useRef<HTMLInputElement>(null)
-  // A refusal from the server takes the focus to the field it concerns, after the render that enables the fields again.
-  const [refusedField, setRefusedField] = useState<{ field: 'email' | 'name' } | null>(null)
-  useEffect(() => {
-    if (refusedField) (refusedField.field === 'email' ? emailRef : nameRef).current?.focus()
-  }, [refusedField])
+  const [errors, setErrors] = useState<Errors<'email' | 'name'>>({})
+  const { fieldsRef, focusRefused } = useRefusedFieldFocus()
+  const write = useDeskWrite({ onClosedRefused })
   const refuse = (field: 'email' | 'name', message: string) => {
-    if (field === 'email') setEmailError(message)
-    else setNameError(message)
-    setRefusedField({ field })
+    setErrors({ [field]: message })
+    focusRefused()
   }
 
-  const checkEmail = (value: string): string | null => (looksLikeEmail(value.trim()) ? null : t.errors.invalid)
-  const checkName = (value: string): string | null => (value.trim().length > NAME_MAX ? t.errors.nameTooLong : null)
+  const emailError = () => (looksLikeEmail(email) ? undefined : t.errors.invalid)
+  const nameError = () => (nameFits(name) ? undefined : t.errors.nameTooLong)
 
   const submit = () => {
-    if (refused) return
-    const nextEmailError = checkEmail(email)
-    const nextNameError = checkName(name)
-    setEmailError(nextEmailError)
-    setNameError(nextNameError)
-    if (nextEmailError) return emailRef.current?.focus()
-    if (nextNameError) return nameRef.current?.focus()
-    setBusy(true)
-    setError(null)
+    if (write.blocked) return
+    const found = { email: emailError(), name: nameError() }
+    setErrors(found)
+    if (hasErrors(found)) return focusRefused()
     const trimmedName = name.trim()
-    addGuest(projectId, { email: email.trim(), ...(trimmedName ? { name: trimmedName } : {}) }).then(
+    write.send(
+      () => addGuest(projectId, { email: email.trim(), ...(trimmedName ? { name: trimmedName } : {}) }),
       (answer) => {
         const current = latest.current
         if (typeof answer?.version !== 'number' || !answer.entry) {
@@ -99,37 +82,24 @@ function AddGuestDialog({
           current.retry()
           return onAdded(null, -1)
         }
-        const guests = [
-          ...current.desk.guests.filter((entry) => entry.guestId !== answer.entry.guestId),
-          answer.entry,
-        ].sort(byLabel)
-        current.replace({ ...current.desk, guests, version: answer.version })
+        const after = withGuestAdded(current.desk, answer.entry, answer.version)
+        show(current, after)
         onAdded(
           answer.entry,
-          guests.findIndex((entry) => entry.guestId === answer.entry.guestId),
+          after.desk.guests.findIndex((entry) => entry.guestId === answer.entry.guestId),
         )
       },
-      (failure: unknown) => {
-        setBusy(false)
-        const refusal = deskRefusalOf(failure)
-        if (refusal === 'domain_not_allowed') return refuse('email', t.errors.domain)
-        if (refusal === 'already_listed') return refuse('email', t.errors.listed)
-        if (refusal === 'desk_inactive') {
-          setRefused(true)
+      (refusal, failure) => {
+        if (refusal === 'domain_not_allowed') refuse('email', t.errors.domain)
+        else if (refusal === 'already_listed') refuse('email', t.errors.listed)
+        else if (refusal === 'desk_inactive') {
+          write.block(t.errors.inactive)
           latest.current.retry()
-          return setError(t.errors.inactive)
-        }
-        if (refusal === 'project_not_open') {
-          setRefused(true)
-          onClosedRefused()
-          return setError(strings.desk.errors.projectClosedChange)
-        }
-        if (failure instanceof ApiError && failure.status === 400 && failure.code === 'validation_failed') {
-          return failure.extras.field === 'name'
-            ? refuse('name', t.errors.nameTooLong)
-            : refuse('email', t.errors.invalid)
-        }
-        setError(commonRefusal(failure) ?? errorMessage(failure))
+        } else if (failure instanceof ApiError && failure.status === 400 && failure.code === 'validation_failed') {
+          if (failure.extras.field === 'name') refuse('name', t.errors.nameTooLong)
+          else refuse('email', t.errors.invalid)
+        } else return false
+        return true
       },
     )
   }
@@ -141,9 +111,9 @@ function AddGuestDialog({
       busyLabel={t.busy}
       cancelLabel={strings.common.cancel}
       closeLabel={strings.common.close}
-      busy={busy}
-      canSubmit={email.trim() !== '' && !refused}
-      error={error}
+      busy={write.busy}
+      canSubmit={email.trim() !== '' && !write.blocked}
+      error={write.error}
       onSubmit={submit}
       onCancel={() => {
         onCancel()
@@ -151,46 +121,42 @@ function AddGuestDialog({
       }}
       testIdPrefix="project-desk-add-guest-dialog"
     >
-      <Field
-        label={t.email}
-        required
-        hint={t.emailHint}
-        error={emailError ?? undefined}
-        testId="project-desk-add-guest-email"
-      >
-        {(control) => (
-          <input
-            {...control}
-            ref={emailRef}
-            type="email"
-            inputMode="email"
-            autoComplete="off"
-            spellCheck={false}
-            value={email}
-            onChange={(event: FormEvent<HTMLInputElement>) => {
-              setEmail(event.currentTarget.value)
-              setEmailError(null)
-            }}
-            onBlur={() => setEmailError(email.trim() === '' ? null : checkEmail(email))}
-          />
-        )}
-      </Field>
-      <Field label={t.name} hint={t.nameHint} error={nameError ?? undefined} testId="project-desk-add-guest-name">
-        {(control) => (
-          <input
-            {...control}
-            ref={nameRef}
-            type="text"
-            autoComplete="off"
-            value={name}
-            onChange={(event: FormEvent<HTMLInputElement>) => {
-              setName(event.currentTarget.value)
-              setNameError(null)
-            }}
-            onBlur={() => setNameError(checkName(name))}
-          />
-        )}
-      </Field>
+      <div ref={fieldsRef} className="contents">
+        <Field label={t.email} required hint={t.emailHint} error={errors.email} testId="project-desk-add-guest-email">
+          {(control) => (
+            <input
+              {...control}
+              type="email"
+              inputMode="email"
+              autoComplete="off"
+              spellCheck={false}
+              value={email}
+              onChange={(event: FormEvent<HTMLInputElement>) => {
+                setEmail(event.currentTarget.value)
+                setErrors((current) => ({ ...current, email: undefined }))
+              }}
+              onBlur={() =>
+                setErrors((current) => ({ ...current, email: email.trim() === '' ? undefined : emailError() }))
+              }
+            />
+          )}
+        </Field>
+        <Field label={t.name} hint={t.nameHint} error={errors.name} testId="project-desk-add-guest-name">
+          {(control) => (
+            <input
+              {...control}
+              type="text"
+              autoComplete="off"
+              value={name}
+              onChange={(event: FormEvent<HTMLInputElement>) => {
+                setName(event.currentTarget.value)
+                setErrors((current) => ({ ...current, name: undefined }))
+              }}
+              onBlur={() => setErrors((current) => ({ ...current, name: nameError() }))}
+            />
+          )}
+        </Field>
+      </div>
     </FormDialog>
   )
 }
@@ -216,55 +182,39 @@ function RemoveGuestDialog({
   onCancel: () => void
 }) {
   const t = strings.desk.removeDialog
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [refused, setRefused] = useState(false)
+  const write = useDeskWrite({ onClosedRefused })
 
-  const confirm = () => {
-    setBusy(true)
-    setError(null)
-    removeGuest(projectId, entry.guestId).then(
+  const confirm = () =>
+    write.send(
+      () => removeGuest(projectId, entry.guestId),
       (answer) => {
         const current = latest.current
         if (typeof answer?.version === 'number') {
-          current.replace({
-            ...current.desk,
-            guests: current.desk.guests.filter((item) => item.guestId !== entry.guestId),
-            version: answer.version,
-          })
+          show(current, withGuestRemoved(current.desk, entry.guestId, answer.version))
         } else {
           current.retry()
         }
         onRemoved()
       },
-      (failure: unknown) => {
-        setBusy(false)
-        const refusal = deskRefusalOf(failure)
-        if (refusal === 'guest_not_listed') {
-          latest.current.retry()
-          return onRemoved()
-        }
-        if (refusal === 'project_not_open') {
-          setRefused(true)
-          onClosedRefused()
-          return setError(strings.desk.errors.projectClosedChange)
-        }
-        setError(commonRefusal(failure) ?? errorMessage(failure))
+      (refusal) => {
+        if (refusal !== 'guest_not_listed') return false
+        latest.current.retry()
+        onRemoved()
+        return true
       },
     )
-  }
 
   return (
     <ConfirmDialog
-      title={t.title(labelOf(entry))}
+      title={t.title(entryLabel(entry))}
       tone="danger"
       confirmLabel={t.confirm}
       busyLabel={t.busy}
       cancelLabel={t.cancel}
       closeLabel={strings.common.close}
-      busy={busy}
-      error={error}
-      confirmDisabledReason={refused ? strings.desk.errors.projectClosedChange : undefined}
+      busy={write.busy}
+      error={write.error}
+      confirmDisabledReason={write.blocked ? strings.desk.errors.projectClosedChange : undefined}
       onConfirm={confirm}
       onCancel={() => {
         onCancel()
@@ -316,7 +266,8 @@ export default function DeskGuests({
   const [dialog, setDialog] = useState<'add' | { remove: DeskEntry } | null>(null)
   const [all, setAll] = useState(false)
   const [headingToken, setHeadingToken] = useState(0)
-  const [focusEntry, setFocusEntry] = useState<string | null>(null)
+  // A fresh object per add: the effect below runs once for each, in the render that already draws the new entry.
+  const [focusEntry, setFocusEntry] = useState<{ guestId: string } | null>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
   const labelRefs = useRef(new Map<string, HTMLSpanElement>())
   // The dialogs finish after the card may have re-rendered or re-read: they write onto the latest desk, never a captured one.
@@ -329,19 +280,13 @@ export default function DeskGuests({
     if (focusToken > 0 || headingToken > 0) headingRef.current?.focus()
   }, [focusToken, headingToken])
   useEffect(() => {
-    if (focusEntry === null) return
-    const label = labelRefs.current.get(focusEntry)
-    if (label) {
-      label.focus()
-      setFocusEntry(null)
-    } else {
-      setFocusEntry(null)
-    }
-  }, [focusEntry, desk.guests, all])
+    if (focusEntry !== null) labelRefs.current.get(focusEntry.guestId)?.focus()
+  }, [focusEntry])
 
   const mayManage = desk.may.manage
   const entries = desk.guests
   const shown = all ? entries : entries.slice(0, ENTRIES_SHOWN)
+  const empty = closed ? t.empty.closed : mayManage ? t.empty.manager : t.empty.reader
   const addBlocked = closed || !desk.active
   const addProps = addBlocked
     ? ({ 'aria-disabled': true, 'aria-describedby': closed ? closedNoteId : reasonId } as const)
@@ -374,9 +319,9 @@ export default function DeskGuests({
           </p>
         )}
         {entries.length === 0 ? (
-          <p className="text-sm text-soft" data-testid="project-desk-guests-empty">
-            {mayManage && !closed ? t.empty : t.emptyClosed}
-          </p>
+          <StatePanel headingLevel={4} title={empty.title} testId="project-desk-guests-empty">
+            {empty.body}
+          </StatePanel>
         ) : (
           <>
             <ul
@@ -386,7 +331,7 @@ export default function DeskGuests({
               className="flex flex-col gap-1"
             >
               {shown.map((entry) => {
-                const label = labelOf(entry)
+                const label = entryLabel(entry)
                 return (
                   <li
                     key={entry.guestId}
@@ -450,7 +395,7 @@ export default function DeskGuests({
             setDialog(null)
             if (position >= ENTRIES_SHOWN) setAll(true)
             onSaved(strings.desk.saved.guestAdded)
-            if (entry) setFocusEntry(entry.guestId)
+            if (entry) setFocusEntry({ guestId: entry.guestId })
           }}
         />
       )}
