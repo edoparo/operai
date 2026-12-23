@@ -76,6 +76,13 @@ Decided (the user chose):
 - D47 When two people edit one ticket at the same time the last save wins, as for internal tasks today — user, 2026-12-23 (design gap G6)
 - D48 The suite's menu is fixed for every app inside the portal feature: the first time it opens after a page load, focus goes to its first item — user, 2026-12-23 (found in T14; the portal's desk menu needs it). Rejected: a separate bugfix after the portal
 - D49 The two guest emails carry the name "Service desk by wellD" where the suite's emails carry the "Operai." wordmark and its tagline — user, 2026-12-23 (found in T2). Rejected: keeping the suite's frame as it is
+- D50 The two guest emails are sent under a sender name that is the title of D51, with the sending address unchanged — user, 2026-12-23. The address (`RESEND_FROM`) and the portal's address (`desk.operai.welld.io`) keep "operai" in them. Rejected: another sending address or domain
+- D51 The title guests see is configurable, also per project; it replaces the fixed name of D45 and D49, and gate 1 is re-opened and approved for it — user, 2026-12-23. Its rules, as approved:
+  - the default title is "Service desk WellD", spelled so, in a deployment setting with no admin screen;
+  - a desk may have a title of its own: an optional field "Titolo" in the project's Desk card, at most 60 characters, changed by whoever manages the project; empty means the default;
+  - the pages of a desk and the access email of a desk (sender name included) show that desk's title, or the default; the project's name stays where it is today, beside the title;
+  - the sign-in page and the email with the code (sender name included) always show the default — before signing in, anyone holding a link would learn which project it is of, and a guest may be on several desks, so a code belongs to none of them
+  - Rejected: a name fixed in the code; a spec of its own after the portal; an admin screen for the default
 Delegated (the user deferred to the recommendation):
 Found (read from the repo, not asked):
 - F1 Service desk was left out of the projects spec as a later spec (D1); the SLA of a maintenance project records two priorities, high and normal, each with a take-in-charge time in working days (default 1 and 3), "the future service desk will measure against these numbers" (D10) — specs/20261103-projects/ledger.md, spec.md Non-goals
