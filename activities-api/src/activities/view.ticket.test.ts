@@ -4,6 +4,7 @@
  */
 import { beforeEach, describe, expect, it } from "bun:test";
 import { call, db, hosts, makeCompany, makeProject, resetWorld } from "../test-support/world";
+import { useFakeStorage } from "../test-support/storage";
 
 beforeEach(resetWorld);
 
@@ -177,3 +178,112 @@ async function fetchRaw(path: string) {
   const res = await app.request(path, { headers: { Authorization: await bearerOf("alice") } });
   return { status: res.status, text: await res.text() };
 }
+
+// specs/20261221-service-desk-portal T3 (AC-5.1, AC-4.4): a ticket a guest or an application opened has no author, and a
+// file a guest uploaded has no uploading colleague. The user routes say so; every other row reads as before.
+describe("a ticket without an author and a file from a guest, on the user routes", () => {
+  const guestTicket = async (projectId: string) => {
+    const row = await db.activity.create({
+      data: {
+        kind: "operational",
+        type: "task",
+        hostApp: "projects",
+        hostType: "project",
+        hostId: projectId,
+        subject: "Opened by the guest",
+        occurredAt: new Date("2026-12-01T09:00:00Z"),
+        authorUserId: null,
+        assigneeUserId: "user-pm",
+        ticketGuestId: "g1",
+      },
+    });
+    return row.id;
+  };
+
+  const file = (activityId: string, uploader: { user: string } | { guest: string }, status: "stored" | "pending" = "stored") => {
+    const id = crypto.randomUUID();
+    return db.activityFile.create({
+      data: {
+        id,
+        activityId,
+        kind: "attachment",
+        status,
+        fileName: "log.pdf",
+        contentType: "application/pdf",
+        sizeBytes: 10,
+        objectKey: `activities/${activityId}/${id}`,
+        uploadedByUserId: "user" in uploader ? uploader.user : null,
+        uploadedByGuestId: "guest" in uploader ? uploader.guest : null,
+        storedAt: status === "stored" ? new Date() : null,
+        createdAt: new Date("guest" in uploader ? "2026-12-01T10:00:00Z" : "2026-12-01T11:00:00Z"),
+      },
+    });
+  };
+
+  const fromGuest = { uploadedBy: null, uploadedByGuest: true };
+  const fromColleague = { uploadedBy: { id: "user-manager", name: "Name of user-manager", status: "active" }, uploadedByGuest: false };
+
+  it("every read answers `author: null`, `uploadedBy: null` and `uploadedByGuest: true`; the others are as before", async () => {
+    const project = makeProject();
+    listed(project.id);
+    const id = await guestTicket(project.id);
+    const guests = await file(id, { guest: "g1" });
+    const colleagues = await file(id, { user: "user-manager" });
+    const plain = await task(project.id);
+
+    for (const path of [`/tasks?projectId=${project.id}`, `/activities?projectId=${project.id}`, `/activities?ids=${id},${plain.id}`]) {
+      const res = await call("GET", path);
+      expect(res.status).toBe(200);
+      const byId = new Map<string, { author: unknown; task: { files: Record<string, unknown>[] } }>(res.json.items.map((i: { id: string }) => [i.id, i]));
+      expect(byId.get(id)!.author).toBeNull();
+      const files = new Map(byId.get(id)!.task.files.map((f) => [f["id"], f]));
+      expect(files.get(guests.id)).toMatchObject(fromGuest);
+      expect(files.get(colleagues.id)).toMatchObject(fromColleague);
+      // The guest's opaque id is never sent as an uploader.
+      expect(files.get(guests.id)).not.toHaveProperty("uploadedByGuestId");
+      expect(byId.get(plain.id)!.author).toEqual({ id: "user-manager", name: "Name of user-manager", status: "active" });
+    }
+  });
+
+  it("a write on such a ticket answers with `author: null` too", async () => {
+    const project = makeProject();
+    listed(project.id);
+    const id = await guestTicket(project.id);
+    const res = await call("PATCH", `/activities/${id}`, { as: "manager", body: { subject: "Renamed" } });
+    expect(res.status).toBe(200);
+    expect(res.json).toMatchObject({ subject: "Renamed", author: null });
+    const started = await call("POST", `/activities/${id}/start`, { as: "pm" });
+    expect(started.status).toBe(200);
+    expect(started.json.author).toBeNull();
+  });
+
+  it("a colleague cannot confirm a guest's pending upload, and can download and delete a guest's file as any other", async () => {
+    const storage = useFakeStorage();
+    const project = makeProject();
+    listed(project.id);
+    const id = await guestTicket(project.id);
+    const pending = await file(id, { guest: "g1" }, "pending");
+    storage.upload(pending.objectKey, 10);
+    const confirm = await call("POST", `/activities/${id}/files/${pending.id}/confirm`, { as: "manager" });
+    expect(confirm.status).toBe(403);
+    expect(confirm.json.code).toBe("uploader_only");
+    expect((await db.activityFile.findUniqueOrThrow({ where: { id: pending.id } })).status).toBe("pending");
+
+    const stored = await file(id, { guest: "g1" });
+    expect((await call("GET", `/activities/${id}/files/${stored.id}/url`, { as: "manager" })).status).toBe(200);
+    expect((await call("DELETE", `/activities/${id}/files/${stored.id}`, { as: "manager" })).status).toBe(204);
+    expect(storage.deletes).toEqual([stored.objectKey]);
+  });
+
+  it("a colleague's own upload on a guest's ticket is confirmed as theirs", async () => {
+    const storage = useFakeStorage();
+    const project = makeProject();
+    listed(project.id);
+    const id = await guestTicket(project.id);
+    const pending = await file(id, { user: "user-manager" }, "pending");
+    storage.upload(pending.objectKey, 10);
+    const confirm = await call("POST", `/activities/${id}/files/${pending.id}/confirm`, { as: "manager" });
+    expect(confirm.status).toBe(200);
+    expect(confirm.json).toMatchObject(fromColleague);
+  });
+});

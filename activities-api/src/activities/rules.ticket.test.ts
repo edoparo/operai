@@ -2,6 +2,9 @@
  * AC-6.4 (specs/20261221-service-desk T4): who may read, edit, reassign, start, stop, mark done, reopen or delete a ticket is exactly who may do so
  * for any project task (specs/20261110-activities US-3, US-10). The same actions run on a plain task and on a ticket, for every persona, and the
  * two answers must be equal; the matrix must also contain both allowed and refused outcomes, so it cannot pass by refusing everything.
+ *
+ * specs/20261221-service-desk-portal T3: the matrix runs twice, on a ticket a colleague opened and on one with a NULL AUTHOR (opened by a
+ * guest or an application). The null author is written to the row directly: no user route can produce one.
  */
 import { beforeEach, describe, expect, it } from "bun:test";
 import { call, db, hosts, makeProject, resetWorld, type PersonaName } from "../test-support/world";
@@ -27,8 +30,13 @@ async function pair(projectId: string) {
     expect(res.status).toBe(201);
     return res.json.id as string;
   };
-  return { task: await make({}), ticket: await make({ ticketOwnerGuestId: "g1" }) };
+  const ids = { task: await make({}), ticket: await make({ ticketOwnerGuestId: "g1" }) };
+  if (opener === "guest") await db.activity.update({ where: { id: ids.ticket }, data: { authorUserId: null } });
+  return ids;
 }
+
+/** Who opened the ticket of the pair: set by the running `describe`. */
+let opener: "colleague" | "guest" = "colleague";
 
 type Step = { name: string; run: (id: string, as: PersonaName) => Promise<{ status: number; json: { code?: string } | undefined }> };
 
@@ -43,7 +51,11 @@ const steps: Step[] = [
   { name: "delete", run: (id, as) => call("DELETE", `/activities/${id}`, { as }) },
 ];
 
-describe("a ticket answers as a project task, action by action (AC-6.4)", () => {
+describe.each(["colleague", "guest"] as const)("a ticket opened by a %s answers as a project task, action by action (AC-6.4)", (by) => {
+  beforeEach(() => {
+    opener = by;
+  });
+
   for (const step of steps.filter((s) => s.name !== "read" && s.name !== "delete")) {
     it(`${step.name}: the same status and code for every persona`, async () => {
       const project = makeProject();
@@ -89,6 +101,7 @@ describe("a ticket answers as a project task, action by action (AC-6.4)", () => 
       expect(byId.get(ticket)?.may).toEqual(byId.get(task)?.may);
       expect(byId.has(ticket)).toBe(byId.has(task));
     }
+    expect((await db.activity.findUniqueOrThrow({ where: { id: ticket } })).authorUserId).toBe(by === "guest" ? null : "user-manager");
   });
 
   it("start then complete then reopen by the assignee: a ticket follows the task's lifecycle", async () => {
