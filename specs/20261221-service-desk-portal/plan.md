@@ -1026,7 +1026,9 @@ other email. Present:
    the setting is dropped. If that is not exactly one address, `RESEND_FROM` is used unchanged, with one log line that does not hold it:
    a setting that works today must not stop working.
 2. **The name** loses every control character and line separator (the receiver does not rely on the sender's rule) and the direction
-   characters above. Then five characters are replaced by their full-width twins: `"` ＂, `\` ＼, `<` ＜, `>` ＞, `@` ＠. An empty name
+   characters above. Then five characters are replaced by their full-width twins: `"` ＂, `\` ＼, `<` ＜, `>` ＞, `@` ＠, and
+   an `=` that stands before a `?` becomes `＝`: `=?utf-8?q?…?=` is mail's own way of writing hidden text, and a mail program that decodes
+   it could show a false address or a reversed name (found while building T28, 2026-12-23). An empty name
    gives the address alone.
 3. **The result** is `Name <address>` when the name is only letters, digits and spaces (the form Resend documents; the default title is
    one), else `"Name" <address>`.
@@ -1041,10 +1043,10 @@ quotes, there is no second address to find. The recipient is another member of t
 - **Escaping with backslashes, as the mail standard has it.** The safety would rest on how Resend reads them, which it does not
   document, and a `from` it refuses would silently stop every access email of that desk.
 - **Encoding the name ourselves (`=?UTF-8?…?=`).** If Resend encodes too, guests read the code instead of the name.
-- **Refusing the five characters when the title is saved.** AC-10.4 accepts them.
+- **Refusing these characters when the title is saved.** AC-10.4 accepts them.
 - **A sender name any caller may send.** Then every service with `emails.send` could mail under any name.
 
-The five replacements are seen only in the sender name; pages, header and footer show the title as written. AC-10.3 says "shown as
+The replacements are seen only in the sender name; pages, header and footer show the title as written. AC-10.3 says "shown as
 written" without an exception for a sender name, so this is a reading of it, reported as such.
 
 ### The portal
@@ -1417,7 +1419,7 @@ stays: it would refuse the title and no code would leave (R27).
 |---|---|
 | The address and the text of wellD's privacy notice (AC-3.11, D45). Without the address the production build fails | management |
 | Resend's retention of delivered email metadata (R6) | the owner of the meetings and hours sign-offs |
-| Two real emails to a mailbox wellD controls outside its own domains, with a desk titled `Città, "S&A" <Test> 🙂`: the access email and a code. The sender's address is the one of `RESEND_FROM` and each name reads as § The sender name says (R26) | whoever does the release, with the first sign-in check of `infra/README.md` |
+| Two real emails to a mailbox wellD controls outside its own domains, with a desk titled `Città, "S&A" <Test> 🙂 =?utf-8?q?x=40y?=`: the access email and a code. The sender's address is the one of `RESEND_FROM` and each name reads as § The sender name says (R26) | whoever does the release, with the first sign-in check of `infra/README.md` |
 
 ### What the webhook plan must change at its own gate
 
