@@ -58,6 +58,8 @@ export const SERVICES = {
   // specs/20261119-accounting: the Accounting remote, reached through the shell.
   "accounting-ui": { platform: "vercel", kind: "frontend" },
   "hours-ui": { platform: "vercel", kind: "frontend" },
+  // specs/20261221-service-desk-portal: the guests' app, standalone, never a remote of the shell.
+  "desk-portal": { platform: "vercel", kind: "frontend" },
 } as const satisfies Record<string, ServiceDef>;
 
 export type ServiceName = keyof typeof SERVICES;
@@ -91,6 +93,7 @@ export const ORIGINS: Record<string, Partial<Record<ServiceName, string | null>>
     "accounting-ui": "https://accounting.operai.welld.io",
     // ASSUMED (infra/provision-tool.sh derives <tool>.operai.welld.io, specs/20261112-time-tracking) — confirm once the Vercel project exists.
     "hours-ui": "https://hours.operai.welld.io",
+    "desk-portal": "https://desk.operai.welld.io",
   },
   preview: {
     // Vercel preview URLs are per-deploy; usually validated via the live-diff
@@ -109,11 +112,15 @@ export const ORIGINS: Record<string, Partial<Record<ServiceName, string | null>>
     "letterheads-ui": "http://localhost:5182",
     "accounting-ui": "http://localhost:5183",
     "hours-ui": "http://localhost:5184",
+    "desk-portal": "http://localhost:5188",
   },
 };
 
 /** Vars that MUST hold a byte-for-byte identical value across the listed services. */
 export const SHARED_VARS: ReadonlyArray<{ name: string; services: ServiceName[] }> = [
+  // specs/20261221-service-desk-portal: the portal's origin. projects-api makes it the portal's CORS origin, notify-api the link of the
+  // guest emails; check.ts also holds both to ORIGINS["desk-portal"].
+  { name: "DESK_PORTAL_URL", services: ["projects-api", "notify-api"] },
   // specs/20261221-service-desk R-B3: the sign-up domains of auth and the domains projects-api refuses on a desk's list must be one list.
   { name: "ALLOWED_SIGNUP_DOMAINS", services: ["auth", "projects-api"] },
   { name: "AUTH_AUDIENCE", services: ["auth", "estimai-api", "notify-api", "refund-api", "inventory-api", "crm-api", "meetings-api", "projects-api", "activities-api", "letterhead-api", "accounting-api", "hours-api"] },
@@ -349,6 +356,8 @@ export const INTERNAL_URL_VARS: ReadonlyArray<{
   services: ServiceName[];
   target: ServiceName;
 }> = [
+  // specs/20261221-service-desk-portal: projects-api writes a guest's tickets on activities-api as itself (scope desk-tickets.write).
+  { name: "ACTIVITIES_INTERNAL_URL", services: ["projects-api"], target: "activities-api" },
   { name: "AUTH_JWKS_URL", services: ["estimai-api", "notify-api", "refund-api", "inventory-api", "crm-api", "meetings-api", "projects-api", "activities-api", "letterhead-api", "accounting-api"], target: "auth" },
   // specs/20261101-crm-notifications: notify-api resolves an email notice's address through auth (ADR 20261101-notify-api-resolves-email-notice-address-from-auth).
   { name: "AUTH_BASE_URL", services: ["refund-api", "inventory-api", "crm-api", "notify-api", "meetings-api", "projects-api", "activities-api", "letterhead-api", "accounting-api"], target: "auth" },
@@ -411,6 +420,11 @@ export const PUBLIC_URL_VARS: ReadonlyArray<{ name: string; services: ServiceNam
   { name: "VITE_ACCOUNTING_API_URL", services: ["accounting-ui"] },
   // specs/20261112-time-tracking: hours-api's JWT `iss` (it is also in ISSUER.resourceServers).
   { name: "AUTH_ISSUER", services: ["hours-api"] },
+  // specs/20261221-service-desk-portal: the portal's address (browser-facing, and written into guest emails) and the two
+  // addresses the portal is built with.
+  { name: "DESK_PORTAL_URL", services: ["projects-api", "notify-api"] },
+  { name: "VITE_PROJECTS_API_URL", services: ["desk-portal"] },
+  { name: "VITE_PRIVACY_NOTICE_URL", services: ["desk-portal"] },
 ];
 
 /** Each backend's `ALLOWED_ORIGINS` must include the public origin of these frontends (CORS). */
@@ -657,6 +671,7 @@ export const SECRET_VARS: ReadonlySet<string> = new Set([
   "LETTERHEAD_S3_SECRET_ACCESS_KEY",
   "MEETINGS_GCP_SERVICE_ACCOUNT_KEY", // base64 service-account JSON key, carries a private key (specs/20261104-meetings, G-6/G-7)
   "MEETINGS_CALENDAR_SA_KEY", // base64 JSON key of the calendar service account (domain-wide delegation), a different account from the AI one (specs/20261126-meeting-scheduling, T58)
+  "DESK_CODE_PEPPER", // projects-api's key for the guests' sign-in codes (specs/20261221-service-desk-portal)
   // The retired provider credentials stay redacted: if one is found live it is flagged by name
   // (FORBIDDEN_VARS) and its value must still never be surfaced.
   "AZURE_SPEECH_KEY",
@@ -731,3 +746,15 @@ export function legalEntityConfigProblems(authEnv: Readonly<Record<string, strin
   }
   return out;
 }
+
+/**
+ * The guests' portal (specs/20261221-service-desk-portal; ADR 20261221, the portal is a standalone app outside the shell).
+ * `varName` must be exactly the origin of `frontend` in every service that holds it, and that origin belongs to no backend's
+ * `ALLOWED_ORIGINS`: projects-api answers the portal with its own CORS on `/portal/v1/*` only, and no other service is for an
+ * outsider.
+ */
+export const OUTSIDER_PORTAL: { frontend: ServiceName; varName: string; services: ServiceName[] } = {
+  frontend: "desk-portal",
+  varName: "DESK_PORTAL_URL",
+  services: ["projects-api", "notify-api"],
+};
