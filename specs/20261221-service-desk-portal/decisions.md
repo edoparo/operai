@@ -151,3 +151,14 @@ Left as it is, for the security review to judge:
 - default: Vercel's Preview gets its own two build variables — why: without them the portal's pull request previews fail to build — where: `infra/README.md`
 - scope: the first check of R1 is split: CORS and the 401 as soon as the hosts are live, the sign-in after the go-live items — why: D40 forbids a guest before then — where: `infra/README.md`
 - open: the commit that REQUIRES the new variables and scopes waits: the four production templates must change with it, and a guard refused a command that read them
+
+## T9 · backend-dev · 2026-12-23
+- reinterpretation: the limit of 60 adds counts only the adds that passed every refusal, spent just before the write, and its 429 comes after the route's other refusals — why: it limits mail sent; adds sent at once still cannot pass it together — where: `projects-api/src/desk/desk.guests.ts`
+- reinterpretation: the 5 s deadline covers the whole access email, the service token and the one retry included, and a token that arrives later sends nothing; the sign-in code keeps T8's timeout per request — why: the manager waits for this answer — where: `projects-api/src/lib/notifyEmail.ts`
+- reinterpretation: a removal no longer locks the project row — why: it no longer reads the project's state (D39); it locks the entry, then the desk, and an add that finds that entry current refuses, so there is no cycle — where: `desk.guests.ts`
+- assumption: on a closed or cancelled project, removing an unknown or already removed guest is 404 `guest_not_listed` — why: the 409 that came first is gone — where: `desk.guests.ts`
+- scope: `projects-api/src/lib/notifyEmail.ts` edited though not in `touch:` — why: the access email belongs in T8's sender
+- scope: the base's tests that expected a removal to be refused were rewritten to D39 — where: `desk.guests.test.ts`
+- default: routine — fakes, names, test shapes (3)
+- for the security review to judge: refused adds are not limited; a `failed` access email may still have left (notify-api finishing after the 5 s), and "remove and add again" then sends a second one
+- for T10: `projects-api/src/projects/projectState.ts` still says a closed project takes no desk write except a deactivation; for T24: AGENTS.md says the same
