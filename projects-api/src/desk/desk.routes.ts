@@ -46,7 +46,7 @@ const TITLE_REFUSALS = {
   too_long: `A title can have at most ${TITLE_MAX} characters`,
 } as const;
 
-/** A title as it is stored (the one title rule, deskTitle.ts): empty or only spaces becomes `null`, no title of its own. */
+/** A title as it is stored (the one title rule, deskTitle.ts): empty or with nothing that can be seen becomes `null`, no title of its own. */
 const TitleSchema = z.string().transform((raw, ctx) => {
   const parsed = parseDeskTitle(raw);
   if (parsed.ok) return parsed.title;
@@ -105,7 +105,7 @@ const changeDeskRoute = createRoute({
   tags: ["Service desk"],
   summary:
     "Deactivate, reactivate a desk, change its default assignee or its title (project:manage for the project's entity, If-Match " +
-    "required). `title` as null, empty or only spaces removes the desk's own. " +
+    "required). `title` as null, empty or with nothing that can be seen removes the desk's own. " +
     "On a closed or cancelled project only exactly `{active: false}` is accepted",
   middleware: [...authorized, requireCapability(PROJECT_MANAGE)],
   request: {

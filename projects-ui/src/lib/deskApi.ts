@@ -7,7 +7,7 @@
  *   PATCH /projects/{id}/desk   If-Match {active?, defaultAssigneeId?, title?} → 200 DeskView
  *
  * The title guests see (specs/20261221-service-desk-portal, plan § Contracts): `title` is the desk's own, `null` = none. In a
- * `PATCH`, `null`, `""` or only spaces removes it; a title the server's rule refuses is 400 `validation_failed`,
+ * `PATCH`, `null`, `""` or with nothing that can be seen removes it; a title the server's rule refuses is 400 `validation_failed`,
  * `field: "title"`.
  *
  * Every write of an existing desk sends the version the page holds (`If-Match`, ADR
