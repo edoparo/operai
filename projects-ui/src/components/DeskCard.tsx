@@ -15,8 +15,9 @@ import { useCurrentUserId } from '../hooks/useCurrentUserId'
 import { useDeskResource } from '../hooks/useDesk'
 import { useDeskWrite } from '../hooks/useDeskWrite'
 import { useRefusedFieldFocus } from '../hooks/useRefusedFieldFocus'
-import { isStaleWrite } from '../lib/api'
-import { afterDeskWrite, entryLabel } from '../lib/desk'
+import { ApiError, isStaleWrite } from '../lib/api'
+import { afterDeskWrite, entryLabel, parseDeskTitle } from '../lib/desk'
+import type { ParsedDeskTitle } from '../lib/desk'
 import { activateDesk, updateDesk } from '../lib/deskApi'
 import type { AccessEmail, DeskEntry, DeskRefusal, DeskView } from '../lib/deskApi'
 import { isClosedState } from '../lib/domain'
@@ -197,6 +198,109 @@ function ChangeAssigneeDialog({ desk, ...use }: AssigneeDialogUse & { desk: Desk
   )
 }
 
+/** Why the title typed cannot be sent, in the dialog's words; `null` when it can. */
+function titleProblem(parsed: ParsedDeskTitle): string | null {
+  if (parsed.ok) return null
+  const t = strings.desk.titleDialog
+  return parsed.reason === 'too_long' ? t.tooLong(parsed.count) : t.badCharacter
+}
+
+/**
+ * TitleDialog — the title the desk's guests see (specs/20261221-service-desk-portal AC-10.2 to AC-10.6, design W5): one field,
+ * prefilled with the desk's own title, empty when it has none. An emptied field removes it. The input has no `maxLength`, which
+ * would cut a pasted title without a word (AC-10.4): the server's rule is checked here, on submit and on leaving a changed
+ * field, and the server decides again. Save is unavailable while it would change nothing.
+ */
+function TitleDialog({
+  project,
+  desk,
+  defaultTitle,
+  onDone,
+  onClosedRefused,
+  onStale,
+  onCancel,
+}: DialogHandlers & {
+  project: Project
+  desk: DeskView
+  defaultTitle: string
+  onDone: (view: DeskView) => void
+}) {
+  const t = strings.desk.titleDialog
+  const own = desk.title ?? null
+  const [text, setText] = useState(own ?? '')
+  const [fieldError, setFieldError] = useState<string | null>(null)
+  const { fieldsRef, focusRefused } = useRefusedFieldFocus()
+  const write = useDeskWrite({ onClosedRefused })
+  const parsed = parseDeskTitle(text)
+  const canSubmit = (text.trim() || null) !== own && !write.blocked
+
+  const refuse = (message: string | null) => {
+    setFieldError(message)
+    focusRefused()
+  }
+
+  const submit = () => {
+    if (!canSubmit) return
+    if (!parsed.ok) return refuse(titleProblem(parsed))
+    setFieldError(null)
+    write.send(
+      () => updateDesk(project.id, desk.version, { title: parsed.title }),
+      onDone,
+      (_refusal, failure) => {
+        if (isStaleWrite(failure)) onStale()
+        else if (failure instanceof ApiError && failure.status === 400 && failure.code === 'validation_failed') {
+          refuse(t.refused)
+        } else return false
+        return true
+      },
+    )
+  }
+
+  return (
+    <FormDialog
+      title={t.title}
+      description={t.where}
+      submitLabel={t.submit}
+      busyLabel={t.busy}
+      cancelLabel={strings.common.cancel}
+      closeLabel={strings.common.close}
+      busy={write.busy}
+      canSubmit={canSubmit}
+      error={write.error}
+      onSubmit={submit}
+      onCancel={onCancel}
+      testIdPrefix="project-desk-title-dialog"
+    >
+      <div ref={fieldsRef} className="contents">
+        <Field
+          label={t.label}
+          hint={t.hint(defaultTitle)}
+          error={fieldError ?? undefined}
+          testId="project-desk-title-field"
+        >
+          {(control) => (
+            <input
+              {...control}
+              type="text"
+              autoComplete="off"
+              value={text}
+              onChange={(event) => {
+                setText(event.target.value)
+                setFieldError(null)
+              }}
+              onBlur={() => {
+                // Only ever adds a message: what the server refused passes this check, and its refusal must stay.
+                const problem = titleProblem(parsed)
+                if (problem !== null && text !== (own ?? '')) setFieldError(problem)
+              }}
+            />
+          )}
+        </Field>
+      </div>
+    </FormDialog>
+  )
+}
+
 /**
  * ToggleDialog — the confirmation of Deactivate (danger, D-6) and of Reactivate (primary), S3. It says what stays: the
  * tickets unchanged (AC-1.8) and the list kept (AC-1.9); on a closed or cancelled project the sentence about reactivating
@@ -246,17 +350,18 @@ function ToggleDialog({
   )
 }
 
-type Dialog = 'activate' | 'toggle' | 'change' | null
+type Dialog = 'activate' | 'toggle' | 'change' | 'title' | null
 
 /**
  * DeskCard — the Service desk card of a project's page: its status and its default assignee (specs/20261221-service-desk
- * AC-1.1, AC-1.2, AC-1.4, AC-1.5, AC-1.6, AC-1.10, AC-1.11; design S1 to S4, F1 to F4, F9). The page reads the desk once
+ * AC-1.1, AC-1.2, AC-1.4, AC-1.5, AC-1.6, AC-1.10, AC-1.11; design S1 to S4, F1 to F4, F9), and the title its guests see
+ * (specs/20261221-service-desk-portal AC-10.2 to AC-10.6; design W5). The page reads the desk once
  * (`useDesk`, D-3) and hands it here; the page shows no card at all on an internal project (D-2, AC-1.4).
  *
  * What the card offers follows what the server will accept, and the server decides every write (AC-1.3): a holder of
  * manage-projects for the entity (the page's `canManage` for Activate, the desk's own `may.manage` for everything else,
  * G5) gets the controls; a reader gets none. On a closed or cancelled project (D32, D-9, D39) the enabled controls are
- * Deactivate and the guests' Remove; Reactivate, Change and Add guest are `aria-disabled` and described by the closed
+ * Deactivate and the guests' Remove; Reactivate, both Change buttons and Add guest are `aria-disabled` and described by the closed
  * note, so a manager learns why. A
  * project closed after the page loaded is learned from a 409 `project_not_open`: the dialog says so, and when it closes
  * the project and the desk are read again. The dialogs are siblings of the card, never inside a form (ADR 20261118).
@@ -394,6 +499,8 @@ export default function DeskCard({
       ? t.status.activeNote(formatDate(view.activatedAt))
       : t.status.inactiveNote(formatDate(view.deactivatedAt ?? view.activatedAt))
     const offBody = closed ? t.assignee.off.bodyClosed : mayManage ? t.assignee.off.body : t.assignee.off.bodyReader
+    // No default title: a projects-api older than the title, which has nothing true to show.
+    const { title = null, defaultTitle } = view
     body = (
       <div className="flex flex-col gap-4">
         <div data-testid="project-desk-status" className="flex flex-col gap-2">
@@ -487,6 +594,31 @@ export default function DeskCard({
             </Banner>
           )}
         </div>
+        {defaultTitle !== undefined && (
+          <div data-testid="project-desk-title" className="flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <h4 className="text-sm font-medium text-text">{t.guestTitle.title}</h4>
+              {mayManage && (
+                <Button
+                  size="sm"
+                  aria-haspopup="dialog"
+                  aria-label={t.guestTitle.changeFor}
+                  onClick={blocked(() => setDialog('title'))}
+                  data-testid="project-desk-title-change"
+                  {...closedProps}
+                >
+                  {t.guestTitle.change}
+                </Button>
+              )}
+            </div>
+            <p className="text-sm wrap-anywhere text-text" data-testid="project-desk-title-value">
+              {/* A title may hold characters that reverse the reading direction: isolated, they reverse nothing else. */}
+              <bdi>{title ?? defaultTitle}</bdi>
+            </p>
+            {title === null && <p className="text-xs text-soft">{t.guestTitle.isDefault}</p>}
+            <p className="text-xs text-soft">{view.active ? t.guestTitle.seen : t.guestTitle.unseen}</p>
+          </div>
+        )}
         <DeskGuests
           projectId={project.id}
           desk={view}
@@ -563,6 +695,15 @@ export default function DeskCard({
           desk={view}
           {...handlers}
           onDone={(next) => written(next, t.saved.assignee)}
+        />
+      )}
+      {dialog === 'title' && view?.defaultTitle !== undefined && (
+        <TitleDialog
+          project={project}
+          desk={view}
+          defaultTitle={view.defaultTitle}
+          {...handlers}
+          onDone={(next) => written(next, (next.title ?? null) === null ? t.saved.titleRemoved : t.saved.title)}
         />
       )}
       {dialog === 'toggle' && view !== null && (

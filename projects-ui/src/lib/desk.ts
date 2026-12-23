@@ -22,6 +22,30 @@ export const looksLikeEmail = (value: string): boolean => /^[^\s@]+@[^\s@]+\.[^\
 
 export const nameFits = (value: string): boolean => maxLength(value, NAME_MAX) === null
 
+/** The most a desk's title may hold, counted in Unicode code points: an emoji is one (AC-10.4). */
+export const TITLE_MAX = 60
+
+/** Every control character, U+2028, U+2029 and half a surrogate pair. Tested on the raw value, before trimming. */
+const TITLE_REFUSED = /[\p{Cc}\p{Cs}\u2028\u2029]/u
+
+export type ParsedDeskTitle =
+  | { ok: true; title: string | null }
+  | { ok: false; reason: 'character' }
+  | { ok: false; reason: 'too_long'; count: number }
+
+/**
+ * The title rule of projects-api (`src/desk/deskTitle.ts`, specs/20261221-service-desk-portal § The title rule), so that the
+ * dialog refuses exactly what the server refuses: a refused character anywhere, then `trim()`, then empty is "no title of its
+ * own" (`null`), then the count. Nothing is cut, replaced or normalised; the server stays the authority.
+ */
+export function parseDeskTitle(raw: string): ParsedDeskTitle {
+  if (TITLE_REFUSED.test(raw)) return { ok: false, reason: 'character' }
+  const title = raw.trim()
+  if (title === '') return { ok: true, title: null }
+  const count = [...title].length
+  return count > TITLE_MAX ? { ok: false, reason: 'too_long', count } : { ok: true, title }
+}
+
 /**
  * The desk after a guest write that answered `version` (D33). `missedWrite`: the version moved by more than this write, so a
  * colleague changed the desk after the card read it. The card then keeps the version it really saw, so its next change is

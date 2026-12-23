@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import type { DeskEntry, DeskView } from './deskApi'
-import { afterDeskWrite, entryLabel, hasName, looksLikeEmail, nameFits, withGuestAdded, withGuestRemoved } from './desk'
+import {
+  afterDeskWrite,
+  entryLabel,
+  hasName,
+  looksLikeEmail,
+  nameFits,
+  withGuestAdded,
+  withGuestRemoved,
+  parseDeskTitle,
+} from './desk'
 
 const entry = (guestId: string, email: string, name: string | null = null): DeskEntry => ({
   guestId,
@@ -96,5 +105,46 @@ describe('the desk after a write that answers it whole (AC-1.6)', () => {
     expect(afterDeskWrite(off, answered('u-ada', true)).defaultAssignee.onProject).toBe(true)
     expect(afterDeskWrite(off, answered('u-bob', null)).defaultAssignee.onProject).toBeNull()
     expect(afterDeskWrite(null, answered('u-ada', null)).defaultAssignee.onProject).toBeNull()
+  })
+})
+
+describe('the title rule, the server’s (AC-10.3, AC-10.4)', () => {
+  const CR = String.fromCharCode
+
+  it('removes the outer spaces before it counts, and keeps what is inside', () => {
+    expect(parseDeskTitle('  Acme  help  ')).toEqual({ ok: true, title: 'Acme  help' })
+    expect(parseDeskTitle(`   ${'a'.repeat(60)}   `)).toEqual({ ok: true, title: 'a'.repeat(60) })
+  })
+
+  it('reads empty and only spaces as no title of its own', () => {
+    expect(parseDeskTitle('')).toEqual({ ok: true, title: null })
+    expect(parseDeskTitle('    ')).toEqual({ ok: true, title: null })
+  })
+
+  it('accepts 60 characters and refuses 61, naming the count', () => {
+    expect(parseDeskTitle('a'.repeat(60))).toEqual({ ok: true, title: 'a'.repeat(60) })
+    expect(parseDeskTitle(` ${'a'.repeat(61)} `)).toEqual({ ok: false, reason: 'too_long', count: 61 })
+  })
+
+  it('counts an emoji as one character, unlike `.length`', () => {
+    expect(parseDeskTitle('😀'.repeat(60))).toEqual({ ok: true, title: '😀'.repeat(60) })
+    expect(parseDeskTitle('😀'.repeat(61))).toEqual({ ok: false, reason: 'too_long', count: 61 })
+  })
+
+  const refused = [0x00, 0x09, 0x0a, 0x0d, 0x1f, 0x7f, 0x80, 0x85, 0x9f, 0x2028, 0x2029, 0xd800, 0xdfff]
+  it.each(refused.map((code) => [code.toString(16).padStart(4, '0'), code] as const))(
+    'refuses the character U+%s at the start, in the middle and at the end, before any trimming',
+    (_name, code) => {
+      for (const raw of [`${CR(code)}Acme`, `Ac${CR(code)}me`, `Acme${CR(code)}`, CR(code)]) {
+        expect(parseDeskTitle(raw)).toEqual({ ok: false, reason: 'character' })
+      }
+    },
+  )
+
+  it('accepts every other character, direction marks and invisible ones included', () => {
+    for (const code of [0x20, 0xa0, 0x200b, 0x200e, 0x202e, 0x2066]) {
+      expect(parseDeskTitle(`a${CR(code)}b`)).toEqual({ ok: true, title: `a${CR(code)}b` })
+    }
+    expect(parseDeskTitle('<b>x</b> https://x.test')).toEqual({ ok: true, title: '<b>x</b> https://x.test' })
   })
 })

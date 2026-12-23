@@ -1,4 +1,7 @@
-/** The service desk of a project: the Desk card, its status and its default assignee (specs/20261221-service-desk, design S1 to S4, F1 to F4, F9). */
+/**
+ * The service desk of a project: the Desk card, its status and its default assignee (specs/20261221-service-desk, design S1 to
+ * S4, F1 to F4, F9), and the title its guests see (specs/20261221-service-desk-portal, design W5).
+ */
 const en = {
   title: 'Service desk',
   loading: 'Loading the service desk…',
@@ -17,9 +20,9 @@ const en = {
     inactiveNote: (date: string) =>
       `Deactivated on ${date}. Its tickets stay on the project and its list is kept. Guests cannot be added until it is reactivated.`,
     closedActiveNote:
-      'This project is closed or cancelled. Guests can be removed but not added, the default assignee cannot be changed, and the desk can be deactivated.',
+      'This project is closed or cancelled. Guests can be removed but not added, the default assignee and the title cannot be changed, and the desk can be deactivated.',
     closedInactiveNote:
-      'This project is closed or cancelled. The desk cannot be reactivated. Guests can still be removed.',
+      'This project is closed or cancelled. The desk cannot be reactivated, and the default assignee and the title cannot be changed. Guests can still be removed.',
   },
   closed: {
     announce: 'This project is closed or cancelled. You can still remove guests and deactivate the desk.',
@@ -60,6 +63,28 @@ const en = {
       title: (name: string) => `Could not check whether ${name} is on the project`,
       body: 'The people on the project could not be read just now.',
     },
+  },
+  // The title guests see. `title` above is the card's own heading, so this group cannot take that name.
+  guestTitle: {
+    title: 'Title',
+    change: 'Change',
+    changeFor: 'Change title',
+    isDefault: 'This desk has no title of its own, so this is the default.',
+    seen: "Guests see it on this desk's pages and on the access email.",
+    unseen: 'Guests do not see this desk while it is deactivated.',
+  },
+  titleDialog: {
+    title: 'Change title',
+    where:
+      "The client's people read this title, so write only what they may read. Guests see it at the top of this desk's pages, in the browser tab and on the access email (sender name, header and footer). The sign-in page and the email with the code always show the default title. Emails already sent do not change.",
+    label: 'Title',
+    hint: (defaultTitle: string) =>
+      `Up to 60 characters, shown as written in both languages. The project’s name already appears under it in the portal. Leave it empty to use the default, “${defaultTitle}”.`,
+    submit: 'Save',
+    busy: 'Saving…',
+    tooLong: (n: number) => `The title can have at most 60 characters. This one has ${n}.`,
+    badCharacter: 'The title holds a character that cannot be used, such as a tab or a line break. Type it again.',
+    refused: 'This title could not be accepted. It can have up to 60 characters, with no tabs or line breaks.',
   },
   changeDialog: {
     title: 'Change default assignee',
@@ -162,6 +187,8 @@ const en = {
     deactivated: 'Service desk deactivated.',
     reactivated: 'Service desk reactivated.',
     assignee: 'Default assignee changed.',
+    title: 'Title saved.',
+    titleRemoved: 'Title removed. Guests see the default title.',
     guestAdded: 'Guest added.',
     guestAddedSent: 'Guest added. Access email sent.',
     guestRemoved: 'Guest removed.',
@@ -186,9 +213,9 @@ const it: typeof en = {
     inactiveNote: (date: string) =>
       `Disattivato il ${date}. I suoi ticket restano sul progetto e la sua lista è conservata. Non si possono aggiungere ospiti finché non viene riattivato.`,
     closedActiveNote:
-      'Questo progetto è chiuso o annullato. Gli ospiti si possono rimuovere ma non aggiungere, l’assegnatario predefinito non si può cambiare e il desk si può disattivare.',
+      'Questo progetto è chiuso o annullato. Gli ospiti si possono rimuovere ma non aggiungere, l’assegnatario predefinito e il titolo non si possono cambiare e il desk si può disattivare.',
     closedInactiveNote:
-      'Questo progetto è chiuso o annullato. Il desk non si può riattivare. Gli ospiti si possono ancora rimuovere.',
+      'Questo progetto è chiuso o annullato. Il desk non si può riattivare, e l’assegnatario predefinito e il titolo non si possono cambiare. Gli ospiti si possono ancora rimuovere.',
   },
   closed: {
     announce: 'Questo progetto è chiuso o annullato. Puoi ancora rimuovere ospiti e disattivare il desk.',
@@ -229,6 +256,27 @@ const it: typeof en = {
       title: (name: string) => `Impossibile verificare se ${name} è sul progetto`,
       body: 'Le persone del progetto non si sono potute leggere in questo momento.',
     },
+  },
+  guestTitle: {
+    title: 'Titolo',
+    change: 'Cambia',
+    changeFor: 'Cambia il titolo',
+    isDefault: 'Questo desk non ha un titolo proprio, quindi vale quello predefinito.',
+    seen: 'Gli ospiti lo vedono nelle pagine di questo desk e nell’email di accesso.',
+    unseen: 'Finché il desk è disattivato, gli ospiti non lo vedono.',
+  },
+  titleDialog: {
+    title: 'Cambia il titolo',
+    where:
+      'Questo titolo lo leggono le persone del cliente: scrivi solo ciò che possono leggere. Gli ospiti lo vedono in cima alle pagine di questo desk, nella scheda del browser e nell’email di accesso (nome del mittente, intestazione e piè di pagina). La pagina di accesso e l’email con il codice mostrano sempre il titolo predefinito. Le email già inviate non cambiano.',
+    label: 'Titolo',
+    hint: (defaultTitle: string) =>
+      `Massimo 60 caratteri, mostrati come li scrivi in entrambe le lingue. Nel portale, sotto, compare già il nome del progetto. Lascia vuoto per usare il titolo predefinito, “${defaultTitle}”.`,
+    submit: 'Salva',
+    busy: 'Salvataggio…',
+    tooLong: (n: number) => `Il titolo può avere al massimo 60 caratteri. Questo ne ha ${n}.`,
+    badCharacter: 'Il titolo contiene un carattere non ammesso, come una tabulazione o un a capo. Riscrivilo.',
+    refused: 'Il titolo non è stato accettato. Può avere fino a 60 caratteri, senza tabulazioni né a capo.',
   },
   changeDialog: {
     title: 'Cambia l’assegnatario predefinito',
@@ -336,6 +384,8 @@ const it: typeof en = {
     deactivated: 'Service desk disattivato.',
     reactivated: 'Service desk riattivato.',
     assignee: 'Assegnatario predefinito cambiato.',
+    title: 'Titolo salvato.',
+    titleRemoved: 'Titolo rimosso. Gli ospiti vedono il titolo predefinito.',
     guestAdded: 'Ospite aggiunto.',
     guestAddedSent: 'Ospite aggiunto. Email di accesso inviata.',
     guestRemoved: 'Ospite rimosso.',

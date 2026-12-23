@@ -4,7 +4,11 @@
  *
  *   GET   /projects/{id}/desk   → 200 DeskView | 404 `desk_not_found` | 404 `project_not_found`
  *   POST  /projects/{id}/desk   {defaultAssigneeId} → 201 DeskView                         (activating: no precondition)
- *   PATCH /projects/{id}/desk   If-Match {active?, defaultAssigneeId?} → 200 DeskView
+ *   PATCH /projects/{id}/desk   If-Match {active?, defaultAssigneeId?, title?} → 200 DeskView
+ *
+ * The title guests see (specs/20261221-service-desk-portal, plan § Contracts): `title` is the desk's own, `null` = none. In a
+ * `PATCH`, `null`, `""` or only spaces removes it; a title the server's rule refuses is 400 `validation_failed`,
+ * `field: "title"`.
  *
  * Every write of an existing desk sends the version the page holds (`If-Match`, ADR
  * 20260807-optimistic-concurrency-version-if-match-cas-amends-0004), and the answer carries the version to send next.
@@ -42,6 +46,10 @@ export type DeskView = {
   guests: DeskEntry[]
   version: number
   may: { manage: boolean }
+  /** The desk's own title, `null` while it has none. Absent from a projects-api older than the title. */
+  title?: string | null
+  /** The deployment's default title, what guests see while `title` is `null`. Absent from an older projects-api. */
+  defaultTitle?: string
 }
 
 /** What became of the access email sent after an add (specs/20261221-service-desk-portal AC-2.4). */
@@ -62,7 +70,7 @@ export type DeskContacts = { items: DeskContact[]; truncated: boolean }
 export type DeskContactDetail = { name: string; email: string | null }
 
 /** What a desk write may change; at least one member (the server refuses an empty body). */
-export type DeskPatch = { active?: boolean; defaultAssigneeId?: string }
+export type DeskPatch = { active?: boolean; defaultAssigneeId?: string; title?: string | null }
 
 const deskPath = (projectId: string) => `/projects/${encodeURIComponent(projectId)}/desk`
 
@@ -72,7 +80,7 @@ export const getDesk = (projectId: string, init?: Init) => getJson<DeskView>(des
 export const activateDesk = (projectId: string, defaultAssigneeId: string) =>
   sendJson<DeskView>(deskPath(projectId), 'POST', { defaultAssigneeId })
 
-/** Deactivate, reactivate or change the default assignee, at the version the caller holds. */
+/** Deactivate, reactivate, or change the default assignee or the title, at the version the caller holds. */
 export const updateDesk = (projectId: string, version: number, patch: DeskPatch) =>
   sendJson<DeskView>(deskPath(projectId), 'PATCH', patch, version)
 

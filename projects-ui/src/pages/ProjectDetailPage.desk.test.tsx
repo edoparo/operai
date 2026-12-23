@@ -40,6 +40,8 @@ const deskView = (over: Partial<DeskView> = {}): DeskView => ({
   guests: [],
   version: 4,
   may: { manage: true },
+  title: null,
+  defaultTitle: 'Service desk WellD',
   ...over,
 })
 
@@ -124,6 +126,26 @@ describe('the Service desk card on the project page', () => {
     fireEvent.click(screen.getByTestId('project-desk-activate-dialog-submit'))
     await screen.findByText('Service desk activated.')
     expect(count('POST /projects/p1/desk')).toBe(1)
+    expect(count('GET /projects/p1/desk')).toBe(1)
+    expect(count('GET /projects/p1')).toBe(1)
+  })
+
+  it('saves the desk’s title from a dialog that is in no form of the page, reading nothing again (W5)', async () => {
+    const bodies: unknown[] = []
+    await renderProject(projectDetail({ onProject: [ADA], team: [] }), deskView(), {
+      'PATCH /projects/p1/desk': (_url, init) => {
+        bodies.push(JSON.parse(String(init?.body)))
+        state.desk = deskView({ title: 'Acme help', version: 5 })
+        return { status: 200, body: state.desk }
+      },
+    })
+    fireEvent.click(await screen.findByTestId('project-desk-title-change'))
+    expect(document.querySelectorAll('form form')).toHaveLength(0)
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Acme help' } })
+    fireEvent.click(screen.getByTestId('project-desk-title-dialog-submit'))
+    await screen.findByText('Title saved.')
+    expect(bodies).toEqual([{ title: 'Acme help' }])
+    expect(screen.getByTestId('project-desk-title-value').textContent).toBe('Acme help')
     expect(count('GET /projects/p1/desk')).toBe(1)
     expect(count('GET /projects/p1')).toBe(1)
   })

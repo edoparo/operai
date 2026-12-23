@@ -628,7 +628,7 @@ describe('F9, D-9: a desk on a closed or cancelled project (AC-1.10, AC-1.11)', 
       install()
       await renderCard()
       expect(closedNote().textContent).toContain(
-        'This project is closed or cancelled. Guests can be removed but not added, the default assignee cannot be changed, and the desk can be deactivated.',
+        'This project is closed or cancelled. Guests can be removed but not added, the default assignee and the title cannot be changed, and the desk can be deactivated.',
       )
       const toggle = screen.getByTestId('project-desk-toggle')
       expect(toggle.textContent).toBe('Deactivate')
@@ -663,7 +663,9 @@ describe('F9, D-9: a desk on a closed or cancelled project (AC-1.10, AC-1.11)', 
     expect(writes()).toEqual([{ method: 'PATCH', path: '/projects/p1/desk', body: { active: false }, ifMatch: '"9"' }])
 
     // Now nothing is offered: Reactivate and Change are aria-disabled under the inactive wording.
-    expect(closedNote().textContent).toContain('The desk cannot be reactivated. Guests can still be removed.')
+    expect(closedNote().textContent).toContain(
+      'The desk cannot be reactivated, and the default assignee and the title cannot be changed. Guests can still be removed.',
+    )
     expect(screen.getByTestId('project-desk-toggle').textContent).toBe('Reactivate')
     expect(screen.getByTestId('project-desk-toggle').getAttribute('aria-disabled')).toBe('true')
     expect(screen.getByTestId('project-desk-change').getAttribute('aria-disabled')).toBe('true')
