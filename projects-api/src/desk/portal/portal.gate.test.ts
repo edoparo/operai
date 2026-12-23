@@ -9,7 +9,7 @@
 
 import { beforeEach, describe, expect, it } from "bun:test";
 import { OpenAPIHono } from "@hono/zod-openapi";
-import { bearerFor } from "../../test-support/world";
+import { bearerFor, call } from "../../test-support/world";
 import {
   TEST_DESK_PORTAL_URL,
   app,
@@ -108,6 +108,18 @@ describe("the desk step", () => {
     expect((await onDesk(desk.id, cookie)).status).toBe(404);
     expect((await onDesk(other.desk.id, cookie)).status).toBe(200);
     expect((await me(cookie)).json.desks.map((d: { id: string }) => d.id)).toEqual([other.desk.id]);
+  });
+
+  it("removed and added back: the same guest, so what they own is theirs again, and the open session opens the desk (AC-2.8)", async () => {
+    const { project, desk, guest, cookie } = await signedIn();
+    expect((await call("DELETE", `/projects/${project.id}/desk/guests/${guest.id}`, { as: "pmCh" })).status).toBe(200);
+    expect((await onDesk(desk.id, cookie)).status).toBe(404);
+    const back = await call("POST", `/projects/${project.id}/desk/guests`, { as: "pmCh", body: { email: EMAIL.toUpperCase() } });
+    expect(back.status).toBe(201);
+    // A ticket is owned by the guest's id (`ticketGuestId`): the id is what gives it back.
+    expect(back.json.entry.guestId).toBe(guest.id);
+    expect((await onDesk(desk.id, cookie)).json.guestId).toBe(guest.id);
+    expect(await db.deskGuest.count()).toBe(1);
   });
 
   it("the last desk removed: `/me` is 403 `no_desk` (AC-3.9)", async () => {

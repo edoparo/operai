@@ -13,23 +13,34 @@ const To = z
   .regex(new RegExp(`^(?=[^@]{1,64}@)${ATOM}(\\.${ATOM})*@[a-z0-9-]+(\\.[a-z0-9-]+)+$`, "i"));
 const IdempotencyKey = z.string().min(1).max(200).regex(/^[A-Za-z0-9._:-]+$/);
 
-const Request = z.strictObject({
-  to: To,
+const envelope = { to: To, idempotencyKey: IdempotencyKey.optional() };
+const SignInCode = z.strictObject({
+  ...envelope,
   template: z.literal("desk_sign_in_code"),
   data: z.strictObject({ code: z.string().regex(/^\d{8}$/), validMinutes: z.literal(10) }),
-  idempotencyKey: IdempotencyKey.optional(),
 });
+const Access = z.strictObject({
+  ...envelope,
+  template: z.literal("desk_access"),
+  data: z.strictObject({ deskName: z.string().min(1).max(200) }),
+});
+const Request = z.discriminatedUnion("template", [SignInCode, Access]);
 
-export type SentEmail = z.infer<typeof Request>;
+export type SentEmail = z.infer<typeof SignInCode>;
+export type SentAccessEmail = z.infer<typeof Access>;
 
 export const notifyEmails = {
-  /** Every body accepted, in order. */
+  /** Every sign-in code email accepted, in order. */
   sent: [] as SentEmail[],
+  /** Every access email accepted, in order (an add sends one). */
+  access: [] as SentAccessEmail[],
   /** Every call, accepted or not. */
   calls: 0,
   authorizations: [] as string[],
   /** The `status` of the answer. */
   status: "sent" as "sent" | "failed" | "skipped",
+  /** The `reason` of the answer, as notify-api gives one on a `skipped` (`not_configured`). */
+  reason: undefined as string | undefined,
   /** A status other than 200 answers with a Problem and records nothing. */
   httpStatus: 200,
   /** Throw, as a broken connection does. */
@@ -48,10 +59,13 @@ export async function fakeNotifyEmails(init: RequestInit | undefined, serviceJwt
   if (notifyEmails.httpStatus !== 200) return Response.json({ status: notifyEmails.httpStatus }, { status: notifyEmails.httpStatus });
   const parsed = Request.safeParse(JSON.parse(String(init?.body)));
   if (!parsed.success) return Response.json({ status: 400 }, { status: 400 });
-  notifyEmails.sent.push(parsed.data);
-  return Response.json({ deliveryId: `delivery-${notifyEmails.sent.length}`, status: notifyEmails.status });
+  if (parsed.data.template === "desk_access") notifyEmails.access.push(parsed.data);
+  else notifyEmails.sent.push(parsed.data);
+  // A skip has no delivery row, so no id (notify-api `SendEmailResponseSchema`).
+  if (notifyEmails.status === "skipped") return Response.json({ status: "skipped", reason: notifyEmails.reason });
+  return Response.json({ deliveryId: `delivery-${notifyEmails.calls}`, status: notifyEmails.status });
 }
 
 export function resetNotifyEmailFake(): void {
-  Object.assign(notifyEmails, { sent: [], calls: 0, authorizations: [], status: "sent", httpStatus: 200, down: false, hold: null });
+  Object.assign(notifyEmails, { sent: [], access: [], calls: 0, authorizations: [], status: "sent", reason: undefined, httpStatus: 200, down: false, hold: null });
 }

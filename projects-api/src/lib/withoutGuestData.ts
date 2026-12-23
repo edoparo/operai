@@ -8,15 +8,15 @@ import { isNulDatabaseError } from "./nul";
 import { ProblemError } from "./problem";
 
 /**
- * Lets the refusals through and turns anything else into an error that says only `message`, with the SQLSTATE or Prisma code
- * when there is one. A NUL refusal is kept as it is: the global handler answers it from codes alone.
+ * Lets the refusals through and turns anything else into an error that says only that a guest read or write failed, with the
+ * SQLSTATE or Prisma code when there is one. A NUL refusal is kept as it is: the global handler answers it from codes alone.
  */
-export async function withoutGuestData<T>(work: () => Promise<T>, message = "A guest read or write failed"): Promise<T> {
+export async function withoutGuestData<T>(work: () => Promise<T>): Promise<T> {
   try {
     return await work();
   } catch (error) {
     if (error instanceof ProblemError || isNulDatabaseError(error)) throw error;
     const code = typeof (error as { code?: unknown } | null)?.code === "string" ? ` (${(error as { code: string }).code})` : "";
-    throw new Error(`${message}${code}`);
+    throw new Error(`A guest read or write failed${code}`);
   }
 }

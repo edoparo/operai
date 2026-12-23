@@ -10,9 +10,9 @@ import { withoutGuestData } from "./withoutGuestData";
 const ADDRESS = "sentinel.guest@example.test";
 
 const failWith = (error: unknown) => () => Promise.reject(error);
-const caught = async (work: () => Promise<unknown>, message?: string): Promise<Error> => {
+const caught = async (work: () => Promise<unknown>): Promise<Error> => {
   try {
-    await withoutGuestData(work, message);
+    await withoutGuestData(work);
   } catch (error) {
     return error as Error;
   }
@@ -38,10 +38,6 @@ describe("withoutGuestData", () => {
     for (const thrown of [new Error(ADDRESS), ADDRESS, null, { code: 42, message: ADDRESS }]) {
       expect((await caught(failWith(thrown))).message).toBe("A guest read or write failed");
     }
-  });
-
-  it("uses the caller's own words when given", async () => {
-    expect((await caught(failWith(new Error(ADDRESS)), "A desk guest write failed")).message).toBe("A desk guest write failed");
   });
 
   it("lets a refusal through, and a NUL refusal (the global handler answers it from codes alone)", async () => {
