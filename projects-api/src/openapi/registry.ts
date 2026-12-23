@@ -37,6 +37,12 @@ export function setupOpenAPI(app: OpenAPIHono): void {
       },
       { name: "Companies", description: "CRM companies, read through a service credential" },
       {
+        name: "Portal",
+        description:
+          "Guests of a service desk (specs/20261221-service-desk-portal): an emailed code and a `__Host-desk_session` cookie, " +
+          "never an Operai token; CORS for the portal's origin only; every answer is no-store",
+      },
+      {
         name: "Queue",
         description:
           "Won deals waiting for a project, and taking one (specs/20261103-projects-handoff): handoff:take holders only; the take's form reads " +

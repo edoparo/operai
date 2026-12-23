@@ -21,6 +21,9 @@ import { activityHostRouter } from "./activity-host/activity-host.routes";
 import { systemRouter } from "./system/system.routes";
 import { queueRouter } from "./queue/queue.routes";
 import { takeRouter } from "./queue/take.routes";
+import { isPortalPath, portalCors } from "./desk/portal/http";
+import { portalRouter } from "./desk/portal/portal.routes";
+import { testSessionEnabled, testSessionRouter } from "./desk/portal/testSession.routes";
 import { requestLogger } from "./lib/logger";
 import { NUL_DATABASE_DETAIL, isNulDatabaseError, logNulRefusal } from "./lib/nul";
 import { handleProblemError, problem, validationHook } from "./lib/problem";
@@ -32,17 +35,22 @@ export const app = new OpenAPIHono({ defaultHook: validationHook });
 
 // ─── Middleware ───────────────────────────────────────────────────────────────
 
-app.use(
-  "*",
-  cors({
-    origin: env.ALLOWED_ORIGINS,
-    // If-Match / ETag carry the optimistic-concurrency version (AC-1.7, ADR 20260807-optimistic-concurrency-version-if-match-cas-amends-0004).
-    allowHeaders: ["Content-Type", "Authorization", "If-Match"],
-    exposeHeaders: ["ETag"],
-    allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    credentials: true,
-  }),
-);
+const suiteCors = cors({
+  origin: env.ALLOWED_ORIGINS,
+  // If-Match / ETag carry the optimistic-concurrency version (AC-1.7, ADR 20260807-optimistic-concurrency-version-if-match-cas-amends-0004).
+  allowHeaders: ["Content-Type", "Authorization", "If-Match"],
+  exposeHeaders: ["ETag"],
+  allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  credentials: true,
+});
+// The guests' portal has its own CORS and never the suite's (specs/20261221-service-desk-portal): neither origin is named on the
+// other's routes.
+const guestCors = env.DESK_PORTAL_URL ? portalCors(env.DESK_PORTAL_URL) : null;
+
+app.use("*", (c, next) => {
+  if (!isPortalPath(c.req.path)) return suiteCors(c, next);
+  return guestCors ? guestCors(c, next) : next();
+});
 
 // Log method / PATH ONLY (no query string) / status / duration — NEVER log
 // bodies (terms, who is on which project — see src/lib/logger.ts).
@@ -80,6 +88,9 @@ app.route("/", meetingHostRouter);
 app.route("/", systemRouter);
 app.route("/", queueRouter);
 app.route("/", takeRouter);
+// Guests, behind their own cookie (specs/20261221-service-desk-portal).
+app.route("/", portalRouter);
+if (testSessionEnabled(env)) app.route("/", testSessionRouter);
 
 // ─── OpenAPI + Scalar UI ─────────────────────────────────────────────────────
 
