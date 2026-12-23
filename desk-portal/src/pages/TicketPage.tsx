@@ -11,17 +11,19 @@ import {
   formatDate,
 } from '@operai/ui'
 import { Link, useParams, useSearch } from '@tanstack/react-router'
-import { useCallback, useRef } from 'react'
+import { useCallback, useEffect, useRef, type RefObject } from 'react'
 import { DeskShell } from '../components/DeskShell'
 import { TicketDescription } from '../components/TicketDescription'
 import { TicketFiles } from '../components/TicketFiles'
 import { TicketState } from '../components/TicketState'
+import { UploadStatus } from '../components/UploadStatus'
 import { useStrings } from '../lib/localeContext'
 import { ownerLabel } from '../lib/owner'
 import { useScreenFocus, useTabTitle } from '../lib/screens'
 import { useSession } from '../lib/session'
 import { isRefusedWith, isTicketId, readTicket, ticketPath, ticketsCannotShow } from '../lib/tickets'
 import type { PortalTicket } from '../lib/types'
+import { uploadsKey, useTicketUploads } from '../lib/uploads'
 import { useRead } from '../lib/useRead'
 
 export function TicketPage() {
@@ -42,32 +44,52 @@ export function TicketPage() {
 }
 
 function Ticket({ deskId, ticketId }: { deskId: string; ticketId: string }) {
-  const { request } = useSession()
+  const { request, state: session } = useSession()
   const t = useStrings()
   const load = useCallback(
     async (signal: AbortSignal) => readTicket(await request(ticketPath(deskId, ticketId), { signal }), ticketId),
     [request, deskId, ticketId],
   )
   const { read, reload, retry } = useRead(load)
+  const heading = useRef<HTMLHeadingElement>(null)
 
-  if (read.status === 'ok') return <Read deskId={deskId} ticket={read.data} onGone={reload} />
+  // A new ticket's files may still be on their way: each time they stop, the ticket is read again.
+  const key = uploadsKey(session.status === 'signed_in' ? session.me.email : '', deskId, ticketId)
+  const { rounds } = useTicketUploads(key)
+  useEffect(() => {
+    if (rounds > 0) reload()
+  }, [rounds, reload])
+
   if (read.status === 'error' && isRefusedWith(read.error, 'ticket_not_found')) return <NotAvailable deskId={deskId} />
   return (
-    <>
-      <BackLink deskId={deskId} />
-      {read.status === 'loading' ? (
-        <>
-          <VisuallyHidden live role="status">
-            {t.states.loading}
-          </VisuallyHidden>
-          <SkeletonRows actions={0} />
-        </>
+    <div className="flex flex-col gap-4">
+      <UploadStatus
+        uploadsKey={key}
+        deskId={deskId}
+        ticketId={ticketId}
+        editable={read.status === 'ok' && read.data.editable}
+        onLeftOut={() => heading.current?.focus()}
+      />
+      {read.status === 'ok' ? (
+        <Read deskId={deskId} ticket={read.data} heading={heading} onGone={reload} />
       ) : (
-        <Banner tone="warning" retryLabel={t.states.retry} onRetry={retry}>
-          {ticketsCannotShow(read.error) ? t.tickets.cannotShow : t.states.loadFailed}
-        </Banner>
+        <>
+          <BackLink deskId={deskId} />
+          {read.status === 'loading' ? (
+            <>
+              <VisuallyHidden live role="status">
+                {t.states.loading}
+              </VisuallyHidden>
+              <SkeletonRows actions={0} />
+            </>
+          ) : (
+            <Banner tone="warning" retryLabel={t.states.retry} onRetry={retry}>
+              {ticketsCannotShow(read.error) ? t.tickets.cannotShow : t.states.loadFailed}
+            </Banner>
+          )}
+        </>
       )}
-    </>
+    </div>
   )
 }
 
@@ -107,11 +129,17 @@ function NotAvailable({ deskId }: { deskId: string }) {
   )
 }
 
-function Read({ deskId, ticket, onGone }: { deskId: string; ticket: PortalTicket; onGone: () => void }) {
+type ReadProps = {
+  deskId: string
+  ticket: PortalTicket
+  heading: RefObject<HTMLHeadingElement | null>
+  onGone: () => void
+}
+
+function Read({ deskId, ticket, heading, onGone }: ReadProps) {
   const t = useStrings().tickets
   const session = useSession().state
   const email = session.status === 'signed_in' ? session.me.email : ''
-  const heading = useRef<HTMLHeadingElement>(null)
   useScreenFocus(`ticket:${ticket.id}`, heading)
 
   const label = ownerLabel(ticket.owner, email)
@@ -154,7 +182,14 @@ function Read({ deskId, ticket, onGone }: { deskId: string; ticket: PortalTicket
         <h3 className="card-title">{t.description}</h3>
         {/* Empty paragraphs alone say nothing: it is what emptying the text saves. */}
         {ticket.description?.content?.some((node) => node.type !== 'paragraph' || node.content?.length) ? (
-          <TicketDescription deskId={deskId} ticketId={ticket.id} doc={ticket.description} files={ticket.files} />
+          // Drawn anew when a file arrives: a picture asks for its address once.
+          <TicketDescription
+            key={ticket.files.map((file) => file.id).join()}
+            deskId={deskId}
+            ticketId={ticket.id}
+            doc={ticket.description}
+            files={ticket.files}
+          />
         ) : (
           <p className="text-soft">{t.noDescription}</p>
         )}

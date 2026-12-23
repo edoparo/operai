@@ -44,3 +44,12 @@ export type PortalTicket = PortalTicketSummary & {
 }
 
 export type TicketPage = { items: PortalTicketSummary[]; nextCursor: string | null }
+
+/** What a creation declares about one chosen file (plan § API contracts, `FileDecl`). */
+export type FileDecl = { fileId: string; kind: 'image' | 'attachment'; name: string; type: string; size: number }
+
+/** A declared file and the bytes that wait in the browser to be uploaded. */
+export type ChosenFile = FileDecl & { file: File }
+
+/** Where one declared file is sent: a presigned POST that lasts 60 s. */
+export type Upload = { fileId: string; url: string; fields: Record<string, string> }

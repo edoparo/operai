@@ -2,10 +2,13 @@ import { Banner, Button, type Locale } from '@operai/ui'
 import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { useRef, type ReactNode } from 'react'
 import { privacyNoticeUrl } from '../config'
+import { useLeaveGuard } from '../lib/leaveGuard'
 import { useLocale, useStrings } from '../lib/localeContext'
 import { useSession } from '../lib/session'
 import { DeskMenu } from './DeskMenu'
+import { LeaveGuardProvider } from './LeaveGuard'
 import { Screen } from './Screen'
+import { UploadsProvider } from './UploadsProvider'
 
 const MAIN_ID = 'portal-main'
 
@@ -16,6 +19,18 @@ const MAIN_ID = 'portal-main'
  * everywhere, so the width never jumps between screens.
  */
 export function PortalFrame({ children }: { children: ReactNode }) {
+  // Above the pages and kept across them: unsaved work, and the files of a new ticket on their way.
+  return (
+    <LeaveGuardProvider>
+      <UploadsProvider>
+        <Frame>{children}</Frame>
+      </UploadsProvider>
+    </LeaveGuardProvider>
+  )
+}
+
+function Frame({ children }: { children: ReactNode }) {
+  const guard = useLeaveGuard()
   const { locale, setLocale } = useLocale()
   const t = useStrings().frame
   const retry = useStrings().states.retry
@@ -31,6 +46,7 @@ export function PortalFrame({ children }: { children: ReactNode }) {
   const email = !known ? null : state.status === 'signed_in' ? state.me.email : state.email
   const desks = known && state.status === 'signed_in' ? state.me.desks : []
   const leave = async () => {
+    if (!(await guard.confirm())) return
     if (await signOut()) await navigate({ to: '/sign-in' })
   }
   const main = useRef<HTMLElement>(null)

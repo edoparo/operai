@@ -1,11 +1,12 @@
-import { Banner, Icon, PageHeader } from '@operai/ui'
+import { Icon, PageHeader } from '@operai/ui'
 import { Link, useParams } from '@tanstack/react-router'
 import { useRef } from 'react'
 import { DeskShell } from '../components/DeskShell'
+import { NewTicketForm } from '../components/NewTicketForm'
 import { useStrings } from '../lib/localeContext'
 import { useScreenFocus, useTabTitle } from '../lib/screens'
 
-/** `/d/$deskId/new` (design § S6): where **New ticket** leads. The form is T20's. */
+/** `/d/$deskId/new` (design § S6): where **New ticket** leads. */
 export function NewTicketPage() {
   const { deskId } = useParams({ from: '/guest/d/$deskId/new' })
   const heading = useRef<HTMLHeadingElement>(null)
@@ -27,7 +28,7 @@ export function NewTicketPage() {
               </Link>
             }
           />
-          {!desk.acceptsTickets && <Banner tone="info">{t.tickets.closedDesk}</Banner>}
+          <NewTicketForm key={desk.id} desk={desk} />
         </>
       )}
     </DeskShell>
