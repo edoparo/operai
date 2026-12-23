@@ -130,7 +130,7 @@ not start); to projects-api, `ACTIVITIES_INTERNAL_URL`, `DESK_PORTAL_URL`, `DESK
 - [ ] T26: [FE] operai-ui: a menu takes the focus the first time it opens (D48) — refs: AC-3.8 — deps: T14, T18
   - touch: `operai-ui/src/components/Menu.tsx`, `operai-ui/src/components/Menu.test.tsx`, `operai-ui/src/components/Menu.stories.tsx`
   - done when: in a real browser, on the first open after a page load, by keyboard and by pointer, the first item has the focus and arrows, Home and End move it, for a list that fits and for one that scrolls; a second open, Escape and Tab behave as today, and a focus the person moved meanwhile is not taken back; a test fails without the change; the library's, the shell's and desk-portal's tests, lint and build are green
-- [ ] T27: [BE] notify-api: the guest emails carry "Service desk by wellD" (D49) — refs: AC-8.2, AC-3.11 — deps: T2
+- [x] T27: [BE] notify-api: the guest emails carry "Service desk by wellD" (D49) — refs: AC-8.2, AC-3.11 — deps: T2
   - touch: `notify-api/src/system/emailLayout.ts`, `notify-api/src/system/emailTemplates.ts`, `notify-api/src/system/*.test.ts`
   - done when: the HTML and the text of `desk_access` and `desk_sign_in_code` show "Service desk by wellD" in the header and the footer and hold no "Operai" and no suite tagline that a reader sees; every other template renders byte for byte as before, held by a test; the full suite is green on `notify_test`
 - [ ] T25: All gates green, spec status → done — refs: all ACs — deps: T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, T16, T17, T18, T19, T20, T21, T22, T23, T24, T26, T27

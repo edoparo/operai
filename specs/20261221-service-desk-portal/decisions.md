@@ -240,3 +240,9 @@ The user allowed the change of the production templates. They hold references an
 - default: routine — file split, names, fixtures
 - limits: a guest who edits a text a colleague wrote with links or other heading levels loses that formatting; after a partial save the file that failed is added again with Edit; a save already on its way when the guest cancels can still land
 - seen in a real browser with a simulated API (320, 360, 1280 px, light, dark, Italian); its test-first evidence for the screen is weak (one batch), made up for by five deliberate breaks
+
+## T27 · backend-dev · 2026-12-23
+- reinterpretation: "the text" of the two emails is the visible text of the HTML, title and preview line included — why: notify-api sends no separate text part — where: `notify-api/src/system/emailBrand.test.ts`
+- default: the "Service desk" label beside the name is gone — why: it would say the name twice — where: `notify-api/src/system/emailTemplates.ts`
+- default: the name has no accent dot — why: the dot belongs to the Operai wordmark — where: `notify-api/src/system/emailLayout.ts`
+- open, for the user: a guest still reads "operai" in the sender's address (`RESEND_FROM`, one setting for every email, e.g. `no-reply@operai.welld.io`) and in the portal's address (`desk.operai.welld.io`)
