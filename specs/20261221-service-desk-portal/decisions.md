@@ -39,3 +39,20 @@ It is drift: amend the spec/plan and re-sync tasks — do not quietly edit the c
 - default: an empty `content` or `marks` list is accepted where zero is allowed — where: `editorDoc.ts`
 - default: routine — test layout and fixture content (1)
 - found, not fixed (outside this feature): on the colleagues' own routes, a description nested thousands deep or holding half a surrogate pair would likely answer 500 instead of 400 — where: `activities-api/src/files/description.ts`
+
+## T7 · backend-dev · 2026-12-23
+- reinterpretation: `DESK_PORTAL_URL` accepts `http` on localhost or 127.0.0.1 only, `https` otherwise, in production too — why: the plan says "exact https origin" but gives `http://localhost:5188` for local, and compose runs as production — where: `projects-api/src/lib/env.ts`
+- assumption: `DESK_CODE_PEPPER` is standard base64 of at least 32 bytes; URL-safe base64 is refused — why: matches `openssl rand -base64 32` — where: `env.ts`
+- assumption: a service token that cannot be minted is `tickets_unavailable`, not `desk_unconfigured` — why: an outage, not a missing setting — where: `projects-api/src/desk/deskTickets.ts`
+- assumption: a 401 on the retry, after a first send without an answer, is `tickets_unavailable` — why: `desk_unconfigured` states nothing was written, and the first send may have written — where: `deskTickets.ts`
+- assumption: a named code passes on only with a 4xx, `storage_*` only with 503, and a redirect is not followed — why: the service credential must not be replayed elsewhere — where: `deskTickets.ts`
+- default: the detail of a passed-on refusal is our own text and unknown members of an answer are dropped — why: nothing of activities-api's wording reaches a guest (AC-4.4) — where: `deskTickets.ts`
+- scope: `openDeskTicket` also returns `created` — why: the caller must tell a creation (201) from a replay (200) — where: `deskTickets.ts`
+- scope: `withoutGuestData` takes an optional message — why: a test outside T7's files pins the old one; T9 removes it — where: `projects-api/src/lib/withoutGuestData.ts`
+- default: routine — `ENABLE_TEST_AUTH` values as in auth, test fakes, exported parsers, names (4)
+
+## T13 · frontend-dev · 2026-12-23
+- drift, resolved: eight tests read `tokens.css` as text, not six; the two in inventory-ui and admin-ui read `tokens.core.css` as well — why: they failed after the split — where: plan § The portal's fonts, T13's `touch:`
+- assumption: `ui:check`'s own command list run under Node 24 counts as `mise run ui:check` — why: in that worktree the task runner took the machine's Node 26 — where: T13
+- default: `tokens.css` keeps a comment above its two statements — why: it tells the next editor where rules go — where: `operai-ui/src/styles/tokens.css`
+- default: routine — test file name and doc wording (2)
