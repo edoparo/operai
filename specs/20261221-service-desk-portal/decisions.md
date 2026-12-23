@@ -252,3 +252,19 @@ The user allowed the change of the production templates. They hold references an
 - default: routine — test placement and fixture shape (1)
 - seen in a real browser, before and after: the library's three menu stories and the portal's desk menu with 2 and 30 desks, by click, Enter and Space (Chromium only; the shell's own menus were not opened in a running shell)
 - for T24: the shell compiles the library, so the changeset names `shell` too
+
+## T12 · backend-dev · 2026-12-23
+- reinterpretation: a 413 of activities-api is a 413 (no `code`) for every caller of `openDeskTicket`, the future webhook included; after a lost first send it stays `tickets_unavailable` — why: the task asks for it, and after a lost send nothing can be promised; T7's assertion changed with it — where: `projects-api/src/desk/deskTickets.ts`
+- assumption: when the ticket cannot be read after a confirm, the confirm still answers 200 with `removable: false` — why: the file did arrive, and removal is not offered on a guess — where: `projects-api/src/desk/portal/writes.routes.ts`
+- default: a refused body answers 400 `validation_failed` with the first top-level `field` and no `errors` list — why: a guest's words are not sent back, and a small request cannot ask for a large answer — where: `writes.routes.ts`
+- default: a description nested 100 levels or more, a title with a NUL or half a surrogate pair: 400 before any call — why: neither can be sent on or stored — where: `writes.routes.ts`
+- default: a missing setting or a malformed id is answered before the limits and spends nothing — where: `writes.routes.ts`
+- default: `Retry-After` is the longer wait of the two windows; the log line is `desk.write_limited scope=creations|files`, with no id — where: `projects-api/src/lib/rateLimiter.ts`, `writes.routes.ts`
+- default: routine — route file split, limiter helpers and test hooks, the fake activities-api's write routes (4)
+- test-first: the route tests were written as one batch and first failed because the routes were missing; 17 deliberate breaks, one at a time, each failed a test
+- for the security review to judge:
+  - editing, confirming and removing have no limit of their own (D46 counts tickets and files), and a confirm makes two calls to activities-api;
+  - a creation that activities-api refuses still spends its places;
+  - an empty body on create or edit answers 400 but logs an `[uncaught]` stack with a fixed message, as the sign-in routes already do;
+  - `PATCH {}` is accepted and only moves the ticket's update time.
+- for T23: every write needs `Content-Type: application/json`, those with no body too; the limits are per guest and in memory, so a fresh guest per run; uploads need the bucket to accept the portal's origin
