@@ -127,4 +127,9 @@ Assumed (not load-bearing; strike any that is wrong):
 - A25 Erasing a guest removes their identity (email address, name), not what they wrote: a ticket's title, description and attachments stay as written, even if they contain the guest's name; an erasure that cannot remove every reference is refused and changes nothing (activities AC-8.4 posture) — added while writing S1, not asked
 - A26 A contact later changed, archived or erased in the CRM changes nothing on a desk's list, and erasing a guest changes nothing in the CRM: a person who asks to be erased is erased in both places (consequence of D41)
 - A27 A contact without an email can be chosen: it fills the name only, the form says the CRM holds no address, and the manager types it (revised 2026-12-23 while writing the plan: the CRM's list by company carries no email on purpose, so "shown but not choosable" would need a change to crm-api); a chosen contact's address passes the same checks as a typed one (wellD domains refused, already on the list refused)
+- A28 The deployment's default title follows the limits of a desk's title: a blank setting means "Service desk WellD", a wrong one stops the start — added with D51, not asked
+- A29 A desk's title is set in the Desk card after activation; the activation does not ask for it — added with D51, not asked
+- A30 A title follows the rules of a guest's name (outer spaces removed, no control characters) with a limit of 60; one that is too long is refused, never cut, and no wording is refused — added with D51, not asked
+- A31 A title is changed under the conditions of the default assignee: not on a closed or cancelled project, but also on a deactivated desk of an open one — added with D51, not asked
+- A32 A new title reaches a page the guest has open at the next page or reload — added with D51, not asked
 Open (unresolved — each needs an owner):
