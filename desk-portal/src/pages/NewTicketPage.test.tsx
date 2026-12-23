@@ -50,7 +50,7 @@ describe('the form', () => {
     await openForm()
     expect(titleBox().getAttribute('aria-required')).toBe('true')
     expect(titleBox().maxLength).toBe(200)
-    expect(screen.getByText(t.descriptionHint)).toBeTruthy()
+    expect(screen.getByText(t.descriptionHint(10))).toBeTruthy()
     expect(screen.getByText(t.readers)).toBeTruthy()
     expect(document.querySelector('[data-placeholder]:not([data-placeholder=""])')).toBeNull()
     expect(document.querySelector('style[data-tiptap-style]')).toBeNull()

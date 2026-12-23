@@ -310,3 +310,45 @@ describe('uploading', () => {
     expect((await screen.findByRole('alert')).textContent).toContain(t.unconfirmed)
   })
 })
+
+describe('Edit while files of the send are still outstanding (design § S7)', () => {
+  const e = catalogs.en.editTicket
+
+  it('asks first: Stay here keeps the retry, Edit anyway drops it', async () => {
+    const { send, user } = await withFiles(['a.txt'], { [BUCKET]: () => reply(403) })
+    await send()
+    await warning('a.txt')
+
+    await user.click(button(e.edit))
+    const dialog = screen.getByRole('alertdialog', { name: e.outstandingTitle })
+    expect(within(dialog).getByText(e.outstandingBody)).toBeTruthy()
+    await user.click(within(dialog).getByRole('button', { name: e.stayHere }))
+    expect(screen.queryByRole('textbox', { name: 'Title' })).toBeNull()
+    expect(button(t.tryAgain)).toBeTruthy()
+
+    await user.click(button(e.edit))
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: e.editAnyway }))
+    expect(titleBox().value).toBe('T')
+    await user.click(button(t.cancel))
+    await screen.findByRole('button', { name: e.edit })
+    expect(screen.queryByText(t.notUploaded('a.txt'))).toBeNull()
+  })
+
+  it('opens on the ticket as it is now when files were still going: one that arrived is there', async () => {
+    // The first file arrives only once the ticket is already on screen.
+    const first = deferred()
+    let bucket = 0
+    const { send, user } = await withFiles(['a.txt', 'b.txt'], {
+      [BUCKET]: () => (bucket++ === 0 ? first.promise : new Promise<never>(() => {})),
+    })
+    await send()
+    await screen.findByRole('button', { name: e.edit })
+    expect(screen.queryByRole('button', { name: 'Download a.txt' })).toBeNull()
+    await act(async () => first.resolve(reply(204)))
+    await screen.findByText(t.uploading(2, 2))
+    await user.click(button(e.edit))
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: e.editAnyway }))
+    expect(await screen.findByRole('button', { name: 'Download a.txt' })).toBeTruthy()
+    expect(titleBox().value).toBe('T')
+  })
+})

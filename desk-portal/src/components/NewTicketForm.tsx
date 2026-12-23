@@ -3,35 +3,21 @@
  * makes one ticket however often it is sent, because its ids are drawn once (R-G4); and a file that will not be
  * sent is named.
  */
-import { Banner, Button, Field } from '@operai/ui'
-import {
-  imageFileIds,
-  isEmptyRichText,
-  RichTextFilesField,
-  useDeferredFiles,
-  type DeferredFile,
-  type RichTextDoc,
-} from '@operai/ui/rich-text'
+import { Banner, Button } from '@operai/ui'
+import { isEmptyRichText, useDeferredFiles, type DeferredFile, type RichTextDoc } from '@operai/ui/rich-text'
 import { useNavigate } from '@tanstack/react-router'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { ApiError } from '../lib/api'
 import { useUnsavedWork } from '../lib/leaveGuard'
 import { useStrings } from '../lib/localeContext'
-import {
-  ATTACHMENT_ACCEPT,
-  declarationOf,
-  descriptionTooLong,
-  draftOf,
-  fileProblem,
-  IMAGE_ACCEPT,
-  MAX_FILES,
-  MAX_TITLE,
-} from '../lib/newTicket'
+import { declarationOf, descriptionTooLong, draftOf, MAX_FILES } from '../lib/newTicket'
 import { useKeepOnSessionEnd, useSession } from '../lib/session'
 import { isRefusedWith, readTicket, ticketPath } from '../lib/tickets'
+import { ACTIONS, fieldOf, type FieldProblem } from '../lib/ticketForm'
 import { newTicketPath, readCreated } from '../lib/ticketWrites'
 import type { ChosenFile, PortalDesk, PortalTicket, Upload } from '../lib/types'
 import { uploadsKey, useUploadStore } from '../lib/uploads'
+import { TicketFields } from './TicketFields'
 
 /** A new ticket has no stored files. Stable, as `useDeferredFiles` asks. */
 const NONE: readonly DeferredFile[] = []
@@ -42,17 +28,6 @@ type Outcome =
   | { kind: 'unconfirmed' | 'storage' | 'closed' | 'unconfigured' | 'not_sent' }
   | { kind: 'too_many'; minutes: number | null }
   | { kind: 'taken'; ticket: PortalTicket; files: ChosenFile[] }
-
-type FieldProblem = 'title' | 'description_long' | 'description' | 'files' | 'too_many_files'
-type Focus = 'title' | 'description' | 'files'
-
-/** Where a refusal that names something of the form is shown, or null. */
-function fieldOf({ status, code, field }: ApiError): FieldProblem | null {
-  if (status === 413 || code === 'image_not_found') return 'description'
-  if (['file_type_not_allowed', 'file_too_large', 'too_many_files'].includes(code)) return 'files'
-  if (code !== 'validation_failed') return null
-  return field === 'title' || field === 'description' || field === 'files' ? field : null
-}
 
 /** Null: the page says it elsewhere (the session or the desk is gone). */
 function outcomeOf(error: unknown): Outcome | null {
@@ -77,8 +52,6 @@ const wroteNothing = (error: unknown) =>
 
 const newIds = () => ({ ticket: crypto.randomUUID(), files: new Map<string, string>() })
 
-const ACTIONS = 'flex flex-col items-stretch gap-3 min-[30rem]:flex-row min-[30rem]:flex-wrap min-[30rem]:items-center'
-
 export function NewTicketForm({ desk }: { desk: PortalDesk }) {
   const strings = useStrings()
   const t = strings.newTicket
@@ -93,7 +66,7 @@ export function NewTicketForm({ desk }: { desk: PortalDesk }) {
   const [fieldProblem, setFieldProblem] = useState<FieldProblem | null>(null)
   const [outcome, setOutcome] = useState<Outcome | null>(null)
   const [sending, setSending] = useState(false)
-  const [focus, setFocus] = useState<{ on: Focus } | null>(null)
+  const [focus, setFocus] = useState<{ on: FieldProblem } | null>(null)
 
   const ids = useRef(newIds())
   /** The first send that may have written: what `id_taken` is compared with. */
@@ -111,31 +84,6 @@ export function NewTicketForm({ desk }: { desk: PortalDesk }) {
   useKeepOnSessionEnd(dirty)
   useUnsavedWork(dirty)
 
-  const form = useRef<HTMLFormElement>(null)
-  useEffect(() => {
-    if (!focus) return
-    const selector = {
-      title: 'input',
-      description: '[role="textbox"][aria-multiline]',
-      files: '[data-testid="new-ticket-files-add"]',
-    }[focus.on]
-    form.current?.querySelector<HTMLElement>(selector)?.focus()
-  }, [focus])
-
-  // Files accepted but not yet in the list, so that several chosen at once are counted one by one.
-  const accepted = useRef(new Set<File>())
-  useEffect(() => accepted.current.clear(), [files.files])
-  const check = (file: File, kind: DeferredFile['kind']) => {
-    const problem = fileProblem(file, kind)
-    if (problem) return problem === 'type' ? t.wrongType(file.name) : t.tooLarge(file.name)
-    if (accepted.current.has(file)) return null
-    const inText = new Set(imageFileIds(doc))
-    const kept = files.pending.filter((entry) => entry.kind === 'attachment' || inText.has(entry.id)).length
-    if (kept + accepted.current.size >= MAX_FILES) return t.tooManyFiles(MAX_FILES)
-    accepted.current.add(file)
-    return null
-  }
-
   const closed = !desk.acceptsTickets || outcome?.kind === 'closed'
   const taken = outcome?.kind === 'taken'
   const blocked = closed || taken
@@ -151,7 +99,7 @@ export function NewTicketForm({ desk }: { desk: PortalDesk }) {
 
   const refuseAt = (problem: FieldProblem) => {
     setFieldProblem(problem)
-    setFocus({ on: problem === 'title' ? 'title' : problem.startsWith('description') ? 'description' : 'files' })
+    setFocus({ on: problem })
   }
 
   /** The ticket exists: its missing files are sent from its own page. */
@@ -229,7 +177,9 @@ export function NewTicketForm({ desk }: { desk: PortalDesk }) {
       if (error instanceof ApiError && error.code === 'id_taken') {
         await settleTaken(ticketId, signature)
       } else {
-        const at = error instanceof ApiError ? fieldOf(error) : null
+        const found = error instanceof ApiError ? fieldOf(error) : null
+        // On a new ticket there is no picture to remove: the text was refused.
+        const at = found === 'picture_gone' ? 'description' : found
         if (at) refuseAt(at)
         else setOutcome(outcomeOf(error))
         if (error instanceof ApiError && error.code === 'project_not_open') void readSession()
@@ -243,64 +193,31 @@ export function NewTicketForm({ desk }: { desk: PortalDesk }) {
   // Opened on a closed desk: no form. One that closes under a typed form keeps it, so the text can be copied.
   if (!desk.acceptsTickets && !dirty) return <Banner tone="info">{strings.tickets.closedDesk}</Banner>
 
-  const descriptionError =
-    fieldProblem === 'description_long'
-      ? t.descriptionTooLong
-      : fieldProblem === 'description'
-        ? t.descriptionRefused
-        : fieldProblem === 'files'
-          ? t.fileRefused
-          : fieldProblem === 'too_many_files'
-            ? t.tooManyFiles(MAX_FILES)
-            : undefined
-
   return (
-    <form ref={form} noValidate className="flex flex-col gap-4" onSubmit={(event) => void send(event)}>
-      {/* `inert`, not read-only: the files field has no such mode. */}
-      <div className="flex flex-col gap-4" inert={sending}>
-        <Field label={t.title} required error={fieldProblem === 'title' ? t.titleRequired : undefined}>
-          {(control) => (
-            <input
-              {...control}
-              type="text"
-              maxLength={MAX_TITLE}
-              value={title}
-              onChange={(event) => {
-                setTitle(event.target.value)
-                if (fieldProblem === 'title') setFieldProblem(null)
-              }}
-            />
-          )}
-        </Field>
-        <RichTextFilesField
-          label={strings.tickets.description}
-          hint={t.descriptionHint}
-          error={descriptionError}
-          initialValue={null}
-          onChange={(next) => {
-            setDoc(next)
-            setFieldProblem((current) => (current === 'title' ? current : null))
-          }}
-          injectStyles={false}
-          files={files}
-          resolveStoredUrl={noStoredPicture}
-          onDownload={() => {}}
-          imageAccept={IMAGE_ACCEPT}
-          attachmentAccept={ATTACHMENT_ACCEPT}
-          check={check}
-          copy={{
-            editor: t.editor,
-            images: { ...strings.tickets.images, ...t.images },
-            attachments: {
-              ...t.attachments,
-              title: strings.tickets.attachments,
-              download: strings.tickets.files.download,
-              remove: strings.tickets.files.remove,
-            },
-          }}
-          testIdPrefix="new-ticket"
-        />
-      </div>
+    <form noValidate className="flex flex-col gap-4" onSubmit={(event) => void send(event)}>
+      <TicketFields
+        testIdPrefix="new-ticket"
+        busy={sending}
+        title={title}
+        onTitle={(next) => {
+          setTitle(next)
+          if (fieldProblem === 'title') setFieldProblem(null)
+        }}
+        initialDoc={null}
+        doc={doc}
+        onDoc={(next) => {
+          setDoc(next)
+          setFieldProblem((current) => (current === 'title' ? current : null))
+        }}
+        files={files}
+        stored={0}
+        max={MAX_FILES}
+        pendingLabel={t.attachments.pending}
+        problem={fieldProblem}
+        focus={focus}
+        resolveStoredUrl={noStoredPicture}
+        onDownload={() => {}}
+      />
 
       {(closed || outcome) && (
         <div id={reasonId}>

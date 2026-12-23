@@ -8,6 +8,7 @@
  */
 import type { Locale } from '@operai/ui'
 import { desks } from './desks'
+import { editTicket } from './editTicket'
 import { frame } from './frame'
 import { newTicket } from './newTicket'
 import { session } from './session'
@@ -18,6 +19,7 @@ import { tickets } from './tickets'
 /** The English catalog: the reference every other language is checked against. */
 export const en = {
   desks: desks.en,
+  editTicket: editTicket.en,
   frame: frame.en,
   newTicket: newTicket.en,
   session: session.en,
@@ -31,6 +33,7 @@ export type Strings = typeof en
 /** Typed as the English, so a missing key does not compile. */
 export const it: Strings = {
   desks: desks.it,
+  editTicket: editTicket.it,
   frame: frame.it,
   newTicket: newTicket.it,
   session: session.it,

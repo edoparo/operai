@@ -74,17 +74,21 @@ export function desk(routes: Parameters<typeof fakeApi>[0] = {}) {
   return { ...api, arrived, addTicket }
 }
 
-export async function openForm(address = ADDRESS) {
+/** jsdom has no `blob:` URLs: each call gets its own. */
+export function stubBlobs() {
   URL.createObjectURL ??= () => ''
   URL.revokeObjectURL ??= () => {}
   let blobs = 0
   vi.spyOn(URL, 'createObjectURL').mockImplementation(() => `blob:local-${++blobs}`)
   vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+}
+
+export async function openForm(address = ADDRESS) {
+  stubBlobs()
   const page = renderPortal(address)
   await screen.findByRole('textbox', { name: 'Title' })
   return page
 }
-
 export const titleBox = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Title' })
 export const editorBox = () => screen.getByRole('textbox', { name: 'Description' })
 export const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>('button', { name })

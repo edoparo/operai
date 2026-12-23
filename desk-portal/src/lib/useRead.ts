@@ -26,6 +26,9 @@ export function useRead<T>(load: (signal: AbortSignal) => Promise<T>) {
     reload()
   }, [reload])
 
+  /** Shows what a write answered with, at once. */
+  const put = useCallback((data: T) => setRead({ status: 'ok', data }), [])
+
   // A page brought back by Back or Forward holds what it showed: it is read again (AC-6.7).
   useEffect(() => {
     const onPageShow = (event: PageTransitionEvent) => {
@@ -35,5 +38,5 @@ export function useRead<T>(load: (signal: AbortSignal) => Promise<T>) {
     return () => window.removeEventListener('pageshow', onPageShow)
   }, [retry])
 
-  return { read, reload, retry }
+  return { read, reload, retry, put }
 }

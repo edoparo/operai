@@ -9,9 +9,14 @@ import type { PortalTicket, Upload } from './types'
 
 export const newTicketPath = (deskId: string) => `/desks/${encodeURIComponent(deskId)}/tickets` as const
 
+export const filesPath = (deskId: string, ticketId: string) => `${ticketPath(deskId, ticketId)}/files` as const
+
+export const filePath = (deskId: string, ticketId: string, fileId: string) =>
+  `${filesPath(deskId, ticketId)}/${encodeURIComponent(fileId)}` as const
+
 /** `step`: `confirm` after the upload, `upload` for a new link. */
 export const fileStepPath = (deskId: string, ticketId: string, fileId: string, step: 'confirm' | 'upload') =>
-  `${ticketPath(deskId, ticketId)}/files/${encodeURIComponent(fileId)}/${step}` as const
+  `${filePath(deskId, ticketId, fileId)}/${step}` as const
 
 const invalid = () => new ApiError(200, 'invalid_response')
 

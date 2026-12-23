@@ -1,6 +1,8 @@
 /** `/d/$deskId/t/$ticketId`: one ticket, read (design § S5). */
 import {
   Banner,
+  Button,
+  ConfirmDialog,
   FactList,
   Icon,
   PageHeader,
@@ -11,19 +13,22 @@ import {
   formatDate,
 } from '@operai/ui'
 import { Link, useParams, useSearch } from '@tanstack/react-router'
-import { useCallback, useEffect, useRef, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { DeskShell } from '../components/DeskShell'
+import { EditTicketForm } from '../components/EditTicketForm'
+import { SavedNotice } from '../components/SavedNotice'
 import { TicketDescription } from '../components/TicketDescription'
 import { TicketFiles } from '../components/TicketFiles'
 import { TicketState } from '../components/TicketState'
 import { UploadStatus } from '../components/UploadStatus'
 import { useStrings } from '../lib/localeContext'
 import { ownerLabel } from '../lib/owner'
+import type { Saved } from '../lib/saveTicket'
 import { useScreenFocus, useTabTitle } from '../lib/screens'
 import { useSession } from '../lib/session'
 import { isRefusedWith, isTicketId, readTicket, ticketPath, ticketsCannotShow } from '../lib/tickets'
 import type { PortalTicket } from '../lib/types'
-import { uploadsKey, useTicketUploads } from '../lib/uploads'
+import { uploadsKey, useTicketUploads, useUploadStore } from '../lib/uploads'
 import { useRead } from '../lib/useRead'
 
 export function TicketPage() {
@@ -50,7 +55,7 @@ function Ticket({ deskId, ticketId }: { deskId: string; ticketId: string }) {
     async (signal: AbortSignal) => readTicket(await request(ticketPath(deskId, ticketId), { signal }), ticketId),
     [request, deskId, ticketId],
   )
-  const { read, reload, retry } = useRead(load)
+  const { read, reload, retry, put } = useRead(load)
   const heading = useRef<HTMLHeadingElement>(null)
 
   // A new ticket's files may still be on their way: each time they stop, the ticket is read again.
@@ -59,6 +64,58 @@ function Ticket({ deskId, ticketId }: { deskId: string; ticketId: string }) {
   useEffect(() => {
     if (rounds > 0) reload()
   }, [rounds, reload])
+
+  // The ticket as it was when **Edit** was pressed: the form stands on it, whatever is read meanwhile.
+  const [editing, setEditing] = useState<PortalTicket | null>(null)
+  const [asking, setAsking] = useState(false)
+  const [saved, setSaved] = useState<Extract<Saved, { kind: 'saved' }> | null>(null)
+  const store = useUploadStore()
+
+  const edit = async (shown: PortalTicket) => {
+    const sending = store.get(key).run !== null
+    setAsking(false)
+    setSaved(null)
+    store.drop(key)
+    if (!sending) return setEditing(shown)
+    // Some files may have arrived since the page was read: the form opens on what the ticket holds now.
+    let now = shown
+    try {
+      now = await load(new AbortController().signal)
+      put(now)
+    } catch {
+      // The save reads it again.
+    }
+    if (here.current) setEditing(now)
+  }
+  const here = useRef(true)
+  useEffect(() => {
+    here.current = true
+    return () => {
+      here.current = false
+    }
+  }, [])
+
+  /** Back to the ticket. `seen` is the newest one the form saw, if it saw one. */
+  const close = (reread: boolean, seen: PortalTicket | null) => {
+    setEditing(null)
+    if (seen) put(seen)
+    if (reread) reload()
+  }
+
+  if (editing) {
+    return (
+      <EditTicketForm
+        deskId={deskId}
+        ticket={editing}
+        back={<BackLink deskId={deskId} />}
+        onClose={close}
+        onSaved={(result) => {
+          setSaved(result)
+          close(true, result.ticket)
+        }}
+      />
+    )
+  }
 
   if (read.status === 'error' && isRefusedWith(read.error, 'ticket_not_found')) return <NotAvailable deskId={deskId} />
   return (
@@ -70,8 +127,15 @@ function Ticket({ deskId, ticketId }: { deskId: string; ticketId: string }) {
         editable={read.status === 'ok' && read.data.editable}
         onLeftOut={() => heading.current?.focus()}
       />
+      {saved && <SavedNotice saved={saved} onDismiss={() => setSaved(null)} />}
       {read.status === 'ok' ? (
-        <Read deskId={deskId} ticket={read.data} heading={heading} onGone={reload} />
+        <Read
+          deskId={deskId}
+          ticket={read.data}
+          heading={heading}
+          onGone={reload}
+          onEdit={(ticket) => (store.get(key).run ? setAsking(true) : void edit(ticket))}
+        />
       ) : (
         <>
           <BackLink deskId={deskId} />
@@ -88,6 +152,21 @@ function Ticket({ deskId, ticketId }: { deskId: string; ticketId: string }) {
             </Banner>
           )}
         </>
+      )}
+      {asking && read.status === 'ok' && (
+        <ConfirmDialog
+          title={t.editTicket.outstandingTitle}
+          confirmLabel={t.editTicket.editAnyway}
+          busyLabel={t.editTicket.editAnyway}
+          cancelLabel={t.editTicket.stayHere}
+          closeLabel={t.newTicket.close}
+          busy={false}
+          error={null}
+          onCancel={() => setAsking(false)}
+          onConfirm={() => void edit(read.data)}
+        >
+          {t.editTicket.outstandingBody}
+        </ConfirmDialog>
       )}
     </div>
   )
@@ -134,10 +213,11 @@ type ReadProps = {
   ticket: PortalTicket
   heading: RefObject<HTMLHeadingElement | null>
   onGone: () => void
+  onEdit: (ticket: PortalTicket) => void
 }
 
-function Read({ deskId, ticket, heading, onGone }: ReadProps) {
-  const t = useStrings().tickets
+function Read({ deskId, ticket, heading, onGone, onEdit }: ReadProps) {
+  const { tickets: t, editTicket } = useStrings()
   const session = useSession().state
   const email = session.status === 'signed_in' ? session.me.email : ''
   useScreenFocus(`ticket:${ticket.id}`, heading)
@@ -171,6 +251,13 @@ function Read({ deskId, ticket, heading, onGone }: ReadProps) {
         status={<TicketState state={ticket.state} />}
         headingRef={heading}
         focusableHeading
+        actions={
+          ticket.editable && (
+            <Button variant="secondary" onClick={() => onEdit(ticket)}>
+              {editTicket.edit}
+            </Button>
+          )
+        }
       />
       <FactList
         items={[

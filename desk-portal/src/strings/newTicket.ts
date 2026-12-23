@@ -2,8 +2,9 @@
 const en = {
   title: 'Title',
   titleRequired: 'Enter a title.',
-  descriptionHint:
-    'Add screenshots with the image button or by pasting them. Up to 10 files: images up to 10 MiB, other files (PDF, Word, Excel, PowerPoint, text, CSV) up to 20 MiB.',
+  /** `max`: 10 on a new ticket, 20 on one that exists. */
+  descriptionHint: (max: number) =>
+    `Add screenshots with the image button or by pasting them. Up to ${max} files: images up to 10 MiB, other files (PDF, Word, Excel, PowerPoint, text, CSV) up to 20 MiB.`,
   tooManyFiles: (max: number) => `Up to ${max} files per ticket.`,
   wrongType: (name: string) => `${name} is not a supported type.`,
   tooLarge: (name: string) => `${name} is too large.`,
@@ -37,7 +38,7 @@ const en = {
   leaveOut: 'Leave them out',
   dismiss: 'Dismiss',
   discardTitle: 'Discard your changes?',
-  discardBody: 'What you have not sent is lost.',
+  discardBody: 'What you have not sent or saved is lost.',
   discard: 'Discard',
   keepEditing: 'Keep editing',
   close: 'Close',
@@ -64,8 +65,8 @@ const wait = {
 const it: typeof en = {
   title: 'Titolo',
   titleRequired: 'Inserisci un titolo.',
-  descriptionHint:
-    'Aggiungi schermate con il pulsante immagine o incollandole. Fino a 10 file: immagini fino a 10 MiB, altri file (PDF, Word, Excel, PowerPoint, testo, CSV) fino a 20 MiB.',
+  descriptionHint: (max) =>
+    `Aggiungi schermate con il pulsante immagine o incollandole. Fino a ${max} file: immagini fino a 10 MiB, altri file (PDF, Word, Excel, PowerPoint, testo, CSV) fino a 20 MiB.`,
   tooManyFiles: (max) => `Fino a ${max} file per ticket.`,
   wrongType: (name) => `${name} non è di un tipo supportato.`,
   tooLarge: (name) => `${name} è troppo grande.`,
@@ -96,10 +97,10 @@ const it: typeof en = {
   fileLimit: (minutes) => `Hai raggiunto il limite di file per quest’ora. Riprova ${wait.it(minutes)}.`,
   filesCannotBeSaved: 'Al momento non è possibile salvare i file.',
   tryAgain: 'Riprova',
-  leaveOut: 'Lascia perdere',
+  leaveOut: 'Continua senza',
   dismiss: 'Chiudi l’avviso',
   discardTitle: 'Scartare le modifiche?',
-  discardBody: 'Quello che non hai inviato va perso.',
+  discardBody: 'Quello che non hai inviato o salvato va perso.',
   discard: 'Scarta',
   keepEditing: 'Continua a modificare',
   close: 'Chiudi',

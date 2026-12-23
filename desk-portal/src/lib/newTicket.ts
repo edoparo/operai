@@ -30,6 +30,8 @@ const MAX_IMAGE_BYTES = 10 * 1024 * 1024
 const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024
 /** Files of one creation. */
 export const MAX_FILES = 10
+/** What a ticket holds at most, once it exists. */
+export const MAX_STORED_FILES = 20
 export const MAX_TITLE = 200
 const MAX_DESCRIPTION_BYTES = 128 * 1024
 
@@ -56,7 +58,7 @@ export const descriptionTooLong = (doc: RichTextDoc) =>
 const CONTAINERS = ['blockquote', 'bulletList', 'orderedList', 'taskList', 'listItem', 'taskItem']
 
 /** The node without the containers that are empty, or null when it is one itself. */
-function pruned(node: RichTextDoc): RichTextDoc | null {
+export function pruned(node: RichTextDoc): RichTextDoc | null {
   const content = node.content?.map(pruned).filter((child): child is RichTextDoc => child !== null)
   if (CONTAINERS.includes(node.type ?? '') && !content?.length) return null
   return content ? { ...node, content } : node
