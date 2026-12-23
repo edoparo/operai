@@ -1,18 +1,24 @@
 /**
  * A service desk's list of guests: add and remove (specs/20261221-service-desk T8; AC-1.3, AC-1.10, AC-2.1, AC-2.2, AC-2.3, AC-2.7;
- * plan P10, P11, P12, R-N2, R-N3, R-D32, R-D33).
+ * plan P10, P11, P12, R-N2, R-N3, R-D32, R-D33; specs/20261221-service-desk-portal T9: AC-2.4, D39).
  *
  * Both routes are declared as the other desk writes are (`requireCapability` before the body, the entity check in the handler), so
  * the refusals come in the plan's order: 401, 503 `authz_unavailable`, 403 `forbidden`, 400, 404 `project_not_found`, 403
- * `out_of_scope`, 404 `desk_not_found`, 409 `project_not_open` (with `state`), and then the route's own: `desk_inactive`,
- * `domain_not_allowed`, `already_listed` for an add; `guest_not_listed` for a remove.
+ * `out_of_scope`, 404 `desk_not_found`, and then the route's own: `project_not_open` (with `state`), `desk_inactive`,
+ * `domain_not_allowed`, `already_listed` and last 429 `too_many_requests` for an add; `guest_not_listed` for a remove.
+ *
+ * An add is refused on a closed or cancelled project; a removal is not, whatever the project's state: a guest who left the client
+ * must still be removable, or they would keep reading the desk (D39).
+ *
+ * An add sends the guest one mail, the access email, AFTER its commit, and answers what happened to it (`accessEmail`). A mail
+ * that did not go out never undoes the add, and the desk's row is not touched again. There is no resend: remove and add again.
+ * Since it mails an outside address, a person may add 60 in 10 minutes; only an add that passed every refusal counts.
  *
  * Those checks first run on a read without a lock, so an ordinary refusal costs none. Each write then repeats the ones a concurrent
- * write could change, inside its transaction, in the lock order project row → desk row (P10, P12): the add re-checks the project
- * state, then `SELECT "active" … FOR UPDATE` on the desk row, then the current entry; the remove re-checks the project state and
- * updates only an entry that is current. The version bump is the transaction's last write and answers the version IT produced
- * (`UPDATE … RETURNING`, never a re-read, P11). A refused write bumps nothing: the bump comes after every refusal, in one
- * transaction.
+ * write could change, inside its transaction: the add, in the lock order project row → desk row (P10, P12), re-checks the project
+ * state, then `SELECT "active" … FOR UPDATE` on the desk row, then the current entry; the remove updates only an entry that is
+ * current. The version bump is the transaction's last write and answers the version IT produced (`UPDATE … RETURNING`, never a
+ * re-read, P11). A refused write bumps nothing: the bump comes after every refusal, in one transaction.
  *
  * A removal writes only `removedAt` and the desk's version; it makes no outbound call, and the tickets the guest owns are
  * untouched (AC-2.7). A guest's address and name are personal data of a non-employee: nothing here puts either in a log line, an
@@ -25,13 +31,15 @@ import { PROJECT_MANAGE, assertCanManage, authorized, requireCapability } from "
 import type { AuthzVariables } from "../auth/authz.middleware";
 import { db } from "../lib/db";
 import { env } from "../lib/env";
+import { sendDeskAccess } from "../lib/notifyEmail";
+import { guestAddLimiter } from "../lib/rateLimiter";
 import { IdParams, IdSchema, commonErrors, hasNoNul, isUniqueViolation } from "../lib/http";
 import { ProblemError, conflict, unprocessable, validationHook } from "../lib/problem";
 import type { Prisma } from "../lib/generated/prisma/client";
 import { assertProjectOpen, lockProjectOpen } from "../projects/projectState";
 import { withoutGuestData } from "../lib/withoutGuestData";
 import { isAllowedDomain } from "./allowedDomains";
-import { deskHeaders, deskNotFound, projectNotFound } from "./answers";
+import { deskHeaders, deskNotFound, projectNotFound, tooManyAdds } from "./answers";
 import { GuestEntrySchema } from "./deskView";
 import { GuestEmailSchema } from "./guestEmail";
 
@@ -49,7 +57,11 @@ const NameSchema = z
 
 const AddGuestSchema = z.object({ email: GuestEmailSchema, name: NameSchema.optional() }).strict();
 
-const GuestAddedSchema = z.object({ entry: GuestEntrySchema, version: z.number().int() });
+const GuestAddedSchema = z.object({
+  entry: GuestEntrySchema,
+  version: z.number().int(),
+  accessEmail: z.enum(["sent", "failed", "skipped"]),
+});
 const GuestRemovedSchema = z.object({ version: z.number().int() });
 
 const GuestParams = z.object({ id: IdSchema, guestId: IdSchema.refine(hasNoNul) });
@@ -62,9 +74,6 @@ const guestNotListed = () => new ProblemError({ status: 404, code: "guest_not_li
 const domainNotAllowed = () =>
   unprocessable("People who sign in to Operai are not guests of a desk", {}, "domain_not_allowed");
 
-/** What this list's failures say in the log (src/lib/withoutGuestData.ts keeps the database's own text out of it). */
-const GUEST_WRITE_FAILED = "A desk guest write failed";
-
 /** The guest of an address, if one exists (a lower-cased, trimmed address; erased guests hold none). */
 const guestFor = (tx: Prisma.TransactionClient, email: string) => tx.deskGuest.findFirst({ where: { email }, select: { id: true } });
 
@@ -74,17 +83,20 @@ const addGuestRoute = createRoute({
   method: "post",
   path: "/projects/{id}/desk/guests",
   tags: ["Service desk"],
-  summary: "Add a guest to a desk's list (project:manage for the project's entity)",
+  summary:
+    "Add a guest to a desk's list (project:manage for the project's entity) and send them the access email; `accessEmail` " +
+    "says what happened to it, and the add stands whatever it says",
   middleware: [...authorized, requireCapability(PROJECT_MANAGE)],
   request: {
     params: IdParams,
     body: { content: { "application/json": { schema: AddGuestSchema } }, required: true },
   },
   responses: {
-    201: { description: "The entry and the desk's version after the add, also as ETag", ...json(GuestAddedSchema) },
+    201: { description: "The entry, the desk's version after the add (also as ETag) and `accessEmail`", ...json(GuestAddedSchema) },
     404: { description: "project_not_found, or desk_not_found" },
     409: { description: "project_not_open (closed / cancelled, with `state`), desk_inactive, or already_listed" },
     422: { description: "domain_not_allowed: the address is on a domain whose people sign in to Operai" },
+    429: { description: "too_many_requests with Retry-After: 60 adds per person in 10 minutes. Nothing is written or sent" },
     ...commonErrors,
   },
 });
@@ -94,14 +106,13 @@ const removeGuestRoute = createRoute({
   path: "/projects/{id}/desk/guests/{guestId}",
   tags: ["Service desk"],
   summary:
-    "Remove a guest from a desk's list (project:manage for the project's entity). Only the entry's `removedAt` is written: " +
-    "the tickets the guest owns stay",
+    "Remove a guest from a desk's list (project:manage for the project's entity), on a closed or cancelled project too. Only " +
+    "the entry's `removedAt` is written: the tickets the guest owns stay",
   middleware: [...authorized, requireCapability(PROJECT_MANAGE)],
   request: { params: GuestParams },
   responses: {
     200: { description: "The desk's version after the removal, also as ETag", ...json(GuestRemovedSchema) },
     404: { description: "project_not_found, desk_not_found, or guest_not_listed (no current entry on this desk)" },
-    409: { description: "project_not_open (closed / cancelled, with `state`)" },
     ...commonErrors,
   },
 });
@@ -114,7 +125,7 @@ deskGuestsRouter.openapi(addGuestRoute, async (c) => {
   const project = await withoutGuestData(() =>
     db.project.findUnique({
       where: { id },
-      select: { entity: true, state: true, serviceDesk: { select: { id: true, active: true } } },
+      select: { name: true, entity: true, state: true, serviceDesk: { select: { id: true, active: true } } },
     }),
   );
   if (!project) throw projectNotFound();
@@ -130,6 +141,9 @@ deskGuestsRouter.openapi(addGuestRoute, async (c) => {
     db.serviceDeskEntry.findFirst({ where: { deskId: desk.id, removedAt: null, guest: { email } }, select: { guestId: true } }),
   );
   if (listed) throw alreadyListed();
+  // Last, so a refused add spends nothing; spent before the write, so adds sent at once cannot pass the limit together.
+  const budget = guestAddLimiter.consume(c.get("userId"));
+  if (!budget.allowed) return tooManyAdds(c.req.path, budget.retryAfterMs) as never;
 
   const added = await withoutGuestData(() =>
     db.$transaction(async (tx) => {
@@ -173,23 +187,28 @@ deskGuestsRouter.openapi(addGuestRoute, async (c) => {
       const { version } = await tx.serviceDesk.update({ where: { id: desk.id }, data: { version: { increment: 1 } }, select: { version: true } });
       return { entry: { guestId: guest.id, email, name: name ?? null, addedAt: now.toISOString() }, version };
     }),
-    GUEST_WRITE_FAILED,
   );
   deskHeaders(c, added.version);
-  return c.json(added, 201);
+  // After the commit, and never undone by it: the desk's row, and so the version, is not touched again.
+  const accessEmail = await sendDeskAccess({
+    to: email,
+    deskName: project.name,
+    deskId: desk.id,
+    guestId: added.entry.guestId,
+    addedAt: new Date(added.entry.addedAt),
+  });
+  return c.json({ ...added, accessEmail }, 201);
 });
 
 deskGuestsRouter.openapi(removeGuestRoute, async (c) => {
   const { id, guestId } = c.req.valid("param");
   const project = await withoutGuestData(() =>
-    db.project.findUnique({ where: { id }, select: { entity: true, state: true, serviceDesk: { select: { id: true } } } }),
+    db.project.findUnique({ where: { id }, select: { entity: true, serviceDesk: { select: { id: true } } } }),
   );
   if (!project) throw projectNotFound();
   assertCanManage(c, project.entity);
   const desk = project.serviceDesk;
   if (!desk) throw deskNotFound();
-  // Before `guest_not_listed`: on a closed project the answer says nothing of who is on the list (R-D32).
-  assertProjectOpen(project.state, CHANGE);
   const current = await withoutGuestData(() =>
     db.serviceDeskEntry.findFirst({ where: { deskId: desk.id, guestId, removedAt: null }, select: { guestId: true } }),
   );
@@ -197,7 +216,6 @@ deskGuestsRouter.openapi(removeGuestRoute, async (c) => {
 
   const removed = await withoutGuestData(() =>
     db.$transaction(async (tx) => {
-      await lockProjectOpen(tx, id, CHANGE);
       // Only a current entry is updated: when no row changes, a concurrent removal won, and nothing is bumped (P12).
       const changed = await tx.serviceDeskEntry.updateMany({
         where: { deskId: desk.id, guestId, removedAt: null },
@@ -206,7 +224,6 @@ deskGuestsRouter.openapi(removeGuestRoute, async (c) => {
       if (changed.count !== 1) throw guestNotListed();
       return tx.serviceDesk.update({ where: { id: desk.id }, data: { version: { increment: 1 } }, select: { version: true } });
     }),
-    GUEST_WRITE_FAILED,
   );
   deskHeaders(c, removed.version);
   return c.json({ version: removed.version }, 200);

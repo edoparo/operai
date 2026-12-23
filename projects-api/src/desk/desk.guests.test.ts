@@ -1,14 +1,25 @@
 /**
  * A service desk's list of guests: add and remove (specs/20261221-service-desk T8; AC-1.3, AC-1.10, AC-2.1, AC-2.2, AC-2.3,
- * AC-2.7; plan P10, P11, P12, R-N2, R-N3, R-D32, R-D33). Runs the ASSEMBLED app against the `*_test` database; auth, the teams
+ * AC-2.7; plan P10, P11, P12, R-N2, R-N3, R-D32, R-D33), and what specs/20261221-service-desk-portal T9 adds: the access email
+ * of an add (AC-2.4), the limit on adds, and removal on a closed or cancelled project (D39). Runs the ASSEMBLED app against the `*_test` database; auth, the teams
  * read and the CRM are the fakes of test-support/world.ts. Projects, desks and entries are seeded straight in the database.
  *
  * The addresses and names below are synthetic. A guest's address and name are personal data of a non-employee: the sentinel
  * test at the end proves they are in no log line and no refusal body (ADR 20261221-a-guests-identity-lives-only-in-projects-api-…).
  */
 import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
-import { authSystem, call, crm, db, identities, resetWorld, teamsAuth, type PersonaName } from "../test-support/world";
+import { app, authSystem, call, crm, db, identities, resetWorld, SERVICE_JWT, teamsAuth, bearerFor, type PersonaName } from "../test-support/world";
+import { TEST_NOTIFY_URL } from "../test-support/env";
+import { notifyEmails } from "../test-support/notifyEmailFake";
 import type { Prisma } from "../lib/generated/prisma/client";
+
+const { createEmailSender, emailSenderFromEnv, setEmailSenderForTests } = await import("../lib/notifyEmail");
+const { serviceTokens } = await import("../lib/serviceToken");
+const { advanceGuestAddLimiterForTests } = await import("../lib/rateLimiter");
+
+/** From here to the next `resetWorld()`, an add's email goes to the fake notify-api. */
+const withMail = (timeoutMs?: number) =>
+  setEmailSenderForTests(createEmailSender({ baseUrl: TEST_NOTIFY_URL, tokens: serviceTokens!, ...(timeoutMs ? { timeoutMs } : {}) }));
 
 beforeEach(async () => {
   await resetWorld();
@@ -102,7 +113,7 @@ describe("POST /projects/{id}/desk/guests (AC-2.1)", () => {
     expect(res.status).toBe(201);
     expect(res.headers.get("ETag")).toBe('"2"');
     expect(res.headers.get("Cache-Control")).toBe("no-store");
-    expect(Object.keys(res.json).sort()).toEqual(["entry", "version"]);
+    expect(Object.keys(res.json).sort()).toEqual(["accessEmail", "entry", "version"]);
     expect(res.json.version).toBe(2);
     expect(res.json.entry).toMatchObject({ email: "tess@client.test", name: "Tess Guest" });
     expect(typeof res.json.entry.guestId).toBe("string");
@@ -138,7 +149,7 @@ describe("POST /projects/{id}/desk/guests (AC-2.1)", () => {
     expect((await add(project.id, { email: "a@welld.ch.client.test" })).status).toBe(201);
   });
 
-  it("makes no outbound call: no teams read, no CRM call, no service token, no name lookup", async () => {
+  it("with no notify-api configured, makes no outbound call: no teams read, no CRM call, no service token, no name lookup", async () => {
     const { project } = await seedWithDesk();
     resetCounters();
     expect((await add(project.id, { email: "quiet@client.test" })).status).toBe(201);
@@ -615,32 +626,49 @@ describe("DELETE /projects/{id}/desk/guests/{guestId}: the refusals, in the plan
     expect(none.json).toMatchObject({ code: "desk_not_found" });
   });
 
-  it.each(CLOSED)("%s: refused 409 `project_not_open` with the state, before `guest_not_listed`; the entry and version unchanged", async (state) => {
+  it.each(CLOSED)("%s: the entry is removed: 200, `removedAt` set, version bumped as body and ETag (AC-1.10 as amended, D39)", async (state) => {
     const { project, desk } = await seedWithDesk({ state });
-    const guest = await listGuest(desk.id, "kept@client.test");
+    const guest = await listGuest(desk.id, "gone@client.test");
+    const res = await remove(project.id, guest.id);
+    expect(res.status).toBe(200);
+    expect(res.json).toEqual({ version: 2 });
+    expect(res.headers.get("ETag")).toBe('"2"');
+    expect((await entriesOf(desk.id))[0]!.removedAt).toBeInstanceOf(Date);
+    expect((await deskOf(project.id)).version).toBe(2);
+    expect((await db.project.findUniqueOrThrow({ where: { id: project.id } })).state).toBe(state);
+  });
+
+  it.each(CLOSED)("%s: the add stays refused, also for the address just removed (AC-1.10)", async (state) => {
+    const { project, desk } = await seedWithDesk({ state });
+    const guest = await listGuest(desk.id, "gone@client.test");
+    expect((await remove(project.id, guest.id)).status).toBe(200);
     const before = await world();
-    const current = await remove(project.id, guest.id);
-    expect(current.status).toBe(409);
-    expect(current.json).toMatchObject({ code: "project_not_open", state });
-    // an unknown id is told the project is closed, not whether the guest is on the list
-    const unknown = await remove(project.id, "no-such-guest");
-    expect(unknown.status).toBe(409);
-    expect(unknown.json).toMatchObject({ code: "project_not_open", state });
+    const res = await add(project.id, { email: "gone@client.test" });
+    expect(res.status).toBe(409);
+    expect(res.json).toMatchObject({ code: "project_not_open", state });
     expect(await world()).toEqual(before);
   });
 
-  it("after `closed → active` the same removal succeeds", async () => {
-    const { project, desk } = await seedWithDesk({ state: "closed" });
-    const guest = await listGuest(desk.id, "kept@client.test");
-    expect((await remove(project.id, guest.id)).status).toBe(409);
-    await db.project.update({ where: { id: project.id }, data: { state: "active" } });
+  it.each(CLOSED)("%s: a removed or unknown guest is 404 `guest_not_listed`, nothing bumped", async (state) => {
+    const { project, desk } = await seedWithDesk({ state });
+    const removed = await listGuest(desk.id, "removed@client.test", null, new Date());
+    const before = await world();
+    for (const guestId of [removed.id, "no-such-guest"]) {
+      const res = await remove(project.id, guestId);
+      expect({ status: res.status, code: res.json.code }).toEqual({ status: 404, code: "guest_not_listed" });
+    }
+    expect(await world()).toEqual(before);
+  });
+
+  it.each(CLOSED)("%s with a deactivated desk: the removal still works (AC-1.12)", async (state) => {
+    const { project, desk } = await seedWithDesk({ state }, { active: false, deactivatedAt: new Date() });
+    const guest = await listGuest(desk.id, "gone@client.test");
     expect((await remove(project.id, guest.id)).status).toBe(200);
   });
 
-  it("a close holding the project row between the check and the write refuses the removal: 409, nothing changes", async () => {
+  it("a close committing while the removal runs does not refuse it", async () => {
     const { project, desk } = await seedWithDesk({ state: "active" });
-    const guest = await listGuest(desk.id, "kept@client.test");
-    const before = await world();
+    const guest = await listGuest(desk.id, "gone@client.test");
     const close = holding(async (tx) => {
       await tx.$queryRaw`SELECT 1 FROM "project" WHERE "id" = ${project.id} FOR UPDATE`;
       await tx.project.update({ where: { id: project.id }, data: { state: "closed" } });
@@ -651,9 +679,302 @@ describe("DELETE /projects/{id}/desk/guests/{guestId}: the refusals, in the plan
     close.release();
     await close.done;
     const res = await pending;
-    expect(res.status).toBe(409);
-    expect(res.json).toMatchObject({ code: "project_not_open", state: "closed" });
+    expect(res.status).toBe(200);
+    expect((await entriesOf(desk.id))[0]!.removedAt).toBeInstanceOf(Date);
+  });
+});
+
+// ─── The access email (specs/20261221-service-desk-portal AC-2.4) ────────────────────────────────────────────────
+
+describe("POST /projects/{id}/desk/guests: the access email (AC-2.4)", () => {
+  const ADDRESS = "mailed.guest.7c1d@client.test";
+
+  it("asks notify-api for `desk_access` to the stored address, with the desk's name and nothing else; answers `sent`", async () => {
+    const { project, desk } = await seedWithDesk({ name: "Acme portal" });
+    withMail();
+    const res = await add(project.id, { email: `  ${ADDRESS.toUpperCase()} `, name: "Tess" });
+    expect(res.status).toBe(201);
+    expect(res.json.accessEmail).toBe("sent");
+    expect(notifyEmails.access).toEqual([
+      {
+        template: "desk_access",
+        to: ADDRESS,
+        data: { deskName: "Acme portal" },
+        idempotencyKey: `desk-access:${desk.id}:${res.json.entry.guestId}:${Date.parse(res.json.entry.addedAt)}`,
+      },
+    ]);
+    expect(notifyEmails.authorizations).toEqual([`Bearer ${SERVICE_JWT}`]);
+    expect(notifyEmails.access[0]!.idempotencyKey).not.toContain("mailed");
+  });
+
+  it("the key's time is the entry's stored `addedAt`", async () => {
+    const { project, desk } = await seedWithDesk();
+    withMail();
+    await add(project.id, { email: ADDRESS });
+    const [entry] = await entriesOf(desk.id);
+    expect(notifyEmails.access[0]!.idempotencyKey!.split(":").at(-1)).toBe(String(entry!.addedAt.getTime()));
+  });
+
+  it("is sent after the commit: while notify-api has not answered, the entry and the version are already stored", async () => {
+    const { project, desk } = await seedWithDesk();
+    withMail();
+    let release!: () => void;
+    notifyEmails.hold = new Promise<void>((resolve) => (release = resolve));
+    let answered = false;
+    const pending = add(project.id, { email: ADDRESS }).then((res) => ((answered = true), res));
+    while (notifyEmails.calls === 0) await Bun.sleep(5);
+    expect(await entriesOf(desk.id)).toHaveLength(1);
+    expect((await deskOf(project.id)).version).toBe(2);
+    await Bun.sleep(50);
+    expect(answered).toBe(false); // the answer says what happened to the email, so it waits for it
+    release();
+    expect((await pending).json.accessEmail).toBe("sent");
+  });
+
+  it.each([
+    ["notify-api says `failed`", () => void (notifyEmails.status = "failed")],
+    ["notify-api answers 500", () => void (notifyEmails.httpStatus = 500)],
+    ["notify-api answers 403 (the scope is missing)", () => void (notifyEmails.httpStatus = 403)],
+    ["notify-api cannot be reached", () => void (notifyEmails.down = true)],
+    ["no service token can be minted", () => void (authSystem.down = true)],
+  ])("`failed` when %s: 201, the entry stays, version and ETag as for a sent one", async (_label, breakIt) => {
+    const { project, desk } = await seedWithDesk();
+    serviceTokens!.invalidate(SERVICE_JWT); // a cached token would hide an auth that is down
+    withMail();
+    breakIt();
+    const res = await add(project.id, { email: ADDRESS });
+    expect(res.status).toBe(201);
+    expect(res.json.accessEmail).toBe("failed");
+    expect(res.json.version).toBe(2);
+    expect(res.headers.get("ETag")).toBe('"2"');
+    expect(await deskOf(project.id)).toMatchObject({ version: 2 });
+    expect((await entriesOf(desk.id))[0]).toMatchObject({ removedAt: null });
+  });
+
+  it("`failed` at the deadline when notify-api never answers", async () => {
+    const { project } = await seedWithDesk();
+    withMail(100);
+    let release!: () => void;
+    notifyEmails.hold = new Promise<void>((resolve) => (release = resolve));
+    const started = performance.now();
+    const res = await add(project.id, { email: ADDRESS });
+    release();
+    expect(res.status).toBe(201);
+    expect(res.json.accessEmail).toBe("failed");
+    expect(performance.now() - started).toBeLessThan(2_000);
+  });
+
+  it("the deadline is 5 s for the whole send, the token included", async () => {
+    const sender = createEmailSender({
+      baseUrl: TEST_NOTIFY_URL,
+      tokens: { getToken: () => new Promise<string>(() => {}), invalidate: () => {} },
+    });
+    const real = globalThis.setTimeout;
+    const delays: number[] = [];
+    const spy = spyOn(globalThis, "setTimeout").mockImplementation(((fn: () => void, ms?: number) => {
+      delays.push(ms ?? 0);
+      return real(fn, 10);
+    }) as typeof setTimeout);
+    try {
+      expect(await sender.sendDeskAccess({ to: ADDRESS, deskName: "D", deskId: "d", guestId: "g", addedAt: new Date() })).toBe("failed");
+    } finally {
+      spy.mockRestore();
+    }
+    expect(delays).toEqual([5_000]);
+  });
+
+  it("a service token that arrives after the deadline sends nothing: the manager was already told `failed`", async () => {
+    let give!: (token: string) => void;
+    const sender = createEmailSender({
+      baseUrl: TEST_NOTIFY_URL,
+      tokens: { getToken: () => new Promise<string>((resolve) => (give = resolve)), invalidate: () => {} },
+      timeoutMs: 20,
+    });
+    expect(await sender.sendDeskAccess({ to: ADDRESS, deskName: "D", deskId: "d", guestId: "g", addedAt: new Date() })).toBe("failed");
+    give(SERVICE_JWT);
+    await Bun.sleep(20);
+    expect(notifyEmails.calls).toBe(0);
+  });
+
+  it("`skipped` when notify-api answers `skipped` / `not_configured` (R-B7)", async () => {
+    const { project } = await seedWithDesk();
+    withMail();
+    notifyEmails.status = "skipped";
+    notifyEmails.reason = "not_configured";
+    const res = await add(project.id, { email: ADDRESS });
+    expect(res.status).toBe(201);
+    expect(res.json.accessEmail).toBe("skipped");
+  });
+
+  it("`skipped` when there is no notify-api to ask: no `NOTIFY_INTERNAL_URL`, or no service credential", async () => {
+    const tokens = serviceTokens!;
+    expect(emailSenderFromEnv({ NODE_ENV: "production" }, tokens)).toBeNull();
+    expect(emailSenderFromEnv({ NODE_ENV: "production", NOTIFY_INTERNAL_URL: TEST_NOTIFY_URL }, null)).toBeNull();
+    expect(emailSenderFromEnv({ NODE_ENV: "test", NOTIFY_INTERNAL_URL: TEST_NOTIFY_URL }, tokens)).toBeNull();
+    expect(emailSenderFromEnv({ NODE_ENV: "production", NOTIFY_INTERNAL_URL: TEST_NOTIFY_URL }, tokens)).not.toBeNull();
+    const { project } = await seedWithDesk();
+    setEmailSenderForTests(null);
+    const res = await add(project.id, { email: ADDRESS });
+    expect(res.json.accessEmail).toBe("skipped");
+    expect(notifyEmails.calls).toBe(0);
+  });
+
+  it("a 401 is retried once with a fresh token", async () => {
+    const { project } = await seedWithDesk();
+    let posts = 0;
+    let invalidated = 0;
+    setEmailSenderForTests(
+      createEmailSender({
+        baseUrl: TEST_NOTIFY_URL,
+        tokens: { getToken: async () => (posts++ === 0 ? "stale" : SERVICE_JWT), invalidate: () => void invalidated++ },
+      }),
+    );
+    const res = await add(project.id, { email: ADDRESS });
+    expect(res.json.accessEmail).toBe("sent");
+    expect(notifyEmails.calls).toBe(2);
+    expect(invalidated).toBe(1);
+    expect(notifyEmails.access).toHaveLength(1);
+  });
+
+  it("a removed entry re-opened in place gets it again, under a new key (AC-2.4, AC-2.8)", async () => {
+    const { project } = await seedWithDesk();
+    withMail();
+    const first = await add(project.id, { email: ADDRESS });
+    await remove(project.id, first.json.entry.guestId);
+    await Bun.sleep(5);
+    const again = await add(project.id, { email: ADDRESS });
+    expect(again.json.accessEmail).toBe("sent");
+    expect(notifyEmails.access.map((mail) => mail.to)).toEqual([ADDRESS, ADDRESS]);
+    expect(new Set(notifyEmails.access.map((mail) => mail.idempotencyKey)).size).toBe(2);
+  });
+
+  it("no refused add sends anything: inactive desk, closed project, listed address, wellD domain, invalid body, not allowed", async () => {
+    const { project, desk } = await seedWithDesk();
+    const inactive = await seedWithDesk({ name: "Inactive" }, { active: false, deactivatedAt: new Date() });
+    const closed = await seedWithDesk({ name: "Closed", state: "closed" });
+    await listGuest(desk.id, "listed@client.test");
+    withMail();
+    expect((await add(inactive.project.id, { email: ADDRESS })).json.code).toBe("desk_inactive");
+    expect((await add(closed.project.id, { email: ADDRESS })).json.code).toBe("project_not_open");
+    expect((await add(project.id, { email: "listed@client.test" })).json.code).toBe("already_listed");
+    expect((await add(project.id, { email: "a@welld.ch" })).json.code).toBe("domain_not_allowed");
+    expect((await add(project.id, { email: "nope" })).status).toBe(400);
+    expect((await add(project.id, { email: ADDRESS }, "viewer")).status).toBe(403);
+    expect(notifyEmails.calls).toBe(0);
+  });
+
+  it("removing a guest and reactivating a desk send nothing (AC-1.9)", async () => {
+    const { project, desk } = await seedWithDesk({}, { active: false, deactivatedAt: new Date() });
+    const guest = await listGuest(desk.id, ADDRESS);
+    await listGuest(desk.id, "second@client.test");
+    withMail();
+    expect((await remove(project.id, guest.id)).status).toBe(200);
+    expect((await patch(project.id, { active: true }, 2)).status).toBe(200);
+    expect(notifyEmails.calls).toBe(0);
+  });
+
+  it("a send that did not go out is one log line with its status, and never the address (R-N10)", async () => {
+    const { project } = await seedWithDesk();
+    withMail();
+    const lines: string[] = [];
+    const spies = (["log", "info", "warn", "error", "debug"] as const).map((method) =>
+      spyOn(console, method).mockImplementation((...args: unknown[]) => void lines.push(args.map(String).join(" "))),
+    );
+    let res;
+    try {
+      notifyEmails.down = true;
+      res = await add(project.id, { email: ADDRESS, name: "Sentinel Nameplate" });
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+    }
+    expect(res.json.accessEmail).toBe("failed");
+    expect(lines).toContain("desk.access_not_sent status=failed");
+    expect(lines.join("\n")).not.toContain("7c1d");
+    expect(lines.join("\n")).not.toContain("Sentinel");
+  });
+});
+
+// ─── The limit on adds (specs/20261221-service-desk-portal; base security note A04) ──────────────────────────────
+
+describe("POST /projects/{id}/desk/guests: 60 adds per person in 10 minutes", () => {
+  const sixty = async (projectId: string, as: PersonaName = "pmCh") => {
+    for (let i = 0; i < 60; i++) {
+      const res = await add(projectId, { email: `guest${i}@client.test` }, as);
+      if (res.status !== 201) throw new Error(`add ${i + 1} answered ${res.status}`);
+    }
+  };
+
+  it("the 61st is 429 `too_many_requests` with `Retry-After`: nothing written, nothing sent", async () => {
+    const { project } = await seedWithDesk();
+    withMail();
+    await sixty(project.id);
+    expect(notifyEmails.access).toHaveLength(60);
+    const before = await world();
+    const res = await add(project.id, { email: "one-too-many@client.test" });
+    expect(res.status).toBe(429);
+    expect(res.json).toMatchObject({ status: 429, code: "too_many_requests" });
+    const wait = Number(res.headers.get("Retry-After"));
+    expect(Number.isInteger(wait) && wait > 590 && wait <= 600).toBe(true);
     expect(await world()).toEqual(before);
+    expect(notifyEmails.calls).toBe(60);
+  });
+
+  it("the limit is the person's, over every desk: another manager still adds; after 10 minutes so does the first", async () => {
+    const one = await seedWithDesk({ name: "One" });
+    const two = await seedWithDesk({ name: "Two" });
+    await sixty(one.project.id);
+    expect((await add(two.project.id, { email: "more@client.test" })).status).toBe(429);
+    expect((await add(two.project.id, { email: "theirs@client.test" }, "admin")).status).toBe(201);
+    advanceGuestAddLimiterForTests(599_000);
+    const early = await add(two.project.id, { email: "more@client.test" });
+    expect(early.status).toBe(429);
+    expect(early.headers.get("Retry-After")).toBe("1");
+    advanceGuestAddLimiterForTests(1_000);
+    expect((await add(two.project.id, { email: "more@client.test" })).status).toBe(201);
+  });
+
+  it("a refused add spends nothing, and at the limit a refusal is still the route's own", async () => {
+    const { project, desk } = await seedWithDesk();
+    await listGuest(desk.id, "listed@client.test");
+    for (let i = 0; i < 70; i++) expect((await add(project.id, { email: "listed@client.test" })).status).toBe(409);
+    await sixty(project.id);
+    expect((await add(project.id, { email: "listed@client.test" })).json.code).toBe("already_listed");
+    expect((await add(project.id, { email: "a@welld.ch" })).json.code).toBe("domain_not_allowed");
+  });
+
+  it("adds sent at the same instant cannot pass the limit together", async () => {
+    const { project } = await seedWithDesk();
+    for (let i = 0; i < 58; i++) await add(project.id, { email: `guest${i}@client.test` });
+    const answers = await Promise.all(Array.from({ length: 5 }, (_, i) => add(project.id, { email: `burst${i}@client.test` })));
+    expect(answers.map((res) => res.status).sort()).toEqual([201, 201, 429, 429, 429]);
+    expect(await entryCount()).toBe(60);
+  });
+
+  it("removing is not limited", async () => {
+    const { project, desk } = await seedWithDesk();
+    await sixty(project.id);
+    const [entry] = await entriesOf(desk.id);
+    expect((await remove(project.id, entry!.guestId)).status).toBe(200);
+  });
+
+  it("the suite's origin can read `Retry-After` and `ETag`, on the refusal too (R-G5)", async () => {
+    const { project } = await seedWithDesk();
+    const post = async (email: string) =>
+      app.request(`/projects/${project.id}/desk/guests`, {
+        method: "POST",
+        headers: { Authorization: await bearerFor("pmCh"), "Content-Type": "application/json", Origin: "http://localhost:5173" },
+        body: JSON.stringify({ email }),
+      });
+    const exposed = (res: Response) => (res.headers.get("Access-Control-Expose-Headers") ?? "").split(",").sort();
+    const added = await post("first@client.test");
+    expect(added.status).toBe(201);
+    expect(exposed(added)).toEqual(["ETag", "Retry-After"]);
+    for (let i = 1; i < 60; i++) await post(`guest${i}@client.test`);
+    const refused = await post("one-too-many@client.test");
+    expect(refused.status).toBe(429);
+    expect(refused.headers.get("Retry-After")).not.toBeNull();
+    expect(refused.headers.get("Access-Control-Allow-Origin")).toBe("http://localhost:5173");
+    expect(exposed(refused)).toEqual(["ETag", "Retry-After"]);
   });
 });
 
@@ -721,7 +1042,7 @@ describe("a guest's address and name are in no log line and no refusal body (ADR
     }
     expect(res.status).toBe(500);
     expect(await entryCount()).toBe(0);
-    expect(lines.some((line) => line.includes("A desk guest write failed"))).toBe(true); // the failure is logged, without the row
+    expect(lines.some((line) => line.includes("A guest read or write failed"))).toBe(true); // the failure is logged, without the row
     // No exclusion: lib/db.ts logs a failed query by its code only (T17), so Prisma's own line cannot quote the row either.
     expect(lines.some((line) => line.includes("prisma:error"))).toBe(true); // the operator still gets a signal
     const all = [JSON.stringify(res.json), ...lines].join("\n").toLowerCase();

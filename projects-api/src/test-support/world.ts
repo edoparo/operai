@@ -28,7 +28,7 @@ const { db } = await import("../lib/db");
 const { __resetAuthzCacheForTests } = await import("../auth/authz.middleware");
 const { __resetIdentityCacheForTests } = await import("../lib/identities");
 const { advanceTeamsClockForTests, resetTeamReaderForTests } = await import("../lib/teams");
-const { advanceSignInLimitersForTests, advanceTeamLimitersForTests, resetSignInLimiters, resetTeamLimiters } = await import(
+const { advanceSignInLimitersForTests, advanceTeamLimitersForTests, resetGuestAddLimiter, resetSignInLimiters, resetTeamLimiters } = await import(
   "../lib/rateLimiter"
 );
 const { resetEmailSenderForTests } = await import("../lib/notifyEmail");
@@ -734,6 +734,7 @@ export async function resetWorld(): Promise<void> {
   resetEmailSenderForTests();
   __resetPortalForTests();
   resetSignInLimiters();
+  resetGuestAddLimiter();
   // a desk, its list and its guests hold RESTRICT keys on the project: they go first (specs/20261221-service-desk)
   await db.serviceDeskEntry.deleteMany();
   await db.serviceDesk.deleteMany();

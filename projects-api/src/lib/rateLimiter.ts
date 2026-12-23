@@ -252,3 +252,28 @@ export function resetSignInLimiters(): void {
 export function advanceSignInLimitersForTests(ms: number): void {
   signInOffsetMs += ms;
 }
+
+// ─── Adds to a desk's list (specs/20261221-service-desk-portal T9; base security note A04) ────────────────────────────
+// An add sends mail to an outside address, so a person may add only so many in a while.
+
+/** Adds one person may make per 10 minutes, over every desk. */
+export const GUEST_ADD_LIMIT = 60;
+
+let guestAddOffsetMs = 0;
+
+export const guestAddLimiter: RateLimiter = createSlidingWindowRateLimiter({
+  limit: GUEST_ADD_LIMIT,
+  windowMs: 600_000,
+  clock: () => Date.now() + guestAddOffsetMs,
+});
+
+/** Tests: forgets every add window and the clock offset. */
+export function resetGuestAddLimiter(): void {
+  guestAddLimiter.reset();
+  guestAddOffsetMs = 0;
+}
+
+/** Tests: moves the clock of the add window forward. */
+export function advanceGuestAddLimiterForTests(ms: number): void {
+  guestAddOffsetMs += ms;
+}

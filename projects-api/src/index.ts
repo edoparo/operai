@@ -39,7 +39,8 @@ const suiteCors = cors({
   origin: env.ALLOWED_ORIGINS,
   // If-Match / ETag carry the optimistic-concurrency version (AC-1.7, ADR 20260807-optimistic-concurrency-version-if-match-cas-amends-0004).
   allowHeaders: ["Content-Type", "Authorization", "If-Match"],
-  exposeHeaders: ["ETag"],
+  // Retry-After: the Desk card says how long to wait when an add is one too many (specs/20261221-service-desk-portal R-G5).
+  exposeHeaders: ["ETag", "Retry-After"],
   allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
   credentials: true,
 });
