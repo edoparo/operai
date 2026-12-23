@@ -10,15 +10,22 @@ import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { LocaleProvider } from './components/LocaleProvider'
+import { SessionProvider } from './components/SessionProvider'
 import { LOCALE_STORAGE_KEY } from './lib/locale'
 import { createPortalRouter, rootOptions, routerDefaults } from './router'
 import { catalogs } from './strings'
+import { ACME, BETA, fakeApi, frameHeader, problem, reply, signedIn, signedOut } from './test-support/portal'
 
 const PRIVACY = 'https://privacy.test/notice'
 
-/** One address for every route id of the tree. */
-const ROUTE_CASES: Record<string, string> = {
-  __root__: '/',
+/** For every route id of the tree: an address, who is there, and the page's heading once it is shown. */
+type RouteCase = { address: string; me: () => Response; heading: (words: Words) => string }
+const ROUTE_CASES: Record<string, RouteCase> = {
+  __root__: { address: '/', me: signedOut, heading: (words) => words.signIn.title },
+  '/sign-in': { address: '/sign-in', me: signedOut, heading: (words) => words.signIn.title },
+  '/guest': { address: `/d/${ACME.id}`, me: signedIn(ACME, BETA), heading: () => ACME.name },
+  '/guest/': { address: '/', me: signedIn(), heading: () => ACME.name },
+  '/guest/d/$deskId': { address: `/d/${BETA.id}`, me: signedIn(ACME, BETA), heading: () => BETA.name },
 }
 
 // jsdom has no layout; the router asks to scroll on every navigation.
@@ -26,7 +33,19 @@ beforeEach(() => vi.stubGlobal('scrollTo', () => {}))
 
 const history = (address: string) => createMemoryHistory({ initialEntries: [address] })
 
-const mount = (router: ReactNode) => render(<LocaleProvider>{router}</LocaleProvider>)
+const mount = (router: ReactNode) =>
+  render(
+    <LocaleProvider>
+      <SessionProvider>{router}</SessionProvider>
+    </LocaleProvider>,
+  )
+
+const h1 = (name: string) => screen.findByRole('heading', { level: 1, name })
+/** The portal at an address, with `/me` answered. */
+const at = (address: string, me: () => Response) => () => {
+  fakeApi({ 'GET /me': me })
+  return <RouterProvider router={createPortalRouter(history(address))} />
+}
 
 /** A root as the portal builds it, with a page the portal does not have, to reach the states a page can be in. */
 function withPage(page: { loader: () => unknown }) {
@@ -52,42 +71,68 @@ const failing = () => {
 type Words = (typeof catalogs)['en']
 type State = [name: string, open: () => ReactNode, shown: (words: Words) => unknown]
 
+/** A state reached without asking who is there. */
+const quiet = (open: () => ReactNode) => () => {
+  fakeApi({ 'GET /me': signedOut })
+  return open()
+}
+
 const STATES: State[] = [
-  ...Object.entries(ROUTE_CASES).map<State>(([id, address]) => [
+  ...Object.entries(ROUTE_CASES).map<State>(([id, route]) => [
     `route ${id}`,
-    () => <RouterProvider router={createPortalRouter(history(address))} />,
-    () => true,
+    at(route.address, route.me),
+    (words) => h1(route.heading(words)),
   ]),
   [
     'an address that does not exist',
-    () => <RouterProvider router={createPortalRouter(history('/no/such/page'))} />,
-    (words) => screen.findByRole('heading', { level: 1, name: words.states.notFound }),
+    quiet(() => <RouterProvider router={createPortalRouter(history('/no/such/page'))} />),
+    (words) => h1(words.states.notFound),
+  ],
+  ['no access to any desk', at('/', () => problem(403, 'no_desk')), (words) => h1(words.desks.noAccess)],
+  ['a desk that is not the guest’s', at('/d/other', signedIn()), (words) => h1(words.desks.unavailable)],
+  [
+    'who is there cannot be read',
+    at('/', () => problem(500, 'internal')),
+    (words) => screen.findByText(words.states.loadFailed),
+  ],
+  [
+    'who is there is not known yet',
+    () => {
+      fakeApi({ 'GET /me': () => new Promise<Response>(() => {}) })
+      return <RouterProvider router={createPortalRouter(history('/'))} />
+    },
+    (words) => screen.findByText(words.states.loading),
+  ],
+  [
+    'signed in, with an address too long for the header',
+    at('/', () => reply(200, { email: `${'a'.repeat(64)}@client.example`, desks: [ACME, BETA] })),
+    () => h1(ACME.name),
   ],
   [
     'a page that is loading',
-    () => <RouterProvider router={withPage({ loader: () => new Promise(() => {}) })} />,
+    quiet(() => <RouterProvider router={withPage({ loader: () => new Promise(() => {}) })} />),
     (words) => screen.findByText(words.states.loading),
   ],
   [
     'a page that failed',
-    () => <RouterProvider router={withPage({ loader: failing })} />,
+    quiet(() => <RouterProvider router={withPage({ loader: failing })} />),
     (words) => screen.findByText(words.states.loadFailed),
   ],
   [
     'the portal itself loading',
-    () => {
+    quiet(() => {
       const root = createRootRoute({ ...rootOptions, loader: () => new Promise(() => {}) })
       const router = createRouter({ routeTree: root, history: history('/'), ...routerDefaults, defaultPendingMs: 0 })
       return <RouterProvider router={router} />
-    },
+    }),
     (words) => screen.findByText(words.states.loading),
   ],
   [
     'the portal itself failed',
-    () => {
+    quiet(() => {
       const root = createRootRoute({ ...rootOptions, loader: failing })
       return <RouterProvider router={createRouter({ routeTree: root, history: history('/'), ...routerDefaults })} />
-    },
+    }),
     (words) => screen.findByText(words.states.loadFailed),
   ],
 ]
@@ -104,8 +149,9 @@ describe.each(['en', 'it'] as const)('in %s', (locale) => {
     window.localStorage.setItem(LOCALE_STORAGE_KEY, locale)
     mount(open())
 
-    const header = await screen.findByRole('banner')
+    await screen.findByRole('contentinfo')
     await shown(words)
+    const header = frameHeader()
 
     expect(within(header).getByText('Service desk by wellD')).toBeTruthy()
     const privacy = within(screen.getByRole('contentinfo')).getByRole<HTMLAnchorElement>('link', {
@@ -117,11 +163,12 @@ describe.each(['en', 'it'] as const)('in %s', (locale) => {
 
     const links = screen.getAllByRole('link').map((link) => link.getAttribute('href'))
     expect(links.filter((href) => href === PRIVACY)).toHaveLength(1)
-    expect(links.filter((href) => href !== PRIVACY && href !== '/' && href !== '#portal-main')).toEqual([])
+    // Only the portal's own addresses.
+    expect(links.filter((href) => href !== PRIVACY && !/^(\/|\/d\/[\w-]+|#portal-main)$/.test(href ?? ''))).toEqual([])
     expect(document.body.textContent).not.toMatch(/operai|secret-detail/i)
 
     expect(screen.getAllByRole('main')).toHaveLength(1)
-    expect(screen.getAllByRole('banner')).toHaveLength(1)
+    expect(screen.getAllByRole('banner').filter((element) => !element.closest('main'))).toHaveLength(1)
     expect(screen.getAllByRole('contentinfo')).toHaveLength(1)
   })
 })
@@ -129,6 +176,9 @@ describe.each(['en', 'it'] as const)('in %s', (locale) => {
 describe('the frame', () => {
   // A page that takes no focus of its own, so the order is the frame's.
   const plainPage = () => withPage({ loader: () => null })
+  beforeEach(() => {
+    fakeApi({ 'GET /me': signedOut })
+  })
 
   it('is reached with the keyboard in the order skip link, language, privacy link', async () => {
     mount(<RouterProvider router={plainPage()} />)
@@ -170,8 +220,21 @@ describe('the frame', () => {
     const back = screen.getByRole('link', { name: 'Go to your desks' })
     expect(back.getAttribute('href')).toBe('/')
     await userEvent.click(back)
-    // `/` has no page of its own yet (the desks are a later task's), so only the address is asserted.
-    await waitFor(() => expect(router.state.location.pathname).toBe('/'))
+    // Signed out here, so the desks' address leads on to sign-in.
+    await waitFor(() => expect(router.state.location.pathname).toBe('/sign-in'))
+  })
+
+  it('is reached in the order skip link, desk menu, language, sign out, for a guest with two desks', async () => {
+    fakeApi({ 'GET /me': signedIn(ACME, BETA) })
+    mount(<RouterProvider router={plainPage()} />)
+    await screen.findByRole('button', { name: 'Sign out' })
+    const user = userEvent.setup()
+    const reached: (string | null | undefined)[] = []
+    for (let step = 0; step < 4; step += 1) {
+      await user.tab()
+      reached.push(document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent)
+    }
+    expect(reached).toEqual(['Skip to content', 'Change desk', 'Italiano', 'Sign out'])
   })
 
   it('tries a failed page again', async () => {

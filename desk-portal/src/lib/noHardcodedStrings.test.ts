@@ -65,12 +65,12 @@ export function findHardcodedStrings(fileName: string, source: string): string[]
   return found
 }
 
-/** Every non-test `.tsx` under src/, except the strings destination. */
+/** Every non-test `.tsx` under src/, except the strings destination and what only tests use. */
 function listScannedFiles(dir = SRC_DIR): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const full = path.join(dir, entry.name)
     if (entry.isDirectory()) {
-      return entry.name === 'strings' ? [] : listScannedFiles(full)
+      return entry.name === 'strings' || entry.name === 'test-support' ? [] : listScannedFiles(full)
     }
     return entry.name.endsWith('.tsx') && !/\.(test|spec)\.tsx$/.test(entry.name) ? [full] : []
   })

@@ -7,12 +7,18 @@
  * place, without a reload that would lose what they typed (design § US-8).
  */
 import type { Locale } from '@operai/ui'
+import { desks } from './desks'
 import { frame } from './frame'
+import { session } from './session'
+import { signIn } from './signIn'
 import { states } from './states'
 
 /** The English catalog: the reference every other language is checked against. */
 export const en = {
+  desks: desks.en,
   frame: frame.en,
+  session: session.en,
+  signIn: signIn.en,
   states: states.en,
 }
 
@@ -20,7 +26,10 @@ export type Strings = typeof en
 
 /** Typed as the English, so a missing key does not compile. */
 export const it: Strings = {
+  desks: desks.it,
   frame: frame.it,
+  session: session.it,
+  signIn: signIn.it,
   states: states.it,
 }
 
