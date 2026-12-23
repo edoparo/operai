@@ -330,6 +330,16 @@
   rotated with a 24-hour overlap or revoked at once. _Avoid:_ API key, token.
 - **Former guest**: what a ticket shows as its owner once its guest has been erased; the erasure is
   final, and the same address added back is a new guest. _Avoid:_ deleted user, anonymous.
+- **Service desk by wellD**: the name guests see, on the **Portal** and in the emails they receive; never
+  translated. _Avoid:_ Operai (never shown to a guest).
+- **Desk name**: the project's name, as the portal and the guest emails show it. _Avoid:_ project name (to a
+  guest).
+- **Sign-in code**: the 8-digit code emailed to a guest who asks to sign in; valid for 10 minutes, once, and
+  for at most 5 wrong attempts. _Avoid:_ password, one-time password, PIN.
+- **Guest session**: what a sign-in code opens: 24 hours from the sign-in, ended earlier by sign-out or
+  erasure. Never an Operai session. _Avoid:_ login, token.
+- **Declared file**: a file named in the request that opens a ticket and uploaded after it; for 1 hour it may
+  still arrive or get a new upload link, whatever the ticket's state. _Avoid:_ pending file, draft attachment.
 
 ## Relationships
 - An **Offer draft** belongs to one deal and starts from one **Offer template**; generating

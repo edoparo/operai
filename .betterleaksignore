@@ -166,3 +166,7 @@ specs/20261221-service-desk/qe-report.md:generic-credential-uri:76
 specs/20261221-service-desk-guest-erasure/plan.md:generic-credential-uri:133
 specs/20261221-service-desk-portal/plan.md:generic-credential-uri:501
 specs/20261221-service-desk-portal/plan.md:generic-credential-uri:502
+# Tests of refused addresses, with made-up credentials (`u:sentinel-pw`, `user:pw`): a database that is not a test one, and a privacy
+# notice address that carries a password.
+notify-api/src/test-support/testDatabase.test.ts:generic-credential-uri:11
+desk-portal/src/buildConfig.test.ts:generic-credential-uri:38

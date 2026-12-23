@@ -219,3 +219,9 @@ Left as it is, for the security review to judge:
 - default: routine — component split, test helpers, a `browser` option (6)
 - limits: no timeout on a stalled request or upload; a guest who chooses Discard while the creation is on its way may still have made the ticket, without its files; the library's file refusal does not change language on a switch and shows under the editor
 - seen in a real browser by the main loop (Chromium, simulated API and bucket, 320, 360 and 1280 px, light, dark, Italian): a double press sends once, uploads run one at a time, no sideways scroll, no call outside, the discard dialog's focus. Pasting formatted text reports `style-src-attr` twice: harmless, T23 allows it
+
+## T22, second part · main loop · 2026-12-23
+The user allowed the change of the production templates. They hold references and public addresses, no secret.
+- default: the pepper is a Railway Shared Variable that only projects-api references — why: as the suite's other secrets that have no 1Password item; the runbook now says so — where: `tools/env-doctor/templates/production/projects-api.env`, `infra/README.md`
+- default: desk-portal's template leaves the privacy notice's address out, commented — why: management has not given it, and a production build refuses to run without it — where: `templates/production/desk-portal.env`
+- the user also chose D48 (T26) and D49 (T27), and the five glossary terms
