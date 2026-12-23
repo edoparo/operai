@@ -25,6 +25,7 @@ vi.mock('shell/session', () => ({
 }))
 
 import TaskFormDialog from './TaskFormDialog'
+import { strings } from '../strings'
 import TasksCard from './TasksCard'
 import type { ProjectTask } from '../lib/activitiesApi'
 
@@ -339,5 +340,39 @@ describe('through the Tasks card', () => {
     renderCard(undefined)
     fireEvent.click(await screen.findByTestId('project-tasks-add'))
     expect(screen.queryByLabelText('Ticket for', { exact: false })).toBeNull()
+  })
+})
+
+// specs/20261221-service-desk-portal design W4: the sentence joins the description's hint wherever a colleague could write
+// something internal into a ticket.
+describe('the description says that guests will read it (design W4)', () => {
+  const hintOf = () => {
+    const ids = screen.getByRole('textbox', { name: 'Description' }).getAttribute('aria-describedby')!.split(' ')
+    return ids.map((id) => document.getElementById(id)?.textContent ?? '').join(' ')
+  }
+  const sees = () => strings.tasks.ticket.guestsSee
+
+  it('on a new task, only once Ticket for holds a guest', () => {
+    renderDialog(state())
+    expect(hintOf()).toBe(strings.tasks.files.hint)
+    fireEvent.change(picker(), { target: { value: 'g-grace' } })
+    expect(hintOf()).toBe(`${strings.tasks.files.hint} ${sees()}`)
+    fireEvent.change(picker(), { target: { value: '' } })
+    expect(hintOf()).toBe(strings.tasks.files.hint)
+  })
+
+  it('in the edit form of a ticket', () => {
+    renderDialog(undefined, { task: ticketTask() })
+    expect(hintOf()).toBe(`${strings.tasks.files.hint} ${sees()}`)
+  })
+
+  it('in the edit form of a ticket without an author, whose guest was erased', () => {
+    renderDialog(undefined, { task: { ...ticketTask('erased'), author: null } })
+    expect(hintOf()).toBe(`${strings.tasks.files.hint} ${sees()}`)
+  })
+
+  it('not in the edit form of an internal task', () => {
+    renderDialog(undefined, { task: projectTask('t1', { ticket: null }) as unknown as ProjectTask })
+    expect(hintOf()).toBe(strings.tasks.files.hint)
   })
 })

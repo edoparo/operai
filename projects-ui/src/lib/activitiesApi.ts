@@ -33,7 +33,10 @@ export type TaskFile = {
   fileName: string
   contentType: string
   sizeBytes: number
-  uploadedBy: PersonRef
+  /** The colleague who uploaded it; null when a guest did (specs/20261221-service-desk-portal). */
+  uploadedBy: PersonRef | null
+  /** A guest uploaded it; which guest is never said here. Absent from an older server. */
+  uploadedByGuest?: boolean
   createdAt: string
 }
 
@@ -89,7 +92,8 @@ export type ProjectTask = {
   detailsHidden?: boolean
   occurredAt: string
   project: { id: string; name: string | null } | null
-  author: PersonRef
+  /** Null on a ticket a guest or an application opened (specs/20261221-service-desk-portal): no colleague wrote it. */
+  author: PersonRef | null
   participants?: PersonRef[]
   task: TaskDetails
   /** Set for a ticket (AC-6.1). */
