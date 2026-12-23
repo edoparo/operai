@@ -432,6 +432,12 @@ const SYSTEM = new Set(["GET /system/purchase-orders"]);
  * `ENABLE_TEST_AUTH` off, so the app must not serve it.
  */
 const PORTAL = new Set([
+  "DELETE /portal/v1/desks/:deskId/tickets/:ticketId/files/:fileId",
+  "PATCH /portal/v1/desks/:deskId/tickets/:ticketId",
+  "POST /portal/v1/desks/:deskId/tickets",
+  "POST /portal/v1/desks/:deskId/tickets/:ticketId/files",
+  "POST /portal/v1/desks/:deskId/tickets/:ticketId/files/:fileId/confirm",
+  "POST /portal/v1/desks/:deskId/tickets/:ticketId/files/:fileId/upload",
   "GET /portal/v1/desks/:deskId/tickets",
   "GET /portal/v1/desks/:deskId/tickets/:ticketId",
   "GET /portal/v1/desks/:deskId/tickets/:ticketId/files/:fileId/url",

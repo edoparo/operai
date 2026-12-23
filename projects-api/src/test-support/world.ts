@@ -28,14 +28,14 @@ const { db } = await import("../lib/db");
 const { __resetAuthzCacheForTests } = await import("../auth/authz.middleware");
 const { __resetIdentityCacheForTests } = await import("../lib/identities");
 const { advanceTeamsClockForTests, resetTeamReaderForTests } = await import("../lib/teams");
-const { advanceSignInLimitersForTests, advanceTeamLimitersForTests, resetGuestAddLimiter, resetSignInLimiters, resetTeamLimiters } = await import(
+const { advanceSignInLimitersForTests, advanceTeamLimitersForTests, resetGuestAddLimiter, resetGuestWriteLimiters, resetSignInLimiters, resetTeamLimiters } = await import(
   "../lib/rateLimiter"
 );
 const { resetEmailSenderForTests } = await import("../lib/notifyEmail");
 const { __resetPortalForTests, advancePortalClockForTests } = await import("../desk/portal/runtime");
 
 export { app, db };
-export { activities, fakeFile, seedTicket } from "./activitiesFake";
+export { activities, arrive, fakeFile, seedTicket } from "./activitiesFake";
 
 /** Forgets cached display names (60 s cache), so the next read asks `auth` again. */
 export const forgetIdentities = () => __resetIdentityCacheForTests();
@@ -735,6 +735,7 @@ export async function resetWorld(): Promise<void> {
   __resetPortalForTests();
   resetSignInLimiters();
   resetGuestAddLimiter();
+  resetGuestWriteLimiters();
   // a desk, its list and its guests hold RESTRICT keys on the project: they go first (specs/20261221-service-desk)
   await db.serviceDeskEntry.deleteMany();
   await db.serviceDesk.deleteMany();

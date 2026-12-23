@@ -36,6 +36,17 @@ export const requireGuest = createMiddleware<{ Variables: { guest: Guest } }>(as
   await next();
 });
 
+/**
+ * Step 6, the part projects-api knows: a closed or cancelled project takes no write (AC-5.10). The answer names neither: a
+ * guest is not told which (base P10). An inactive desk is already a 404 by `requireDesk`.
+ */
+export const requireOpenProject = createMiddleware<{ Variables: { desk: PortalDesk } }>(async (c, next) => {
+  if (!c.get("desk").acceptsTickets) {
+    throw new ProblemError({ status: 409, code: "project_not_open", detail: "The project takes no changes" });
+  }
+  await next();
+});
+
 /** Step 4: the desk is one of the guest's. Somebody else's, a deactivated one and an unknown id are one answer. */
 export const requireDesk = createMiddleware<{ Variables: { guest: Guest; desk: PortalDesk; projectId: string } }>(async (c, next) => {
   const deskId = c.req.param("deskId");

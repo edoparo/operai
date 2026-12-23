@@ -1,11 +1,13 @@
 /**
  * A guest reads their desk's tickets (specs/20261221-service-desk-portal T11; AC-4.1..4.5, AC-5.9, AC-6.8; plan § "portal
- * API", R-A1, R-G2, R-G3): the list, one ticket and a download link, against a fake activities-api that answers as the real
- * routes do (test-support/activitiesFake.ts), with the real database for the guest, the desk and the list. Made-up data only.
+ * API", R-A1, R-G2, R-G3): the list, one ticket and a download link, and (T12; AC-5.1..5.7, AC-5.10, R-B2, R-B4, R-N2,
+ * R-G4) the guest's writes, against a fake activities-api
+ * that answers as the real routes do (test-support/activitiesFake.ts), with the real database for the guest, the desk
+ * and the list. Made-up data only.
  */
 
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { activities, authSystem, fakeFile, seedTicket } from "../../test-support/world";
+import { activities, arrive, authSystem, fakeFile, seedTicket } from "../../test-support/world";
 import {
   captureLogs,
   db,
@@ -528,5 +530,470 @@ describe("a read that fails is never an empty list, an empty ticket or a 404", (
       expect([res.status, res.json.code]).toEqual([503, "tickets_unavailable"]);
     }
     expect(activities.requests).toHaveLength(0);
+  });
+});
+
+// ─── Writing (T12) ───────────────────────────────────────────────────────────
+
+const PICTURE = "7a0c1d52-6c1e-4b51-9a5e-1f0d3a9b2c11";
+const PAPER = "7a0c1d52-6c1e-4b51-9a5e-1f0d3a9b2c12";
+const TICKET_ID = "5f8b9d0e-2a3c-4d5e-8f90-123456789abc";
+
+const picture = { fileId: PICTURE, kind: "image", name: "screen.png", type: "image/png", size: 1200 };
+const paper = { fileId: PAPER, kind: "attachment", name: "log.pdf", type: "application/pdf", size: 3 };
+
+const WITH_PICTURE = {
+  type: "doc",
+  content: [...DOC.content, { type: "image", attrs: { fileId: PICTURE, alt: null } }],
+};
+
+const create = (deskId: string, cookie: string | null, over: Record<string, unknown> = {}) =>
+  portal("POST", tickets(deskId), { cookie, body: { ticketId: TICKET_ID, title: "It is broken", ...over } });
+const edit = (deskId: string, ticketId: string, cookie: string | null, body: unknown) =>
+  portal("PATCH", `${tickets(deskId)}/${ticketId}`, { cookie, body });
+const fileRoute = (deskId: string, ticketId: string, rest: string) => `${tickets(deskId)}/${ticketId}/files${rest}`;
+const addFile = (deskId: string, ticketId: string, cookie: string | null, decl: unknown) =>
+  portal("POST", fileRoute(deskId, ticketId, ""), { cookie, body: decl });
+const confirm = (deskId: string, ticketId: string, fileId: string, cookie: string | null) =>
+  portal("POST", fileRoute(deskId, ticketId, `/${fileId}/confirm`), { cookie });
+const renew = (deskId: string, ticketId: string, fileId: string, cookie: string | null) =>
+  portal("POST", fileRoute(deskId, ticketId, `/${fileId}/upload`), { cookie });
+const remove = (deskId: string, ticketId: string, fileId: string, cookie: string | null) =>
+  portal("DELETE", fileRoute(deskId, ticketId, `/${fileId}`), { cookie });
+
+const stored = (id = TICKET_ID) => activities.tickets.get(id)!;
+const sentOf = (method: string) => activities.requests.filter((r) => r.method === method);
+const coded = (res: { status: number; json: { code?: string } }) => [res.status, res.json.code];
+
+/** Every write of one ticket, its creation apart. */
+const writes = (deskId: string, ticketId: string, fileId: string, cookie: string | null) => [
+  () => edit(deskId, ticketId, cookie, { title: "Changed" }),
+  () => addFile(deskId, ticketId, cookie, { ...paper, fileId: crypto.randomUUID() }),
+  () => confirm(deskId, ticketId, fileId, cookie),
+  () => renew(deskId, ticketId, fileId, cookie),
+  () => remove(deskId, ticketId, fileId, cookie),
+];
+const inTurn = async <T>(asks: (() => Promise<T>)[]): Promise<T[]> => {
+  const answers: T[] = [];
+  for (const ask of asks) answers.push(await ask());
+  return answers;
+};
+
+describe("opening a ticket (AC-5.1, AC-5.4)", () => {
+  it("creates it with its pictures and attachments, owned by the signed-in guest, for the default assignee", async () => {
+    const { project, desk, tess, cookie } = await world();
+    const res = await create(desk.id, cookie, { title: "  It is broken  ", description: WITH_PICTURE, files: [picture, paper] });
+
+    expect(res.status).toBe(201);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(res.json).toEqual({
+      ticket: {
+        id: TICKET_ID,
+        title: "It is broken",
+        state: "open",
+        openedAt: stored().createdAt,
+        owner: TESS_OWNER,
+        description: WITH_PICTURE,
+        files: [],
+        mine: true,
+        editable: true,
+      },
+      uploads: [PICTURE, PAPER].map((fileId) => ({
+        fileId,
+        url: "http://bucket.test/activities",
+        fields: { key: `tasks/${fileId}` },
+        expiresAt: "2026-12-23T10:01:00.000Z",
+      })),
+    });
+    expect(sentOf("PUT")).toHaveLength(1);
+    expect(sentOf("PUT")[0]!.path).toBe(`/system/v1/desk-tickets/${TICKET_ID}`);
+    expect(sentOf("PUT")[0]!.body).toEqual({
+      projectId: project.id,
+      projectLabel: project.name,
+      title: "It is broken",
+      description: WITH_PICTURE,
+      ownerGuestId: tess.id,
+      assigneeUserId: "user-pm-ch",
+      files: [picture, paper],
+    });
+  });
+
+  it("needs neither a description nor a file", async () => {
+    const { desk, cookie } = await world();
+    const res = await create(desk.id, cookie);
+    expect([res.status, res.json.ticket.description, res.json.uploads]).toEqual([201, null, []]);
+  });
+
+  it("takes a new ticket on a project on hold", async () => {
+    const { project, desk, cookie } = await world();
+    await db.project.update({ where: { id: project.id }, data: { state: "on_hold", stateBeforeHold: "active" } });
+    expect((await create(desk.id, cookie)).status).toBe(201);
+  });
+
+  it("finishes a declared file within the hour even when a colleague has started the ticket, which then offers no removal (R-B1)", async () => {
+    const { desk, cookie } = await world();
+    await create(desk.id, cookie, { files: [paper] });
+    stored().state = "in_progress";
+    arrive(PAPER);
+
+    const res = await confirm(desk.id, TICKET_ID, PAPER, cookie);
+    expect(res.status).toBe(200);
+    expect(res.json).toEqual({ id: PAPER, kind: "attachment", name: "log.pdf", type: "application/pdf", size: 3, uploadedAt: expect.any(String), removable: false });
+  });
+
+  it("answers a confirm with the file, removable while the ticket is open", async () => {
+    const { desk, cookie } = await world();
+    await create(desk.id, cookie, { files: [paper] });
+    arrive(PAPER);
+    const res = await confirm(desk.id, TICKET_ID, PAPER, cookie);
+    expect([res.status, res.json.removable]).toEqual([200, true]);
+    expect(Object.keys(res.json).sort()).toEqual(FILE_KEYS);
+  });
+
+  it("still says a file arrived when the ticket cannot be read after it, and offers no removal on a guess", async () => {
+    const { desk, cookie } = await world();
+    await create(desk.id, cookie, { files: [paper] });
+    const file = { id: PAPER, kind: "attachment", name: "log.pdf", type: "application/pdf", size: 3, uploadedAt: at(1), uploadedByGuest: true };
+    activities.script.push({ reply: { status: 200, body: file } }, { reply: { status: 500 } });
+    const res = await confirm(desk.id, TICKET_ID, PAPER, cookie);
+    expect([res.status, res.json.id, res.json.removable]).toEqual([200, PAPER, false]);
+  });
+
+  it.each(["assigneeUserId", "dueDate", "participants", "blockers", "state", "completed", "projectId", "ownerGuestId", "actingGuestId"])(
+    "refuses a `%s` member and calls nothing (AC-5.3)",
+    async (member) => {
+      const { desk, cookie } = await world();
+      const res = await create(desk.id, cookie, { [member]: "user-inside" });
+      expect(coded(res)).toEqual([400, "validation_failed"]);
+      expect(res.text).not.toContain("user-inside");
+      expect(activities.requests).toHaveLength(0);
+    },
+  );
+
+  it.each([undefined, "", "   ", "x".repeat(201), 7])("refuses the title %p and calls nothing (AC-5.2)", async (title) => {
+    const { desk, cookie } = await world();
+    const res = await create(desk.id, cookie, { title });
+    expect(coded(res)).toEqual([400, "validation_failed"]);
+    expect(res.json.field).toBe("title");
+    expect(activities.requests).toHaveLength(0);
+  });
+
+  it.each(["a\u0000b", "a\ud800b"])("refuses a title no database can hold, and calls nothing", async (title) => {
+    const { desk, cookie } = await world();
+    const res = await create(desk.id, cookie, { title });
+    expect([...coded(res), res.json.field]).toEqual([400, "validation_failed", "title"]);
+    expect(activities.requests).toHaveLength(0);
+  });
+
+  it.each([
+    ["ticketId", { ticketId: "not-a-uuid" }],
+    ["ticketId", { ticketId: undefined }],
+    ["description", { description: { text: "the webhook's form" } }],
+    ["description", { description: "plain" }],
+    ["description", { description: null }],
+    ["files", { files: Array.from({ length: 11 }, () => ({ ...paper, fileId: crypto.randomUUID() })) }],
+    ["files", { files: [paper, paper] }],
+    ["files", { files: [{ ...paper, fileId: "../x" }] }],
+    ["files", { files: [{ ...paper, size: 0 }] }],
+    ["files", { files: [{ ...paper, uploadedByGuestId: "someone" }] }],
+  ])("refuses a bad `%s` (%#) and calls nothing", async (field, over) => {
+    const { desk, cookie } = await world();
+    const res = await create(desk.id, cookie, over);
+    expect([...coded(res), res.json.field]).toEqual([400, "validation_failed", field]);
+    expect(activities.requests).toHaveLength(0);
+  });
+
+  it("answers a short refusal to a body full of nonsense, not one line per wrong thing", async () => {
+    const { desk, cookie } = await world();
+    const res = await create(desk.id, cookie, { files: Array.from({ length: 5000 }, () => 1) });
+    expect(res.status).toBe(400);
+    expect(res.text.length).toBeLessThan(500);
+    const unknown = Object.fromEntries(Array.from({ length: 2000 }, (_, i) => [`member${i}`, i]));
+    const other = await create(desk.id, cookie, unknown);
+    expect(other.status).toBe(400);
+    expect(other.text.length).toBeLessThan(500);
+  });
+
+  it("refuses a description nested past anything the editor writes, instead of failing on it", async () => {
+    const { desk, cookie } = await world();
+    const deep = `{"ticketId":"${TICKET_ID}","title":"t","description":{"type":"doc","content":${"[".repeat(60_000)}${"]".repeat(60_000)}}}`;
+    const res = await portal("POST", tickets(desk.id), { cookie, raw: deep });
+    expect([...coded(res), res.json.field]).toEqual([400, "validation_failed", "description"]);
+    expect(activities.requests).toHaveLength(0);
+  });
+
+  it.each([
+    [422, "file_type_not_allowed", { field: "type", allowed: ["image/png"] }],
+    [422, "file_too_large", { field: "size", maxBytes: 10 }],
+    [422, "image_not_found", { field: "description" }],
+    [400, "validation_failed", { field: "description" }],
+  ] as const)("passes on activities-api's %i %s with only the members the plan names", async (status, code, members) => {
+    const { desk, cookie } = await world();
+    activities.script.push({ reply: { status, body: { code, ...members, detail: "inside words", errors: ["inside"], userIds: ["u"] } } });
+    const res = await create(desk.id, cookie);
+    expect([res.status, res.json.code]).toEqual([status, code]);
+    expect(res.json).toMatchObject(members);
+    expect(Object.keys(res.json).sort()).toEqual([...Object.keys(members), "code", "detail", "instance", "status", "title", "type"].sort());
+    expect(res.text).not.toContain("inside");
+  });
+
+  it("answers 413 when activities-api does, never that tickets are unavailable", async () => {
+    const { desk, cookie } = await world();
+    activities.script.push({ reply: { status: 413 } });
+    const res = await create(desk.id, cookie);
+    expect([res.status, res.json.code]).toEqual([413, undefined]);
+    expect(sentOf("PUT")).toHaveLength(1);
+  });
+});
+
+describe("opening it twice (R-N1, R-N2, R-G4)", () => {
+  it("makes one ticket and one notification when the answer is lost after the write", async () => {
+    const { desk, cookie } = await world();
+    activities.script.push({ lost: "broken", written: true });
+    const res = await create(desk.id, cookie);
+    expect([res.status, res.json.ticket.id]).toEqual([200, TICKET_ID]);
+    expect([activities.tickets.size, activities.assigned.length]).toEqual([1, 1]);
+  });
+
+  it("answers the same form sent again with 200 and new links for what is still pending", async () => {
+    const { desk, cookie } = await world();
+    const first = await create(desk.id, cookie, { files: [picture, paper], description: WITH_PICTURE });
+    arrive(PAPER);
+    await confirm(desk.id, TICKET_ID, PAPER, cookie);
+
+    const again = await create(desk.id, cookie, { files: [picture, paper], description: WITH_PICTURE });
+    expect([first.status, again.status]).toEqual([201, 200]);
+    expect(again.json.uploads.map((u: { fileId: string }) => u.fileId)).toEqual([PICTURE]);
+    expect(again.json.ticket.files.map((f: { id: string }) => f.id)).toEqual([PAPER]);
+    expect(activities.assigned).toHaveLength(1);
+  });
+
+  it("answers one identical 409 for other content, an internal task's id and another guest's ticket", async () => {
+    const { project, desk, ugo, cookie } = await world();
+    await create(desk.id, cookie);
+    const other = await create(desk.id, cookie, { title: "Another title" });
+    expect(coded(other)).toEqual([409, "id_taken"]);
+
+    // An internal task and another guest's ticket: nothing tells them apart from the guest's own with other content.
+    for (const over of [{ ownerGuestId: ugo.id, byService: false }, { ownerGuestId: ugo.id, byService: true, title: "It is broken" }]) {
+      seedTicket({ id: TICKET_ID, projectId: project.id, ...over });
+      const res = await create(desk.id, cookie);
+      expect(res.text).toBe(other.text);
+    }
+    expect(activities.assigned).toHaveLength(1);
+  });
+
+  it("says tickets are unavailable after two sends without an answer", async () => {
+    const { desk, cookie } = await world();
+    activities.script.push({ lost: "hang", written: false }, { lost: "broken", written: false });
+    const res = await create(desk.id, cookie);
+    expect(coded(res)).toEqual([503, "tickets_unavailable"]);
+    expect(sentOf("PUT")).toHaveLength(2);
+  });
+});
+
+describe("editing one's own open ticket (AC-5.5)", () => {
+  async function mine() {
+    const w = await world();
+    await create(w.desk.id, w.cookie, { description: DOC });
+    activities.requests = [];
+    return w;
+  }
+
+  it("saves the title and the description, and answers the ticket", async () => {
+    const { project, desk, tess, cookie } = await mine();
+    const next = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Now with more." }] }] };
+    const res = await edit(desk.id, TICKET_ID, cookie, { title: " New title ", description: next });
+    expect(res.status).toBe(200);
+    expect(res.json).toMatchObject({ id: TICKET_ID, title: "New title", description: next, owner: TESS_OWNER, mine: true, editable: true });
+    expect(Object.keys(res.json).sort()).toEqual(TICKET_KEYS);
+    expect(sentOf("PATCH")[0]!.body).toEqual({ projectId: project.id, actingGuestId: tess.id, title: "New title", description: next });
+  });
+
+  it("sends only what changed, and the last save stands (D47)", async () => {
+    const { desk, cookie } = await mine();
+    await edit(desk.id, TICKET_ID, cookie, { title: "First" });
+    const res = await edit(desk.id, TICKET_ID, cookie, { title: "Second" });
+    expect([res.json.title, res.json.description]).toEqual(["Second", DOC]);
+    expect(Object.keys(sentOf("PATCH")[1]!.body).sort()).toEqual(["actingGuestId", "projectId", "title"]);
+  });
+
+  it.each([{ state: "done" }, { completed: true }, { assigneeUserId: "u" }, { files: [] }, { actingGuestId: "g" }, { title: "  " }, { description: null }])(
+    "refuses %p and calls nothing (AC-5.3, AC-5.8)",
+    async (body) => {
+      const { desk, cookie } = await mine();
+      expect(coded(await edit(desk.id, TICKET_ID, cookie, body))).toEqual([400, "validation_failed"]);
+      expect(activities.requests).toHaveLength(0);
+    },
+  );
+
+  it("adds a file and removes it", async () => {
+    const { project, desk, tess, cookie } = await mine();
+    const added = await addFile(desk.id, TICKET_ID, cookie, paper);
+    expect([added.status, added.json.fileId, Object.keys(added.json).sort()]).toEqual([201, PAPER, ["expiresAt", "fields", "fileId", "url"]]);
+    expect(sentOf("POST")[0]!.body).toEqual({ projectId: project.id, actingGuestId: tess.id, file: paper });
+    arrive(PAPER);
+    expect((await confirm(desk.id, TICKET_ID, PAPER, cookie)).status).toBe(200);
+
+    const gone = await remove(desk.id, TICKET_ID, PAPER, cookie);
+    expect([gone.status, gone.text, gone.headers.get("cache-control")]).toEqual([204, "", "no-store"]);
+    expect(stored().files).toEqual([]);
+    expect(sentOf("DELETE")[0]!.body).toEqual({ projectId: project.id, actingGuestId: tess.id });
+  });
+
+  it.each([
+    ["files", {}],
+    ["type", { ...paper, type: 7 }],
+    ["uploadedByGuestId", { ...paper, uploadedByGuestId: "someone" }],
+    ["fileId", { ...paper, fileId: "nope" }],
+  ])("refuses a bad file declaration (%s) and calls nothing", async (_member, decl) => {
+    const { desk, cookie } = await mine();
+    expect(coded(await addFile(desk.id, TICKET_ID, cookie, decl))).toEqual([400, "validation_failed"]);
+    expect(activities.requests).toHaveLength(0);
+  });
+
+  it("gives a new link for a declared file still pending (R-B4)", async () => {
+    const { desk, cookie } = await world();
+    await create(desk.id, cookie, { files: [paper] });
+    stored().state = "done";
+    const res = await renew(desk.id, TICKET_ID, PAPER, cookie);
+    expect([res.status, res.json]).toEqual([200, { fileId: PAPER, url: "http://bucket.test/activities", fields: { key: `tasks/${PAPER}` }, expiresAt: "2026-12-23T10:01:00.000Z" }]);
+
+    stored().openedMs -= 3_601_000;
+    expect(coded(await renew(desk.id, TICKET_ID, PAPER, cookie))).toEqual([409, "upload_expired"]);
+    expect(coded(await confirm(desk.id, TICKET_ID, PAPER, cookie))).toEqual([409, "upload_expired"]);
+  });
+});
+
+describe("what a guest may not change (AC-5.6, AC-5.7)", () => {
+  async function withFile(owner: "tess" | "ugo", state: "open" | "in_progress" | "done") {
+    const w = await world();
+    const file = fakeFile();
+    const ticket = seedTicket({ projectId: w.project.id, ownerGuestId: w[owner].id, state, files: [file], byService: true });
+    const before = JSON.stringify(ticket);
+    const asks = writes(w.desk.id, ticket.id, file.id, w.cookie);
+    return { ...w, ticket, asks, unchanged: () => expect(JSON.stringify(activities.tickets.get(ticket.id))).toBe(before) };
+  }
+
+  it("nothing of a ticket another guest owns: 403 `owner_only` on every write", async () => {
+    const { asks, unchanged } = await withFile("ugo", "open");
+    expect((await inTurn(asks)).map(coded)).toEqual(Array.from({ length: 5 }, () => [403, "owner_only"]));
+    unchanged();
+  });
+
+  it.each(["in_progress", "done"] as const)("nothing of one's own ticket once it is %s", async (state) => {
+    const { asks, unchanged } = await withFile("tess", state);
+    const [edited, added, confirmed, renewed, removed] = (await inTurn(asks)).map(coded);
+    expect([edited, added, confirmed, removed]).toEqual(Array.from({ length: 4 }, () => [409, "ticket_not_open"]));
+    // A file that was not declared at creation has no new link, whatever the state.
+    expect(renewed).toEqual([404, "file_not_found"]);
+    unchanged();
+  });
+
+  it("a colleague's file stays", async () => {
+    const w = await world();
+    const file = fakeFile({ uploadedByGuest: false });
+    seedTicket({ id: TICKET_ID, projectId: w.project.id, ownerGuestId: w.tess.id, files: [file] });
+    expect(coded(await remove(w.desk.id, TICKET_ID, file.id, w.cookie))).toEqual([403, "not_uploader"]);
+    expect(stored().files).toHaveLength(1);
+  });
+
+  it("a ticket of another desk's project is 404, as one that does not exist", async () => {
+    const { desk, tess, cookie } = await world();
+    const other = await seedDesk({ name: "Somebody else's" });
+    const file = fakeFile();
+    const foreign = seedTicket({ projectId: other.project.id, ownerGuestId: tess.id, files: [file] });
+    const before = JSON.stringify(foreign);
+    const theirs = await inTurn(writes(desk.id, foreign.id, file.id, cookie));
+    const none = await inTurn(writes(desk.id, "no-such-ticket", file.id, cookie));
+    expect(theirs.map(coded)).toEqual(Array.from({ length: 5 }, () => [404, "ticket_not_found"]));
+    expect(theirs.map(body)).toEqual(none.map(body));
+    expect(JSON.stringify(foreign)).toBe(before);
+  });
+
+  it.each(["a".repeat(65), "%00", "a.b", "%252E%252E", "a%2Fb"])("an id of the shape `%s` is 404 on every write and is not asked about", async (bad) => {
+    const { desk, cookie } = await world();
+    const byTicket = await inTurn(writes(desk.id, bad, "f", cookie));
+    expect(byTicket.map(coded)).toEqual(Array.from({ length: 5 }, () => [404, "ticket_not_found"]));
+    const byFile = await inTurn(writes(desk.id, "t", bad, cookie).slice(2));
+    expect(byFile.map(coded)).toEqual(Array.from({ length: 3 }, () => [404, "file_not_found"]));
+    expect(activities.requests).toHaveLength(0);
+  });
+
+  it("asks for itself only: whatever a request says of who is acting, the session decides", async () => {
+    const { project, desk, tess, ugo, cookie } = await world();
+    const file = fakeFile();
+    seedTicket({ id: TICKET_ID, projectId: project.id, ownerGuestId: ugo.id, files: [file] });
+    const claim = { actingGuestId: ugo.id, ownerGuestId: ugo.id, projectId: project.id };
+    for (const [method, rest] of [["POST", `/${file.id}/confirm`], ["POST", `/${file.id}/upload`], ["DELETE", `/${file.id}`]] as const) {
+      await portal(method, `${fileRoute(desk.id, TICKET_ID, rest)}?actingGuestId=${ugo.id}`, { cookie, body: claim });
+    }
+    expect(activities.requests.map((r) => r.body.actingGuestId)).toEqual([tess.id, tess.id, tess.id]);
+    expect(stored().files).toHaveLength(1);
+  });
+});
+
+describe("a closed or cancelled project takes no write (AC-5.10)", () => {
+  it.each(["closed", "cancelled"] as const)("%s: 409 `project_not_open` without the state, and nothing is asked", async (state) => {
+    const { project, desk, tess, cookie } = await world();
+    const file = fakeFile();
+    const ticket = seedTicket({ projectId: project.id, ownerGuestId: tess.id, files: [file] });
+    await db.project.update({ where: { id: project.id }, data: { state } });
+
+    const answers = await inTurn([() => create(desk.id, cookie), ...writes(desk.id, ticket.id, file.id, cookie)]);
+    expect(answers.map(coded)).toEqual(Array.from({ length: 6 }, () => [409, "project_not_open"]));
+    for (const answer of answers) {
+      expect(answer.json).not.toHaveProperty("state");
+      expect(answer.text).not.toContain(state);
+    }
+    expect(activities.requests).toHaveLength(0);
+  });
+
+  it("is refused before the body is looked at", async () => {
+    const { project, desk, cookie } = await world();
+    await db.project.update({ where: { id: project.id }, data: { state: "closed" } });
+    expect(coded(await create(desk.id, cookie, { title: "" }))).toEqual([409, "project_not_open"]);
+  });
+});
+
+describe("a write that fails says what it can promise (R-T7)", () => {
+  async function eachWrite() {
+    const w = await world();
+    const file = fakeFile();
+    seedTicket({ id: TICKET_ID, projectId: w.project.id, ownerGuestId: w.tess.id, files: [file] });
+    return writes(w.desk.id, TICKET_ID, file.id, w.cookie);
+  }
+  const FIVE = [0, 1, 2, 3, 4];
+
+  it.each(FIVE)("write %i without an answer is `tickets_unavailable` after one send", async (index) => {
+    const ask = (await eachWrite())[index]!;
+    activities.script.push({ lost: "hang", written: false });
+    expect(coded(await ask())).toEqual([503, "tickets_unavailable"]);
+    expect(activities.requests).toHaveLength(1);
+  });
+
+  it.each(FIVE)("write %i refused for its token is `desk_unconfigured`, and of storage `storage_unavailable`", async (index) => {
+    const ask = (await eachWrite())[index]!;
+    activities.script.push({ reply: { status: 401 } }, { reply: { status: 503, body: { code: "storage_unconfigured" } } });
+    expect(coded(await ask())).toEqual([503, "desk_unconfigured"]);
+    expect(coded(await ask())).toEqual([503, "storage_unavailable"]);
+  });
+
+  it.each([0, 1, 2, 3])("write %i answered in another shape is `tickets_unavailable`", async (index) => {
+    const ask = (await eachWrite())[index]!;
+    activities.script.push({ reply: { status: index === 1 ? 201 : 200, body: { surprise: true } } });
+    expect(coded(await ask())).toEqual([503, "tickets_unavailable"]);
+  });
+
+  it.each([
+    [409, "too_many_files", { max: 20 }],
+    [409, "upload_missing", {}],
+    [409, "image_in_use", {}],
+  ] as const)("passes on %i %s", async (status, code, members) => {
+    const [, add] = await eachWrite();
+    activities.script.push({ reply: { status, body: { code, ...members } } });
+    const res = await add!();
+    expect([res.status, res.json.code]).toEqual([status, code]);
+    expect(res.json).toMatchObject(members);
   });
 });

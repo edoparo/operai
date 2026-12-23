@@ -78,6 +78,32 @@ describe("createSlidingWindowRateLimiter", () => {
   });
 });
 
+// specs/20261221-service-desk-portal T12, R-B6: one write may be worth several places.
+describe("an attempt with a cost", () => {
+  it("is admitted only when all of it fits, and a refused one records none of it", () => {
+    const limiter = createSlidingWindowRateLimiter({ limit: 10, windowMs: 1000 });
+    expect(limiter.consume("a", 0, 7).allowed).toBe(true);
+    expect(limiter.consume("a", 100, 4).allowed).toBe(false);
+    expect(limiter.peek("a", 100, 3).allowed).toBe(true);
+    expect(limiter.consume("a", 100, 3).allowed).toBe(true);
+    expect(limiter.consume("a", 101).allowed).toBe(false);
+  });
+
+  it("waits until enough of the oldest have left for all of it", () => {
+    const limiter = createSlidingWindowRateLimiter({ limit: 3, windowMs: 1000 });
+    for (const at of [0, 100, 200]) limiter.consume("a", at);
+    expect(limiter.peek("a", 300).retryAfterMs).toBe(700);
+    expect(limiter.peek("a", 300, 2).retryAfterMs).toBe(800);
+    expect(limiter.peek("a", 300, 3).retryAfterMs).toBe(900);
+    expect(limiter.peek("a", 1100, 2).allowed).toBe(true);
+  });
+
+  it("that can never fit says the whole window", () => {
+    const limiter = createSlidingWindowRateLimiter({ limit: 2, windowMs: 1000 });
+    expect(limiter.consume("a", 0, 3)).toEqual({ allowed: false, retryAfterMs: 1000 });
+  });
+});
+
 describe("the team windows (D13, D15)", () => {
   let warnSpy: ReturnType<typeof spyOn>;
   let warned: string[];

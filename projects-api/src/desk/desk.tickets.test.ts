@@ -4,7 +4,8 @@
  * desk's project and the real service-token client against the fake auth. Made-up data only.
  */
 import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
-import { SERVICE_JWT, activities, authSystem, db, resetWorld } from "../test-support/world";
+import { SERVICE_JWT, activities, authSystem, call, db, resetWorld } from "../test-support/world";
+import { listGuest, portal, sessionFor } from "../test-support/portal";
 import type { Prisma } from "../lib/generated/prisma/client";
 import { ProblemError } from "../lib/problem";
 import { ServiceTokenError, type ServiceTokenProvider } from "../lib/serviceToken";
@@ -124,6 +125,27 @@ describe("openDeskTicket", () => {
     expect(activities.assigned.map((a) => a.assigneeUserId)).toEqual(["user-left-the-project"]);
   });
 
+  it("gives a ticket opened on the portal to the desk's new default assignee, and leaves earlier ones as they were (AC-5.4)", async () => {
+    const desk = await seedDesk();
+    await db.projectMember.create({ data: { projectId: desk.projectId, userId: "user-viewer" } });
+    const guest = await listGuest(desk.id, "tess@client.test");
+    const cookie = await sessionFor(guest.id);
+    const open = () =>
+      portal("POST", `/portal/v1/desks/${desk.id}/tickets`, { cookie, body: { ticketId: crypto.randomUUID(), title: "t" } });
+
+    expect((await open()).status).toBe(201);
+    const changed = await call("PATCH", `/projects/${desk.projectId}/desk`, {
+      as: "pmCh",
+      ifMatch: desk.version,
+      body: { defaultAssigneeId: "user-viewer" },
+    });
+    expect(changed.status).toBe(200);
+    expect((await open()).status).toBe(201);
+
+    expect(activities.requests.map((r) => r.body.assigneeUserId)).toEqual(["user-pm-ch", "user-viewer"]);
+    expect(activities.assigned.map((a) => a.assigneeUserId)).toEqual(["user-pm-ch", "user-viewer"]);
+  });
+
   it("answers only the members of the ticket and of an upload, whatever else activities-api says (AC-4.4)", async () => {
     const desk = await seedDesk();
     const ticket = { id: "t-1", title: "x", state: "open", createdAt: "2026-12-23T10:00:00.000Z", ownerGuestId: GUEST, description: null };
@@ -213,13 +235,20 @@ describe("an auth error that is not the provider's own", () => {
 });
 
 describe("an answer is never retried", () => {
+  // activities-api caps a body before it reads it, so nothing was written and the guest's own request is the cause (T12).
+  it("a 413 is a 413 after one send, never tickets_unavailable", async () => {
+    const desk = await seedDesk();
+    activities.script.push({ reply: { status: 413 } });
+    expect(await refusedAs(openDeskTicket(desk, TICKET))).toEqual([413, undefined]);
+    expect(activities.requests).toHaveLength(1);
+  });
+
   const answers: [string, { status: number; body?: unknown; raw?: string }][] = [
     ["a 500", { status: 500 }],
     ["a 502 that is not JSON", { status: 502, raw: "<html>bad gateway</html>" }],
     ["a 503 without a known code", { status: 503, body: { code: "maintenance" } }],
     ["a 404 without a code", { status: 404 }],
     ["a redirect", { status: 302 }],
-    ["a 413", { status: 413 }],
     ["a 4xx with a code the plan does not name", { status: 409, body: { code: "something_else" } }],
     ["a 5xx that carries a named code", { status: 500, body: { code: "id_taken" } }],
     ["a 201 that is not JSON", { status: 201, raw: "created" }],

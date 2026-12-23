@@ -10,6 +10,9 @@ import { isDeepStrictEqual } from "node:util";
  *     `{ text }` becomes one paragraph per line, and a document with no text and no image is none.
  *   - `GET` (the list, one ticket, a download link) sees only the named project's tickets and stored files, and refuses an
  *     id it cannot read by its shape with 400 `validation_failed`.
+ *   - `PATCH` and the file writes: a ticket of the project (404), its owner (403 `owner_only`), open (409
+ *     `ticket_not_open`), then the write's own refusals. A file declared at creation is confirmed, or given a new link,
+ *     for an hour whatever the state. An object is in the bucket once `arrive` says so.
  *
  * A ticket a colleague opened, another state or a stored file is put there with `seedTicket`.
  *
@@ -65,6 +68,8 @@ export const activities = {
   requests: [] as ActivitiesRequest[],
   script: [] as ActivitiesStep[],
   tickets: new Map<string, FakeTicket>(),
+  /** The ids of the files whose bytes reached the bucket. */
+  arrived: new Set<string>(),
   /** The `task_assigned` notifications, one per creation. */
   assigned: [] as { ticketId: string; assigneeUserId: string }[],
 };
@@ -73,8 +78,12 @@ export function resetActivitiesFake(): void {
   activities.requests = [];
   activities.script = [];
   activities.tickets = new Map();
+  activities.arrived = new Set();
   activities.assigned = [];
 }
+
+/** The browser's upload: the object is in the bucket. */
+export const arrive = (fileId: string): void => void activities.arrived.add(fileId);
 
 /** A ticket as if it had been there already: a colleague's (`byService` false), a started one, one with files. */
 export function seedTicket(
@@ -254,7 +263,90 @@ function download(id: string, fileId: string, query: URLSearchParams): Response 
   });
 }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Sent = any;
+
+/** The ticket a write is for, by its owner: the refusals every write shares. */
+function owned(id: string, body: Sent): FakeTicket | Response {
+  const ticket = activities.tickets.get(id);
+  if (!ticket || ticket.projectId !== body.projectId) return ticketNotFound();
+  return ticket.ownerGuestId === body.actingGuestId ? ticket : problemOf(403, "owner_only");
+}
+
+const notOpen = () => problemOf(409, "ticket_not_open");
+const fileNotFound = () => problemOf(404, "file_not_found");
+
+function patch(id: string, body: Sent): Response {
+  const ticket = owned(id, body);
+  if (ticket instanceof Response) return ticket;
+  if (ticket.state !== "open") return notOpen();
+  if (body.title !== undefined) {
+    const title = String(body.title).trim();
+    if (title.length < 1 || title.length > 200) return invalid("title");
+    ticket.title = title;
+  }
+  if (body.description !== undefined) ticket.description = storedDescription(body.description);
+  return Response.json(ticketOf(ticket));
+}
+
+function addFile(id: string, body: Sent): Response {
+  const ticket = owned(id, body);
+  if (ticket instanceof Response) return ticket;
+  if (ticket.state !== "open") return notOpen();
+  if (ticket.files.length >= 20) return problemOf(409, "too_many_files", { max: 20 });
+  const { fileId, kind, name, type, size } = body.file;
+  if ([...activities.tickets.values()].some((other) => other.files.some((file) => file.id === fileId))) return problemOf(409, "id_taken");
+  ticket.files.push(fakeFile({ id: fileId, kind, name, type, size, status: "pending" }));
+  return Response.json(uploadFor(fileId), { status: 201 });
+}
+
+function fileWrite(method: string, id: string, fileId: string, step: string | undefined, body: Sent): Response {
+  const ticket = owned(id, body);
+  if (ticket instanceof Response) return ticket;
+  const file = ticket.files.find((each) => each.id === fileId);
+  const firstHour = Date.now() - ticket.openedMs < HOUR_MS;
+  if (method === "DELETE") {
+    if (ticket.state !== "open") return notOpen();
+    if (!file) return fileNotFound();
+    if (!file.uploadedByGuest) return problemOf(403, "not_uploader");
+    if (file.kind === "image" && JSON.stringify(ticket.description ?? {}).includes(fileId)) return problemOf(409, "image_in_use");
+    ticket.files = ticket.files.filter((each) => each !== file);
+    return new Response(null, { status: 204 });
+  }
+  if (step === "upload") {
+    if (!file?.declaredAtCreate) return fileNotFound();
+    if (file.status === "stored") return problemOf(409, "already_stored");
+    return firstHour ? Response.json(uploadFor(fileId)) : problemOf(409, "upload_expired");
+  }
+  const declared = file?.declaredAtCreate === true;
+  if (declared && file.status === "pending" && !firstHour) return problemOf(409, "upload_expired");
+  if (!(declared && firstHour) && ticket.state !== "open") return notOpen();
+  if (!file) return fileNotFound();
+  if (!file.uploadedByGuest) return problemOf(403, "not_uploader");
+  if (file.status !== "stored") {
+    if (!activities.arrived.has(fileId)) return problemOf(409, "upload_missing");
+    file.status = "stored";
+  }
+  return Response.json(stateOfFile(file));
+}
+
+function write(method: string, path: string, body: Sent): Response | null {
+  const match = /^\/system\/v1\/desk-tickets\/([^/]+)(?:\/files(?:\/([^/]+)(?:\/(confirm|upload))?)?)?$/.exec(path);
+  if (!match) return null;
+  const [id, fileId] = [match[1]!, match[2]].map((part) => (part === undefined ? undefined : decodeURIComponent(part))) as [string, string?];
+  const step = match[3];
+  const files = path.includes("/files");
+  if (method === "PATCH" && !files) return patch(id, body);
+  if (method === "POST" && files && fileId === undefined) return addFile(id, body);
+  if (method === "POST" && fileId !== undefined && step !== undefined) return fileWrite(method, id, fileId, step, body);
+  if (method === "DELETE" && fileId !== undefined && step === undefined) return fileWrite(method, id, fileId, step, body);
+  return null;
+}
+
 function route(method: string, url: URL, body: unknown): Response {
+  if (method === "PATCH" || method === "POST" || method === "DELETE") {
+    return write(method, url.pathname, body) ?? Response.json({ status: 404 }, { status: 404 });
+  }
   const match = /^\/system\/v1\/desk-tickets(?:\/([^/]+)(?:\/files\/([^/]+)\/url)?)?$/.exec(url.pathname);
   if (match) {
     const [id, fileId] = [match[1], match[2]].map((part) => (part === undefined ? undefined : decodeURIComponent(part)));

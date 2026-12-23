@@ -95,6 +95,18 @@ export type SysFile = z.infer<typeof SysFileSchema>;
 export type SysTicket = z.infer<typeof SysTicketSchema>;
 export type Upload = z.infer<typeof UploadSchema>;
 
+export interface TicketEdit {
+  readonly title?: string | undefined;
+  readonly description?: TicketDescription | undefined;
+}
+
+/** Who acts on a ticket: the ticket of this project, for the guest the SESSION names, never one a request names. */
+export interface TicketActor {
+  readonly projectId: string;
+  readonly ticketId: string;
+  readonly actingGuestId: string;
+}
+
 export interface OpenedDeskTicket {
   readonly ticket: SysTicket;
   readonly uploads: Upload[];
@@ -130,6 +142,8 @@ const unconfigured = (): ProblemError =>
 
 const unavailable = (): ProblemError =>
   new ProblemError({ status: 503, code: "tickets_unavailable", detail: "The tickets are unavailable; try again" });
+
+const tooLarge = (): ProblemError => new ProblemError({ status: 413, detail: "Request body is too large" });
 
 const storageUnavailable = (): ProblemError =>
   new ProblemError({ status: 503, code: "storage_unavailable", detail: "Files cannot be saved now" });
@@ -193,7 +207,7 @@ const jsonOf = (text: string): unknown => {
 };
 
 /** One send. It rejects only when no complete answer arrived: the deadline passed or the connection broke. */
-async function sendOnce(method: "GET" | "PUT", url: string, token: string, payload?: string): Promise<Answer> {
+async function sendOnce(method: "GET" | "PUT" | "PATCH" | "POST" | "DELETE", url: string, token: string, payload?: string): Promise<Answer> {
   const res = await fetch(url, {
     method,
     headers: { Authorization: `Bearer ${token}`, ...(payload === undefined ? {} : { "Content-Type": "application/json" }) },
@@ -240,6 +254,8 @@ function refusalOf(answer: Answer, peer: Peer, token: string, about: string, los
     console.error(`[desk] activities-api refused the service token for ${about}`);
     return lost ? unavailable() : unconfigured();
   }
+  // activities-api caps a body before it reads it, so there is no code: nothing was written.
+  if (status === 413 && !lost) return tooLarge();
   const body = jsonOf(answer.text);
   const refusal = (typeof body === "object" && body !== null ? body : {}) as Record<string, unknown>;
   const { code } = refusal;
@@ -256,6 +272,17 @@ function refusalOf(answer: Answer, peer: Peer, token: string, about: string, los
 
 /** An id any ticket or file may have. Anything else is not asked about: it could also change the address that is asked. */
 const RECORD_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** 404 for an id no record can have, without asking: it could also change the address that is asked. */
+export function assertRecordIds(ticketId: string, fileId?: string): void {
+  if (!RECORD_ID.test(ticketId)) throw notFound("ticket_not_found");
+  if (fileId !== undefined && !RECORD_ID.test(fileId)) throw notFound("file_not_found");
+}
+
+/** 503 `desk_unconfigured` now, for a caller that would spend something before it asks. */
+export function assertDeskTicketsConfigured(): void {
+  peerOrRefuse();
+}
 
 /** One GET of `/system/v1/desk-tickets<path>`, in `schema`'s shape, or a refusal. */
 async function readFrom<T>(path: string, query: URLSearchParams, schema: z.ZodType<T>, about: string): Promise<T> {
@@ -292,14 +319,13 @@ export async function listDeskTickets(projectId: string, page: DeskTicketPage): 
 
 /** One ticket of the project, or 404 `ticket_not_found`. */
 export async function readDeskTicket(projectId: string, ticketId: string): Promise<SysTicket> {
-  if (!RECORD_ID.test(ticketId)) throw notFound("ticket_not_found");
+  assertRecordIds(ticketId);
   return readFrom(`/${ticketId}`, new URLSearchParams({ projectId }), SysTicketSchema, `ticket=${ticketId}`);
 }
 
 /** A short-lived link to a stored file of a ticket of the project. */
 export async function deskTicketFileLink(projectId: string, ticketId: string, fileId: string): Promise<DownloadLink> {
-  if (!RECORD_ID.test(ticketId)) throw notFound("ticket_not_found");
-  if (!RECORD_ID.test(fileId)) throw notFound("file_not_found");
+  assertRecordIds(ticketId, fileId);
   return readFrom(`/${ticketId}/files/${fileId}/url`, new URLSearchParams({ projectId }), LinkSchema, `ticket=${ticketId}`);
 }
 
@@ -350,4 +376,73 @@ export async function openDeskTicket(desk: TicketDesk, input: NewDeskTicket): Pr
   if (parsed.success) return { ...parsed.data, created: status === 201 };
   console.error(`[desk] activities-api answered HTTP ${status} for ${about}`);
   throw unavailable();
+}
+
+// ─── Changing ────────────────────────────────────────────────────────────────
+
+/**
+ * One write under a ticket's address, sent ONCE: only the creation is safe to repeat. activities-api checks the ticket's
+ * project, its owner and its state in the same transaction as the write. `success` is the one status that says it was done.
+ */
+async function writeTo(
+  method: "PATCH" | "POST" | "DELETE",
+  actor: TicketActor,
+  path: string,
+  members: object,
+  success: 200 | 201 | 204,
+): Promise<string> {
+  const peer = peerOrRefuse();
+  const about = `ticket=${actor.ticketId}`;
+  const token = await tokenOrRefuse(peer.tokens, about);
+  const payload = JSON.stringify({ projectId: actor.projectId, actingGuestId: actor.actingGuestId, ...members });
+  let answer: Answer;
+  try {
+    answer = await sendOnce(method, `${peer.baseUrl}/system/v1/desk-tickets/${actor.ticketId}${path}`, token, payload);
+  } catch (error) {
+    console.error(`[desk] no answer from activities-api for ${about} (${errorName(error)})`);
+    throw unavailable();
+  }
+  if (answer.status !== success) throw refusalOf(answer, peer, token, about, false);
+  return answer.text;
+}
+
+function shaped<T>(text: string, schema: z.ZodType<T>, about: string): T {
+  const parsed = schema.safeParse(jsonOf(text));
+  if (parsed.success) return parsed.data;
+  console.error(`[desk] activities-api answered in another shape for ${about}`);
+  throw unavailable();
+}
+
+/** Changes the title, the description or both of the guest's own open ticket. */
+export async function editDeskTicket(actor: TicketActor, edit: TicketEdit): Promise<SysTicket> {
+  assertRecordIds(actor.ticketId);
+  const text = await writeTo("PATCH", actor, "", { title: edit.title, description: edit.description }, 200);
+  return shaped(text, SysTicketSchema, `ticket=${actor.ticketId}`);
+}
+
+/** Declares one more file of the guest's own open ticket and answers where to send it. */
+export async function addDeskTicketFile(actor: TicketActor, file: FileDecl): Promise<Upload> {
+  assertRecordIds(actor.ticketId);
+  const { fileId, kind, name, type, size } = file;
+  const text = await writeTo("POST", actor, "/files", { file: { fileId, kind, name, type, size } }, 201);
+  return shaped(text, UploadSchema, `ticket=${actor.ticketId}`);
+}
+
+/** Says that a file's bytes are in the bucket. */
+export async function confirmDeskTicketFile(actor: TicketActor, fileId: string): Promise<SysFile> {
+  assertRecordIds(actor.ticketId, fileId);
+  const text = await writeTo("POST", actor, `/files/${fileId}/confirm`, {}, 200);
+  return shaped(text, SysFileSchema, `ticket=${actor.ticketId}`);
+}
+
+/** A new upload link for a file declared at creation and still pending (R-B4). */
+export async function renewDeskTicketUpload(actor: TicketActor, fileId: string): Promise<Upload> {
+  assertRecordIds(actor.ticketId, fileId);
+  const text = await writeTo("POST", actor, `/files/${fileId}/upload`, {}, 200);
+  return shaped(text, UploadSchema, `ticket=${actor.ticketId}`);
+}
+
+export async function deleteDeskTicketFile(actor: TicketActor, fileId: string): Promise<void> {
+  assertRecordIds(actor.ticketId, fileId);
+  await writeTo("DELETE", actor, `/files/${fileId}`, {}, 204);
 }

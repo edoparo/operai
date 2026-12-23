@@ -62,15 +62,22 @@ app.use("*", withoutContactIds(requestLogger()));
 
 // A global cap on request bodies: the largest legitimate body is a take with its
 // terms (a handful of positions), so 64 KiB is generous. Refused as a 413 Problem
-// before anything is parsed.
+// before anything is parsed. The two exceptions carry a ticket's description, up to
+// 128 KiB (specs/20261221-service-desk-portal R-B2; activities-api agrees).
 export const MAX_REQUEST_BODY_BYTES = 64 * 1024;
-app.use(
-  "*",
+export const MAX_TICKET_BODY_BYTES = 192 * 1024;
+const capBody = (maxSize: number) =>
   bodyLimit({
-    maxSize: MAX_REQUEST_BODY_BYTES,
+    maxSize,
     onError: (c: Context) => problem({ status: 413, detail: "Request body is too large" }, c.req.path),
-  }),
-);
+  });
+const capEveryBody = capBody(MAX_REQUEST_BODY_BYTES);
+const capTicketBody = capBody(MAX_TICKET_BODY_BYTES);
+const NEW_TICKET = /^\/portal\/v1\/desks\/[^/]+\/tickets$/;
+const ONE_TICKET = /^\/portal\/v1\/desks\/[^/]+\/tickets\/[^/]+$/;
+const carriesDescription = (method: string, path: string): boolean =>
+  (method === "POST" && NEW_TICKET.test(path)) || (method === "PATCH" && ONE_TICKET.test(path));
+app.use("*", (c, next) => (carriesDescription(c.req.method, c.req.path) ? capTicketBody : capEveryBody)(c, next));
 
 // ─── Routes ──────────────────────────────────────────────────────────────────
 // Every area router is mounted here, once. specs/20261103-projects-handoff T6–T8 fill the queue and take stubs in; none edits this file.
