@@ -544,10 +544,12 @@ available" (R-N8).
 - Tickets of an external application do not count here: the webhook has its own limits.
 - **At most 3 writes of one guest at the same time (R-S1)**, over all their desks and every write route: a creation, an edit, a
   file declared, a link, a confirm, a removal. One more is 429 `too_many_requests` with `Retry-After: 1`; it spends no window and
-  activities-api is not called. The place is given back when the request ends, however it ends. Why: a write holds one of
+  activities-api is not called. The place is taken after steps 1 to 4 and the closed-project check of step 6, before the body,
+  the ids and the hourly windows, and given back when the request ends, however it ends. Why: a write holds one of
   activities-api's 10 database connections while it waits for the ticket's row or the bucket, so a guest who sent a hundred
-  confirms at once would have held them all, and every colleague's task would have waited. The portal sends one write at a time
-  per tab, so an ordinary guest does not meet it. An hourly window on confirm, edit and removal was not added: it would let the
+  confirms at once would have held them all, and every colleague's task would have waited. Measured (T35): with 100 confirms
+  kept under way a colleague's read went from 5 ms to about 6 s; with 3 it stayed under 31 ms. The portal sends the files of one
+  ticket one after the other, so an ordinary guest does not meet it. An hourly window on confirm, edit and removal was not added: it would let the
   whole hour's allowance go in one burst, and would refuse a guest who does nothing wrong.
 
 **Errors that come from activities-api.** projects-api passes on a 4xx whose code this plan names, with `field`, `allowed`, `max` or

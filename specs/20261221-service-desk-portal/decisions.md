@@ -343,3 +343,18 @@ The user allowed the change of the production templates. They hold references an
 - known: removing T18's guard on the sign-in page (`router.history.location.pathname === '/sign-in'`) fails no test; ten sign-ins out of ten land on the linked desk with it and without it
 - for a colleague: with a real Resend key in notify-api, the journeys would try to write to `@e2e-client.test`, a domain that receives nothing
 - not seen: Safari and Firefox, the portal in Italian end to end, the user menu opened by keyboard, a colleague's own `mise run dev`
+
+## Security review · owasp-reviewer · revision `a9d645ef` · 2026-12-23
+- FAIL on one medium finding, F1: a guest's writes sent together could hold all of activities-api's database connections. Repaired by T35 (R-S1)
+- low: F2 a file's extension is not tied to its declared type; F3 sign-ins and wrong codes are not logged; F4 who knows a guest's address can end their codes (R15, accepted); F5 the per-address sign-in windows can be filled by someone with thousands of addresses
+- info: I1 a colleague's picture uploaded and never placed in the text is in the API's answer; I2 a guest removed and listed again within 24 hours finds the old session valid; I3 a guest's title reaches the default assignee by email
+- the points left to the review under T6, T8 to T12, T18 and T28: two are F1, every other one is acceptable, each with its reason
+
+## T35 · backend-dev · 2026-12-24
+- reinterpretation: the place is taken after the session, desk and closed-project checks and before the body, the ids, the configuration and the hourly windows, so a fourth write at once with a bad body is 429 and not 400 — why: one gate covers every write route and can spend no window — where: `projects-api/src/desk/portal/gate.ts` (in the plan)
+- default: the place is held until activities-api answers or its deadline passes, also when the guest has closed the connection — why: that connection is still in use
+- default: the refusal has the text of the hourly 429, and logs `desk.write_limited scope=concurrent`
+- scope: two tests of the hourly limits rewritten to send at most 3 writes together — why: R-S1 refuses what they did — where: `portal.limits.test.ts`
+- scope: no limit on a guest's reads, nor over several guests together (four could hold 12 places) — why: not in R-S1
+- assumption: a bucket that answers in 20 to 200 ms stands for a real one; no real bucket was measured
+- known: uploads for different tickets run on their own, so three can overlap in one tab; a fourth would be told to wait and try again
