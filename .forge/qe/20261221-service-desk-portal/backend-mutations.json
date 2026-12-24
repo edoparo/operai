@@ -1,0 +1,119 @@
+{
+ "revision": "a9d645ef",
+ "method": "one hand mutation at a time, the file restored after each",
+ "mutants": [
+  {
+   "id": "M1",
+   "what": "erased guest session still accepted (AC-2.6)",
+   "file": "projects-api/src/desk/portal/gate.ts",
+   "result": "equivalent",
+   "failingTests": 0,
+   "why": "an erased guest has no address by the database check desk_guest_erased_shape, so the erasedAt test is covered twice"
+  },
+  {
+   "id": "M2",
+   "what": "expired session accepted (AC-3.6)",
+   "file": "projects-api/src/desk/portal/gate.ts",
+   "result": "killed",
+   "failingTests": 2
+  },
+  {
+   "id": "M3",
+   "what": "inactive desk still listed (AC-2.6)",
+   "file": "projects-api/src/desk/portal/desks.ts",
+   "result": "killed",
+   "failingTests": 3
+  },
+  {
+   "id": "M4",
+   "what": "guest may remove a staff file (AC-5.8)",
+   "file": "projects-api/src/desk/portal/tickets.ts",
+   "result": "killed",
+   "failingTests": 3
+  },
+  {
+   "id": "M5",
+   "what": "closed project shows ticket editable (AC-5.10)",
+   "file": "projects-api/src/desk/portal/tickets.ts",
+   "result": "killed",
+   "failingTests": 2
+  },
+  {
+   "id": "M6",
+   "what": "no limit on wrong code entries (AC-3.4)",
+   "file": "projects-api/src/desk/portal/signIn.ts",
+   "result": "killed",
+   "failingTests": 2
+  },
+  {
+   "id": "M7",
+   "what": "a used code works again (AC-3.5)",
+   "file": "projects-api/src/desk/portal/signIn.ts",
+   "result": "killed",
+   "failingTests": 3
+  },
+  {
+   "id": "M8",
+   "what": "sign-out keeps the session (AC-3.7)",
+   "file": "projects-api/src/desk/portal/portal.routes.ts",
+   "result": "killed",
+   "failingTests": 3
+  },
+  {
+   "id": "M9",
+   "what": "contacts offered to a reader (AC-2.10)",
+   "file": "projects-api/src/desk/desk.contacts.ts",
+   "result": "killed",
+   "failingTests": 5
+  },
+  {
+   "id": "M10",
+   "what": "edit accepted on a closed project (AC-5.10)",
+   "file": "projects-api/src/desk/portal/writes.routes.ts",
+   "result": "killed",
+   "failingTests": 2
+  },
+  {
+   "id": "M11",
+   "what": "internal tasks readable through the ticket routes (AC-4.4)",
+   "file": "activities-api/src/system/deskTickets.ts",
+   "result": "killed",
+   "failingTests": 4
+  },
+  {
+   "id": "M12",
+   "what": "another guest may edit (AC-5.7)",
+   "file": "activities-api/src/system/deskTickets.ts",
+   "result": "killed",
+   "failingTests": 1
+  },
+  {
+   "id": "M13",
+   "what": "a start between read and write is overwritten (AC-5.6)",
+   "file": "activities-api/src/system/deskTickets.ts",
+   "result": "killed",
+   "failingTests": 1
+  },
+  {
+   "id": "M14",
+   "what": "nobody is told of a guest's ticket (AC-5.4)",
+   "file": "activities-api/src/system/deskTickets.ts",
+   "result": "killed",
+   "failingTests": 3
+  },
+  {
+   "id": "M15",
+   "what": "'not done' leaves out in-progress tickets (AC-4.2)",
+   "file": "activities-api/src/system/deskTickets.ts",
+   "result": "killed",
+   "failingTests": 1
+  },
+  {
+   "id": "M16",
+   "what": "sign-in code address kept by notify (AC-3.1)",
+   "file": "notify-api/src/system/emails.routes.ts",
+   "result": "killed",
+   "failingTests": 3
+  }
+ ]
+}
