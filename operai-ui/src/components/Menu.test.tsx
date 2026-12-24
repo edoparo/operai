@@ -131,6 +131,26 @@ describe('placeMenu', () => {
     const tiny = { width: 1000, height: 20 }
     expect(placeMenu({ top: 0, bottom: 20, left: 0, right: 28 }, long, tiny, 'start')).toEqual({ top: 28, left: 8 })
   })
+
+  it('counts the window as fitting a list only up to its height less both margins', () => {
+    // The trigger scrolled out above the window: below "fits" for any list, so the window's own limit decides.
+    const gone = { top: -128, bottom: -100, left: 400, right: 428 }
+    const at = (height: number) => placeMenu(gone, { width: 160, height }, viewport, 'start')
+    expect(at(784)).toEqual({ top: -92, left: 400 })
+    expect(at(785).maxHeight).toBeDefined()
+    expect(at(799).maxHeight).toBeDefined()
+    expect(at(815).maxHeight).toBeDefined()
+  })
+
+  it('opens above, unlimited, when the room above is exactly the list and its margins', () => {
+    const exact = { top: 116, bottom: 144, left: 400, right: 428 }
+    expect(placeMenu(exact, list, { width: 1000, height: 150 }, 'start')).toEqual({ top: 8, left: 400 })
+  })
+
+  it('is left unlimited when neither side has any room, never limited to nothing', () => {
+    const squeezed = { top: 16, bottom: 36, left: 400, right: 428 }
+    expect(placeMenu(squeezed, list, { width: 1000, height: 52 }, 'start')).toEqual({ top: 44, left: 400 })
+  })
 })
 
 describe('Menu — a list taller than the window', () => {
