@@ -9,7 +9,10 @@ import {
   ATTACHABLE_TEAMS_CALLER_LIMIT,
   attachableTeamsLimiter,
   createSlidingWindowRateLimiter,
+  GUEST_WRITES_AT_ONCE,
+  resetGuestWriteLimiters,
   resetTeamLimiters,
+  takeGuestWritePlace,
   TEAM_READ_PERSON_LIMIT,
   TEAM_READ_SERVICE_LIMIT,
   TEAM_READ_WINDOW_MS,
@@ -220,5 +223,30 @@ describe("the team windows (D13, D15)", () => {
     for (let i = 0; i < 121; i++) admitTeamRead("ada");
     resetTeamLimiters();
     expect(admitTeamRead("ada").admitted).toBe(true);
+  });
+});
+
+describe("a guest's writes at the same time (specs/20261221-service-desk-portal R-S1)", () => {
+  beforeEach(resetGuestWriteLimiters);
+  const take = (guest: string, n: number) => Array.from({ length: n }, () => takeGuestWritePlace(guest));
+
+  it("has 3 places per guest and no more", () => {
+    expect(GUEST_WRITES_AT_ONCE).toBe(3);
+    const taken = take("tess", 4);
+    expect(taken.map((place) => place !== null)).toEqual([true, true, true, false]);
+    expect(takeGuestWritePlace("ugo")).not.toBeNull();
+  });
+
+  it("frees one place for each one given back, once however often it is given back", () => {
+    const [first] = take("tess", 3);
+    first!();
+    first!();
+    expect(take("tess", 2).map((place) => place !== null)).toEqual([true, false]);
+  });
+
+  it("forgets every place on reset", () => {
+    take("tess", 3);
+    resetGuestWriteLimiters();
+    expect(takeGuestWritePlace("tess")).not.toBeNull();
   });
 });

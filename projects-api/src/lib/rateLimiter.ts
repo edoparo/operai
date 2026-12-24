@@ -285,7 +285,8 @@ export function advanceGuestAddLimiterForTests(ms: number): void {
 }
 
 // ─── What a signed-in guest may write (specs/20261221-service-desk-portal T12; D46, R-B6) ─────────────────────────────
-// Per guest id, over all their desks, in a sliding hour. Tickets of an external application do not count here.
+// Per guest id, over all their desks: what may be written in a sliding hour, and how many writes may be under way at the
+// same time (T35, R-S1). Tickets of an external application do not count here.
 
 export const GUEST_WRITE_WINDOW_MS = 3_600_000;
 /** Ticket creations per guest per hour, a guest's own retry included. */
@@ -339,10 +340,39 @@ export function admitGuestWrite(guestId: string, write: GuestWrite): GuestWriteA
   return { admitted: true };
 }
 
-/** Tests: forgets both guest windows and the clock offset. */
+/**
+ * Writes of one guest under way at the same time, over all their desks and every write route (R-S1). A write holds one of
+ * activities-api's 10 database connections while it waits for the ticket's row or the bucket, so one guest's requests sent
+ * together would otherwise take them all. Not a window: a place is held for as long as the request lasts.
+ */
+export const GUEST_WRITES_AT_ONCE = 3;
+
+/** Places taken, by guest id; a guest with none has no entry. In process, like the windows above. */
+const guestWritesUnderWay = new Map<string, number>();
+
+/**
+ * Takes one of the guest's places, or answers `null` when all are taken. The caller calls the answer when its request has
+ * ended, however it ended; a second call does nothing. No `await` between the look and the take.
+ */
+export function takeGuestWritePlace(guestId: string): (() => void) | null {
+  const taken = guestWritesUnderWay.get(guestId) ?? 0;
+  if (taken >= GUEST_WRITES_AT_ONCE) return null;
+  guestWritesUnderWay.set(guestId, taken + 1);
+  let held = true;
+  return () => {
+    if (!held) return;
+    held = false;
+    const left = (guestWritesUnderWay.get(guestId) ?? 0) - 1;
+    if (left > 0) guestWritesUnderWay.set(guestId, left);
+    else guestWritesUnderWay.delete(guestId);
+  };
+}
+
+/** Tests: forgets both guest windows, the places taken and the clock offset. */
 export function resetGuestWriteLimiters(): void {
   guestCreationLimiter.reset();
   guestFileLimiter.reset();
+  guestWritesUnderWay.clear();
   guestWriteOffsetMs = 0;
 }
 

@@ -1,7 +1,8 @@
 /**
  * A guest writes (specs/20261221-service-desk-portal T12; AC-5.1..5.8, AC-5.10, R-B4, R-B6, R-G4; plan § "portal API"): open a
- * ticket, edit one's own open ticket, and its files. Every route takes the gate of the reads and then, in order: the project
- * still takes changes, the body, the ids, the guest's write limits. Who owns a ticket and whether it is open is checked by
+ * ticket, edit one's own open ticket, and its files. Every route takes `guestWriteGate` (the gate of the reads, the project
+ * still takes changes, one of the guest's 3 places for a write) and then, in order: the body, the ids, the guest's hourly
+ * write limits. Who owns a ticket and whether it is open is checked by
  * activities-api in the write's own transaction, for the guest the SESSION names: no member of a request says who acts, on
  * which project or for whom. Mounted by `portal.routes.ts`.
  */
@@ -25,7 +26,7 @@ import {
   renewDeskTicketUpload,
   type TicketActor,
 } from "../deskTickets";
-import { requireDesk, requireGuest, requireOpenProject } from "./gate";
+import { guestWriteGate } from "./gate";
 import { portalFile, portalTicket, PortalFileSchema, PortalTicketSchema } from "./tickets";
 
 /** Far past what activities-api takes (40): only so that a body cannot be nested deeper than it can be sent on. */
@@ -144,7 +145,7 @@ const createTicketRoute = createRoute({
   tags: ["Portal"],
   summary: "Open a ticket; the same `ticketId` with the same content again answers 200",
   security: [],
-  middleware: [requireGuest, requireDesk, requireOpenProject] as const,
+  middleware: guestWriteGate,
   request: { params: DeskParams, body: json(NewTicketSchema) },
   responses: {
     201: answers("Opened", CreatedSchema),
@@ -193,7 +194,7 @@ const editRoute = createRoute({
   tags: ["Portal"],
   summary: "Change the title or the description of one's own open ticket",
   security: [],
-  middleware: [requireGuest, requireDesk, requireOpenProject] as const,
+  middleware: guestWriteGate,
   request: { params: TicketParams, body: json(EditSchema) },
   responses: { 200: answers("The ticket", PortalTicketSchema), ...writeResponses },
 });
@@ -217,7 +218,7 @@ const addFileRoute = createRoute({
   tags: ["Portal"],
   summary: "Declare a file of one's own open ticket and get where to send it",
   security: [],
-  middleware: [requireGuest, requireDesk, requireOpenProject] as const,
+  middleware: guestWriteGate,
   request: { params: TicketParams, body: json(FileDeclSchema) },
   responses: { 201: answers("Where to send it", UploadSchema), ...writeResponses },
 });
@@ -256,7 +257,7 @@ const confirmRoute = createRoute({
   tags: ["Portal"],
   summary: "Say that a file's bytes have been sent",
   security: [],
-  middleware: [requireGuest, requireDesk, requireOpenProject] as const,
+  middleware: guestWriteGate,
   request: { params: FileParams },
   responses: { 200: answers("The file", PortalFileSchema), ...writeResponses },
 });
@@ -274,7 +275,7 @@ const renewRoute = createRoute({
   tags: ["Portal"],
   summary: "A new upload link for a file declared with the ticket and still not sent",
   security: [],
-  middleware: [requireGuest, requireDesk, requireOpenProject] as const,
+  middleware: guestWriteGate,
   request: { params: FileParams },
   responses: { 200: answers("Where to send it", UploadSchema), ...writeResponses },
 });
@@ -296,7 +297,7 @@ const removeRoute = createRoute({
   tags: ["Portal"],
   summary: "Remove a file a guest added to one's own open ticket",
   security: [],
-  middleware: [requireGuest, requireDesk, requireOpenProject] as const,
+  middleware: guestWriteGate,
   request: { params: FileParams },
   responses: { 204: { description: "Removed" }, ...writeResponses },
 });

@@ -144,6 +144,22 @@ crm-api and estimai-api also need `SERVICE_AUDIENCE` (auth's value) to accept th
 crm-api's `SERVICE_CLIENTS` entry needs `projects.purchase-orders.read` to read
 `/system/purchase-orders`. notify-api accepts `originApp: "projects"` from `system:projects-api` only.
 
+### What a signed-in guest may write (specs/20261221-service-desk-portal D46, R-S1)
+
+Per guest, over all their desks, in the process (projects-api runs one replica,
+`scripts/check-single-replica.ts`). Over a limit: 429 `too_many_requests` with `Retry-After`, nothing
+written, activities-api not called.
+
+- In a sliding hour: 20 ticket creations; 60 file declarations and renewed links together
+  (`src/lib/rateLimiter.ts`).
+- At the same time: **3 writes** (creation, edit, file declared, link, confirm, removal), `Retry-After: 1`.
+  A write holds one of activities-api's 10 database connections while it waits for the ticket's row or
+  the bucket; without this limit one guest's requests sent together took all ten and colleagues waited.
+  The place is held until the request ends, also when the client has gone away.
+
+A new route of the portal that writes takes `guestWriteGate` (`src/desk/portal/gate.ts`) as its
+`middleware`; `portal.limits.test.ts` fails on one that does not.
+
 ## Migrations
 
 `prisma/migrations` holds specs/20261103-projects's `20261103163000_init` (unchanged) and specs/20261103-projects-handoff's
