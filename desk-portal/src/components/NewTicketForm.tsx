@@ -68,6 +68,7 @@ export function NewTicketForm({ desk }: { desk: PortalDesk }) {
   const [sending, setSending] = useState(false)
   const [focus, setFocus] = useState<{ on: FieldProblem } | null>(null)
 
+  const submit = useRef<HTMLButtonElement>(null)
   const ids = useRef(newIds())
   /** The first send that may have written: what `id_taken` is compared with. */
   const firstSent = useRef<{ signature: string; files: ChosenFile[] } | null>(null)
@@ -198,6 +199,7 @@ export function NewTicketForm({ desk }: { desk: PortalDesk }) {
       <TicketFields
         testIdPrefix="new-ticket"
         busy={sending}
+        submit={submit}
         title={title}
         onTitle={(next) => {
           setTitle(next)
@@ -251,6 +253,7 @@ export function NewTicketForm({ desk }: { desk: PortalDesk }) {
       <p className="text-soft">{t.readers}</p>
       <div className={ACTIONS}>
         <Button
+          ref={submit}
           type="submit"
           variant="primary"
           busy={sending}

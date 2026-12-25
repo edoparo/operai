@@ -596,3 +596,58 @@ describe('a new title arriving over the open form (AC-10.10)', () => {
     expect(screen.getByText(new RegExp(t.pending))).toBeTruthy()
   })
 })
+
+/** As in NewTicketPage.test.tsx: the loss itself only a browser shows, here the form is held to moving the focus. */
+describe('the focus while the changes are saved (WCAG 2.4.3)', () => {
+  type User = Awaited<ReturnType<typeof edit>>['user']
+  const saving = () => screen.getByRole<HTMLButtonElement>('button', { name: t.saving })
+  const slowPatch = () => {
+    const answer = deferred()
+    return { answer, routes: { [PATCH]: () => answer.promise as Promise<Response> } }
+  }
+
+  it.each([
+    ['Enter in the title', (user: User) => user.type(titleBox(), '{Enter}')],
+    ['a click', (user: User) => user.click(save())],
+    [
+      'the keyboard on the button',
+      async (user: User) => {
+        save().focus()
+        await user.keyboard('{Enter}')
+      },
+    ],
+  ])('is on the save button after %s, while it runs and after a refusal', async (_name, press) => {
+    const { answer, routes } = slowPatch()
+    const api = await edit({}, routes)
+    await rename(api.user, 'Mine')
+    await press(api.user)
+    await waitFor(() => expect(api.count(PATCH)).toBe(1))
+    expect(document.activeElement).toBe(saving())
+    await act(async () => answer.resolve(problem(503, 'desk_unconfigured')))
+    expect(document.activeElement).toBe(save())
+  })
+
+  it('goes to the field the server refuses', async () => {
+    const api = await edit({}, { [PATCH]: () => problem(400, 'validation_failed', {}, { field: 'title' }) })
+    await rename(api.user, 'Mine')
+    await api.user.click(save())
+    await screen.findByText(newTicket.titleRequired)
+    expect(document.activeElement).toBe(titleBox())
+  })
+
+  it.each([
+    ['Keep editing', newTicket.keepEditing],
+    ['Save anyway', t.saveAnyway],
+  ])('comes back to the save button from “changed meanwhile” answered %s', async (_name, choice) => {
+    const { answer, routes } = slowPatch()
+    const api = await edit({}, routes)
+    await rename(api.user, 'Mine')
+    api.server.ticket = { ...api.server.ticket, title: 'Theirs' }
+    await api.user.type(titleBox(), '{Enter}')
+    const dialog = await screen.findByRole('alertdialog', { name: t.changedTitle })
+    await api.user.click(within(dialog).getByRole('button', { name: choice }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(document.activeElement).toBe(choice === t.saveAnyway ? saving() : save())
+    answer.resolve(problem(503, 'desk_unconfigured'))
+  })
+})

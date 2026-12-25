@@ -182,6 +182,34 @@ export async function acceptAnyCode(page: Page, guest: Pick<Guest, 'email'>): Pr
   })
 }
 
+/**
+ * Holds the next `method` request to `url` while the page waits for it, until `refuse` answers it with a problem in
+ * projects-api's place. Nothing is held after that.
+ */
+export async function holdRequest(page: Page, method: 'POST' | 'PATCH', url: string) {
+  let refuse!: (status: number, code: string, field?: string) => void
+  const answered = new Promise<{ status: number; body: Json }>((resolve) => {
+    refuse = (status, code, field) => resolve({ status, body: { code, ...(field && { field }) } })
+  })
+  let seen!: () => void
+  const held = new Promise<void>((resolve) => (seen = resolve))
+  // One request only. No `unroute`: taking a handler away while its request waits lets the request through.
+  let taken = false
+  await page.route(url, async (route) => {
+    if (taken || route.request().method() !== method) return route.fallback()
+    taken = true
+    seen()
+    const { status, body } = await answered
+    await route.fulfill({
+      status,
+      contentType: 'application/problem+json',
+      headers: { 'access-control-allow-origin': PORTAL_URL, 'access-control-allow-credentials': 'true' },
+      body: JSON.stringify(body),
+    })
+  })
+  return { held, refuse }
+}
+
 // ─── What the browser refused or asked for ──────────────────────────────────
 
 export interface Watch {

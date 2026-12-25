@@ -30,6 +30,10 @@ function Expired({ email }: { email: string }) {
       if (sender.current?.isConnected) sender.current.focus()
     }
   }, [])
+  // On every close: a dialog opened again from the warning took that button for its opener, and it is gone.
+  useLayoutEffect(() => {
+    if (closed) sender.current?.focus()
+  }, [closed])
 
   if (closed) {
     return (

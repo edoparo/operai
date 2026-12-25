@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** S6, the new ticket form: what is sent, once; what is refused, and that nothing typed is ever lost. */
-import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { catalogs } from '../strings'
 import { ACME, frameHeader, me, problem, renderPortal, signedOut } from '../test-support/portal'
@@ -430,5 +430,55 @@ describe('leaving the form', () => {
     await user.click(send())
     await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Title' })).toBeNull())
     expect(screen.queryByRole('alertdialog')).toBeNull()
+  })
+})
+
+/**
+ * jsdom leaves the focus inside an `inert` subtree, a browser drops it onto the body: what is pinned here is that the
+ * form moves the focus itself. The loss is proven in shell/e2e/desk-portal.spec.ts.
+ */
+describe('the focus while a ticket is sent (WCAG 2.4.3)', () => {
+  type User = Awaited<ReturnType<typeof filled>>['user']
+
+  it.each([
+    ['Enter in the title', (user: User) => user.type(titleBox(), '{Enter}')],
+    ['a click', (user: User) => user.click(send())],
+    [
+      'the keyboard on the button',
+      async (user: User) => {
+        send().focus()
+        await user.keyboard(' ')
+      },
+    ],
+    // Safari gives a clicked button no focus: the send starts with the focus on the body.
+    ['a submit with the focus nowhere', async () => act(() => fireEvent.submit(titleBox().closest('form')!))],
+  ])('is on the send button after %s, while it runs and after a refusal', async (_name, press) => {
+    const answer = deferred()
+    const { user } = await filled({ [CREATE]: () => answer.promise })
+    ;(document.activeElement as HTMLElement).blur()
+    await press(user)
+    expect(document.activeElement).toBe(button(t.sending))
+    await act(async () => answer.resolve(problem(503, 'desk_unconfigured')))
+    expect(document.activeElement).toBe(send())
+  })
+
+  it('goes to the field the server refuses', async () => {
+    const answer = deferred()
+    const { user } = await filled({ [CREATE]: () => answer.promise })
+    await user.click(send())
+    expect(document.activeElement).toBe(button(t.sending))
+    await act(async () => answer.resolve(problem(400, 'validation_failed', {}, { field: 'title' })))
+    expect(document.activeElement).toBe(titleBox())
+  })
+
+  it('is left where the guest put it while the send ran', async () => {
+    const answer = deferred()
+    const { user } = await filled({ [CREATE]: () => answer.promise })
+    await user.type(titleBox(), '{Enter}')
+    // Choosing a language draws the form again while it is still sending.
+    await user.click(button('Italiano'))
+    expect(document.activeElement).toBe(button('English'))
+    await act(async () => answer.resolve(problem(503, 'desk_unconfigured')))
+    expect(document.activeElement).toBe(button('English'))
   })
 })

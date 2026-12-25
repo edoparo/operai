@@ -32,6 +32,7 @@ import {
   deskIdOf,
   expectNoSidewaysScroll,
   googleRequests,
+  holdRequest,
   listGuest,
   portalDesks,
   setDeskTitle,
@@ -490,6 +491,171 @@ test('a session that ends while editing is signed in again over the form, which 
   expect(watch.violations).toEqual([])
   await context.close()
 })
+
+/**
+ * WCAG 2.4.3, design § Accessibility (S6, S7, S8). Only a browser drops the focus of an `inert` subtree, so only here
+ * can a send be seen to lose it: with Enter in the title, or a click on the button while the title has the focus.
+ */
+for (const form of ['a new ticket', 'an edit'] as const) {
+  test(`sending ${form} never loses the focus`, async ({ browser }) => {
+    const editing = form === 'an edit'
+    const { context, page, guest, deskId, watch } = await visit(browser, editing ? 'focus-edit' : 'focus-new')
+    const desks = `${PROJECTS_API_URL}/portal/v1/desks/${deskId}`
+    let ticketId = ''
+    if (editing) {
+      ticketId = await createTicketAsGuest(context, deskId, `E2E portal focus ${unique('t')}`)
+      await page.goto(`${PORTAL_URL}/d/${deskId}/t/${ticketId}`)
+      await page.getByRole('button', { name: 'Edit', exact: true }).click()
+    } else {
+      await page.getByRole('link', { name: 'New ticket' }).click()
+    }
+    const prefix = editing ? 'edit-ticket' : 'new-ticket'
+    const title = page.getByLabel('Title')
+    const submit = page.locator('main form button[type="submit"]')
+    const hold = () =>
+      editing
+        ? holdRequest(page, 'PATCH', `${desks}/tickets/${ticketId}`)
+        : holdRequest(page, 'POST', `${desks}/tickets`)
+    const typed = `E2E portal focused ${unique('t')}`
+    await title.fill(typed)
+
+    const ways = {
+      'Enter in the title': async () => title.press('Enter'),
+      'a click from the title': async () => {
+        await title.focus()
+        await submit.click()
+      },
+      'a click from the editor': async () => {
+        await editor(page).click()
+        await submit.click()
+      },
+      'Enter on the button': async () => submit.press('Enter'),
+      'Space on the button': async () => submit.press('Space'),
+    }
+    for (const [way, send] of Object.entries(ways)) {
+      const request = await hold()
+      await send()
+      await request.held
+      await expect(submit, `${way}: while the send runs`).toHaveAttribute('aria-busy', 'true')
+      await expect(title.locator('xpath=ancestor::*[@inert]'), `${way}: the fields are inert`).toHaveCount(1)
+      await expect(submit, `${way}: while the send runs`).toBeFocused()
+      request.refuse(503, 'desk_unconfigured')
+      await expect(submit, `${way}: after the refusal`).not.toHaveAttribute('aria-busy', 'true')
+      await expect(submit, `${way}: after the refusal`).toBeFocused()
+    }
+
+    // The server refuses a field, which was inert a moment before.
+    const fields = {
+      title,
+      description: editor(page),
+      files: page.getByTestId(`${prefix}-files-add`),
+    }
+    for (const [field, target] of Object.entries(fields)) {
+      const request = await hold()
+      await title.press('Enter')
+      await request.held
+      request.refuse(400, 'validation_failed', field)
+      await expect(target, `the server refuses ${field}`).toBeFocused()
+    }
+
+    // Refused by the page itself: nothing is sent, the field takes the focus.
+    await title.fill('')
+    await submit.click()
+    await expect(title).toBeFocused()
+    await title.fill(typed)
+
+    // A guest who moves on while the send runs is not pulled back.
+    const moved = await hold()
+    await title.press('Enter')
+    await moved.held
+    await page.keyboard.press('Tab')
+    const cancel = page.getByRole('button', { name: 'Cancel' })
+    await expect(cancel).toBeFocused()
+    moved.refuse(503, 'desk_unconfigured')
+    await expect(submit).not.toHaveAttribute('aria-busy', 'true')
+    await expect(cancel).toBeFocused()
+
+    if (editing) {
+      // A colleague changes the title meanwhile: each answer to the question gives the focus back.
+      const theirs = await context.request.patch(`${desks}/tickets/${ticketId}`, {
+        headers: { Origin: PORTAL_URL },
+        data: { title: `E2E portal theirs ${unique('t')}` },
+      })
+      expect(theirs.status()).toBe(200)
+      const ask = page.getByRole('alertdialog', { name: /changed/i })
+      const answers = {
+        'Keep editing': async () => ask.getByRole('button', { name: 'Keep editing' }).press('Enter'),
+        Escape: async () => page.keyboard.press('Escape'),
+        'the close button': async () => ask.getByRole('button', { name: 'Close' }).click(),
+      }
+      for (const [answer, give] of Object.entries(answers)) {
+        await title.press('Enter')
+        await expect(ask, answer).toBeVisible()
+        await give()
+        await expect(ask, answer).toHaveCount(0)
+        await expect(submit, `changed meanwhile, ${answer}`).toBeFocused()
+      }
+      const anyway = await hold()
+      await title.press('Enter')
+      await ask.getByRole('button', { name: 'Save anyway' }).click()
+      await anyway.held
+      await expect(submit, 'changed meanwhile, Save anyway').toBeFocused()
+      anyway.refuse(503, 'desk_unconfigured')
+      await expect(submit).not.toHaveAttribute('aria-busy', 'true')
+      await expect(submit).toBeFocused()
+    }
+
+    // The session ends: S8 gives the focus back to the button, however it is left.
+    const again = page.getByRole('dialog', { name: 'Your session has ended' })
+    await context.clearCookies()
+    await title.press('Enter')
+    await expect(again).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(again).toHaveCount(0)
+    await expect(submit, 'S8 closed with Escape, sent with Enter').toBeFocused()
+
+    // Opened again from the warning, whose button is gone while the dialog is up.
+    const reopen = page.getByRole('button', { name: 'Sign in', exact: true })
+    await reopen.click()
+    await expect(again).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(again).toHaveCount(0)
+    await expect(submit, 'S8 opened again and closed with Escape').toBeFocused()
+
+    await acceptAnyCode(page, guest)
+    const signInAgain = async () => {
+      await again.getByRole('button', { name: 'I already have a code' }).click()
+      await again.getByLabel('Code').fill('00000000')
+      await again.getByRole('button', { name: 'Sign in' }).click()
+      await expect(again).toHaveCount(0, { timeout: 15_000 })
+    }
+    await reopen.click()
+    await signInAgain()
+    await expect(submit, 'signed in again, from the warning').toBeFocused()
+
+    await context.clearCookies()
+    await title.focus()
+    await submit.click()
+    await signInAgain()
+    await expect(submit, 'signed in again, sent with a click').toBeFocused()
+
+    await context.clearCookies()
+    await title.press('Enter')
+    await signInAgain()
+    await expect(submit, 'signed in again, sent with Enter').toBeFocused()
+
+    // It goes through: the next screen's heading takes the focus.
+    await title.press('Enter')
+    // The colleague's title is still the one held: the edit asks once more.
+    if (editing) await page.getByRole('button', { name: 'Save anyway' }).click()
+    const next = page.getByRole('heading', { level: 2 }).first()
+    await expect(submit).toHaveCount(0, { timeout: 20_000 })
+    await expect(next).toHaveText(typed)
+    await expect(next).toBeFocused()
+    expect(watch.violations).toEqual([])
+    await context.close()
+  })
+}
 
 test('Edit while files are outstanding asks first, and the form opens on the ticket as it is', async ({ browser }) => {
   const { context, page } = await visit(browser, 'outstanding')

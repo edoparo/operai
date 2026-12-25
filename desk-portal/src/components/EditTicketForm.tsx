@@ -63,6 +63,7 @@ export function EditTicketForm({ deskId, ticket, back, onClose, onSaved }: Props
   const [asking, setAsking] = useState<((anyway: boolean) => void) | null>(null)
 
   const [downloadFailed, setDownloadFailed] = useState<string | null>(null)
+  const submit = useRef<HTMLButtonElement>(null)
   const memory = useRef(newMemory())
   const running = useRef(false)
   const alive = useRef(true)
@@ -179,6 +180,7 @@ export function EditTicketForm({ deskId, ticket, back, onClose, onSaved }: Props
         <TicketFields
           testIdPrefix="edit-ticket"
           busy={saving}
+          submit={submit}
           title={title}
           onTitle={(next) => {
             setTitle(next)
@@ -238,6 +240,7 @@ export function EditTicketForm({ deskId, ticket, back, onClose, onSaved }: Props
         <p className="text-soft">{strings.newTicket.readers}</p>
         <div className={ACTIONS}>
           <Button
+            ref={submit}
             type="submit"
             variant="primary"
             busy={saving}

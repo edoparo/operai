@@ -10,7 +10,7 @@ import {
   type DeferredFiles,
   type RichTextDoc,
 } from '@operai/ui/rich-text'
-import { useEffect, useRef, type MouseEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, type MouseEvent, type RefObject } from 'react'
 import { useStrings } from '../lib/localeContext'
 import { ATTACHMENT_ACCEPT, fileProblem, IMAGE_ACCEPT, MAX_TITLE } from '../lib/newTicket'
 import type { FieldProblem } from '../lib/ticketForm'
@@ -19,6 +19,8 @@ type Props = {
   testIdPrefix: 'new-ticket' | 'edit-ticket'
   /** While a send runs: nothing can be changed under it. */
   busy: boolean
+  /** The button that sends: the focus is on it while the send runs. */
+  submit: RefObject<HTMLButtonElement | null>
   title: string
   onTitle: (title: string) => void
   initialDoc: RichTextDoc | null
@@ -37,10 +39,17 @@ type Props = {
   onDownload: (file: DeferredFile) => void
 }
 
-export function TicketFields({ testIdPrefix, files, doc, focus, problem, ...props }: Props) {
+export function TicketFields({ testIdPrefix, files, doc, focus, problem, busy, submit, ...props }: Props) {
   const strings = useStrings()
   const t = strings.newTicket
   const root = useRef<HTMLDivElement>(null)
+
+  // A browser drops the focus of an `inert` subtree onto the page's body, and a clicked button does not take it from
+  // the field (nor, in Safari, at all). So the send button takes it as the send starts, and only then: a guest who
+  // moves it elsewhere while the send runs is left alone.
+  useLayoutEffect(() => {
+    if (busy) submit.current?.focus()
+  }, [busy, submit])
 
   useEffect(() => {
     if (!focus) return
@@ -100,7 +109,7 @@ export function TicketFields({ testIdPrefix, files, doc, focus, problem, ...prop
 
   return (
     // `inert`, not read-only: the files field has no such mode.
-    <div ref={root} className="flex flex-col gap-4" inert={props.busy} onClickCapture={noteRemoval}>
+    <div ref={root} className="flex flex-col gap-4" inert={busy} onClickCapture={noteRemoval}>
       <Field label={t.title} required error={problem === 'title' ? t.titleRequired : undefined}>
         {(control) => (
           <input

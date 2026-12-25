@@ -83,6 +83,17 @@ describe('signing in again over a form', () => {
     expect(document.activeElement).toBe(button('Send ticket'))
   })
 
+  it('gives the focus back to the sender every time it is closed, not only the first', async () => {
+    const { user } = await endedOverForm()
+    await user.keyboard('{Escape}')
+    expect(document.activeElement).toBe(button('Send ticket'))
+    // The second opener is the warning's own button, which is gone while the dialog is open.
+    await user.click(button(t.session.signInAgain))
+    await dialog()
+    await user.keyboard('{Escape}')
+    expect(document.activeElement).toBe(button('Send ticket'))
+  })
+
   it('cannot be closed while the code is being checked', async () => {
     const { user, api } = await endedOverForm()
     const answer = deferred()
