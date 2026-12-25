@@ -2,7 +2,7 @@
 spec: 20261221
 feature: 20261221-service-desk-portal
 generated: 2026-12-23
-synced: 2026-12-23
+synced: 2026-12-25
 ---
 
 # Tasks: Service desk portal — guests sign in, see their desk and open tickets
@@ -159,6 +159,12 @@ not start); to projects-api, `ACTIVITIES_INTERNAL_URL`, `DESK_PORTAL_URL`, `DESK
 - [x] T35: [BE] projects-api: at most 3 writes of one guest at the same time (R-S1, security finding F1) — refs: AC-5.1, AC-5.5, AC-5.6 — deps: T12
   - touch: `projects-api/src/lib/rateLimiter.ts`, `projects-api/src/lib/rateLimiter.test.ts`, `projects-api/src/desk/portal/gate.ts`, `projects-api/src/desk/portal/writes.routes.ts`, `projects-api/src/desk/portal/portal.limits.test.ts`, `projects-api/README.md`, `scripts/check-single-replica.ts`
   - done when: the plan's row "Writes at the same time (R-S1)" passes for every write route, and a write route added without the limit fails a test; a measurement on the real activities-api shows how long a colleague's read takes with 100 confirms of one guest at once and with 3; the portal's own flow of one ticket with 10 files meets no 429; typecheck and the full suite green
-- [ ] T25: All gates green, spec status → done — refs: all ACs — deps: T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, T16, T17, T18, T19, T20, T21, T22, T23, T24, T26, T27, T28, T29, T30, T31, T32, T33, T34, T35
+- [ ] T36: [FE] desk-portal: sending a ticket form never loses the focus (QE defect 1) — refs: AC-5.1, AC-5.5 — deps: T20, T21, T31
+  - touch: `desk-portal/src/components/NewTicketForm.tsx`, `desk-portal/src/components/EditTicketForm.tsx`, `desk-portal/src/components/TicketFields.tsx`, `desk-portal/src/components/SignInAgain.tsx`, `desk-portal/src/components/SignInAgain.test.tsx`, `desk-portal/src/pages/NewTicketPage.test.tsx`, `desk-portal/src/pages/editTicket.test.tsx`, `shell/e2e/desk-portal.spec.ts`, `shell/e2e/helpers/deskPortalFixtures.ts`
+  - done when: in a real browser, for a new ticket and for an edit, sent with Enter in the title, with a click and with the keyboard on the button, the focus is on the submit button while the send runs and after a refusal, and on the field when the server refuses a field; when the session has ended, closing "Your session has ended" with Escape, and signing in again in it, both give the focus back to the submit button; a journey in `desk-portal.spec.ts` fails without the change; `pnpm lint && pnpm build && pnpm test` green
+- [ ] T37: [FE] desk-portal: tests for the decisions QE's mutation run found unheld — refs: AC-5.1, AC-5.5, AC-5.6, AC-4.3 — deps: T20, T21
+  - touch: `desk-portal/src/lib/*.test.ts`, `desk-portal/src/pages/newTicketUploads.test.tsx`
+  - done when: a test fails for each of these when it is broken by hand: which refusals stop the whole upload queue (`uploads.ts` `stopOf`), when a description counts as changed (`editTicket.ts` `plain`, `merged`, `canonical`), and in `saveTicket.ts` the storage-unavailable answer, `already_stored` at the confirm, which failures count as nothing written, and each exit once the form is no longer wanted; `openDownload` opens a web address and nothing else; a mutant left alive is named with the reason it changes nothing; no product code changes; `pnpm lint && pnpm test` green
+- [ ] T25: All gates green, spec status → done — refs: all ACs — deps: T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, T16, T17, T18, T19, T20, T21, T22, T23, T24, T26, T27, T28, T29, T30, T31, T32, T33, T34, T35, T36, T37
   - touch: `specs/20261221-service-desk-portal/*`
   - done when: the relevant full checks pass; QE verdict PASS; security review PASS; eval PASS ≥ 80; `/wellforge:done` passes its gate and sets `status: done`
