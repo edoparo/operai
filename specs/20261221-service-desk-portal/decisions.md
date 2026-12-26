@@ -364,3 +364,10 @@ The user allowed the change of the production templates. They hold references an
 - scope: also repaired a loss QE did not name: "Your session has ended", opened again from the warning and closed, gave the focus to nothing — why: the task asks that closing it gives the focus back — where: `SignInAgain.tsx`
 - default: the focus moves to the submit button in `TicketFields`, beside the `inert` that causes the loss, and only as the send starts
 - known: on a long form sent with Enter from the title, the page may scroll to the button. Safari and screen readers are for a person
+
+## T37 · frontend-dev · 2026-12-26
+- reinterpretation: "which refusals stop the whole upload queue" covers every reason that stops it (limit, storage, expired, closed project), not only the session, desk and ticket ones QE listed — where: `desk-portal/src/lib/uploads.test.ts`
+- reinterpretation: a code block's language or a list's lettering that the guest's own save wrote is not someone else's change — why: design § S7 step 2, and the portal reads a ticket without them — where: `saveTicket.test.ts`
+- assumption: the tests' stand-in for the portal's routes answers as the plan says; no server was run
+- scope: found and not repaired here: a save goes on after **Discard** when a file's removal fails (T38)
+- known: the survivors in the other files of `src/lib` were not looked at one by one
