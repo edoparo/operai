@@ -80,6 +80,7 @@ describe('shell chrome in Italian', () => {
       'Progetti',
       'Carte intestate',
       'Contabilità',
+      'Postforge',
     ])
   })
 })

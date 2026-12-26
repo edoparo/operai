@@ -52,6 +52,7 @@ function remoteFixture(
     letterheads: () => Promise.resolve({ REMOTE_VERSION: '0.1.0' }),
     accounting: () => Promise.resolve({ REMOTE_VERSION: '0.2.0' }),
     hours: () => Promise.resolve({ REMOTE_VERSION: '0.3.2' }),
+    social: () => Promise.resolve({ REMOTE_VERSION: '0.1.0' }),
   }
   return [
     { id: 'estimai', label: 'EstimAI', loader: overrides.estimai ?? defaults.estimai },
@@ -65,6 +66,7 @@ function remoteFixture(
     { id: 'letterheads', label: 'Letterheads', loader: overrides.letterheads ?? defaults.letterheads },
     { id: 'accounting', label: 'Accounting', loader: overrides.accounting ?? defaults.accounting },
     { id: 'hours', label: 'Hours', loader: overrides.hours ?? defaults.hours },
+    { id: 'social', label: 'Postforge', loader: overrides.social ?? defaults.social },
   ]
 }
 

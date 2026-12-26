@@ -46,6 +46,7 @@ import { LETTERHEADS_APP_ID } from "./catalogs/letterheads";
 import { MEETINGS_APP_ID } from "./catalogs/meetings";
 import { PROJECTS_APP_ID } from "./catalogs/projects";
 import { REFUND_APP_ID } from "./catalogs/refund";
+import { SOCIAL_APP_ID } from "./catalogs/social";
 import { entityGrantFor, resolveEffectivePermissions, toRuleConditions } from "./resolver";
 import {
   ACCOUNTING_ROLE_NAME,
@@ -87,7 +88,10 @@ import {
   seedRefundAdminRole,
   seedRefundCatalog,
   seedSettingsAdminGrants,
+  seedSocialCatalog,
+  seedSocialGrants,
   seedSystemRoles,
+  SOCIAL_EDITOR_ROLE_NAME,
   SUITE_APPS,
   SYSTEM_ROLE_NAMES,
 } from "./seed";
@@ -1893,6 +1897,130 @@ describe("seedHoursGrants (specs/20261112-time-tracking — AC-5.2, AC-3.3, AC-4
     const catalog = await getAppCatalog(HOURS_APP_ID);
     expect(catalog.resources.map((r) => r.key).sort()).toEqual(["time-entry", "time-list"]);
     expect((await hoursRules()).map((r) => r.grant)).toEqual(["time-entry:read-all", "time-list:manage"]);
+  });
+});
+
+// ─── specs/20261222-postforge T1 (AC-8.1, AC-8.2) ─────────────────────────────────
+
+describe("seedSocialCatalog (specs/20261222-postforge — AC-8.1)", () => {
+  test("registers the social catalog — social:access, content:manage, account:manage, each unconditioned, idempotent", async () => {
+    await seedSocialCatalog();
+    await seedSocialCatalog();
+    const catalog = await getAppCatalog(SOCIAL_APP_ID);
+    const byResource = new Map(
+      catalog.resources.map((r) => [r.key, r.actions.map((a) => [a.key, a.supportedConditions])]),
+    );
+    expect([...byResource.keys()].sort()).toEqual(["account", "content", "social"]);
+    expect(byResource.get("social")).toEqual([["access", []]]);
+    expect(byResource.get("content")).toEqual([["manage", []]]);
+    expect(byResource.get("account")).toEqual([["manage", []]]);
+  });
+
+  test("social is a declared catalog and in ALL_APP_IDS (admin gets its access), but not a SUITE_APPS entry", () => {
+    expect(DECLARED_CATALOGS.map((c) => c.appId)).toContain(SOCIAL_APP_ID);
+    expect(ALL_APP_IDS).toContain(SOCIAL_APP_ID);
+    expect(SUITE_APPS.some((app) => app.appId === SOCIAL_APP_ID)).toBe(false);
+  });
+});
+
+describe("seedSocialGrants (specs/20261222-postforge — AC-8.2, ledger D12)", () => {
+  const SOCIAL_RESOURCES = [SOCIAL_APP_ID, "content", "account"];
+
+  async function clearSocialGrants() {
+    await db.permissionRule.deleteMany({ where: { resource: { in: SOCIAL_RESOURCES } } });
+  }
+  beforeEach(clearSocialGrants);
+  afterAll(async () => {
+    await clearSocialGrants();
+    await seed();
+  });
+
+  /** Every rule on the social catalog, with the name of the role that holds it, ordered for comparison. */
+  const socialRules = async () => {
+    const rules = await db.permissionRule.findMany({
+      where: { resource: { in: SOCIAL_RESOURCES } },
+      include: { role: { select: { name: true } } },
+      orderBy: [{ resource: "asc" }, { action: "asc" }, { role: { name: "asc" } }],
+    });
+    return rules.map((r) => ({
+      id: r.id,
+      role: r.role.name,
+      grant: `${r.resource}:${r.action}`,
+      conditions: r.conditions,
+      updatedAt: r.updatedAt.getTime(),
+    }));
+  };
+
+  test("seed(): admin holds all three, social-editor holds access + content:manage only, employee none — all unconditioned", async () => {
+    await seed();
+    const rules = await socialRules();
+    expect(rules.map(({ role, grant, conditions }) => ({ role, grant, conditions }))).toEqual([
+      { role: ADMIN_ROLE_NAME, grant: "account:manage", conditions: null },
+      { role: ADMIN_ROLE_NAME, grant: "content:manage", conditions: null },
+      { role: SOCIAL_EDITOR_ROLE_NAME, grant: "content:manage", conditions: null },
+      { role: ADMIN_ROLE_NAME, grant: "social:access", conditions: null },
+      { role: SOCIAL_EDITOR_ROLE_NAME, grant: "social:access", conditions: null },
+    ]);
+    expect(rules.some((r) => r.role === EMPLOYEE_ROLE_NAME)).toBe(false);
+  });
+
+  test("`social-editor` is a system role (AC-8.2)", async () => {
+    await seed();
+    const role = await db.role.findUniqueOrThrow({ where: { name: SOCIAL_EDITOR_ROLE_NAME } });
+    expect(SOCIAL_EDITOR_ROLE_NAME).toBe("social-editor");
+    expect(role.isSystem).toBe(true);
+  });
+
+  test("account:manage is held by admin only (AC-8.2)", async () => {
+    await seed();
+    const holders = (await socialRules()).filter((r) => r.grant === "account:manage").map((r) => r.role);
+    expect(holders).toEqual([ADMIN_ROLE_NAME]);
+  });
+
+  test("a re-run changes nothing: same rows, same ids, none rewritten", async () => {
+    await seed();
+    const first = await socialRules();
+    await seedSocialGrants();
+    await seed();
+    expect(await socialRules()).toEqual(first);
+  });
+
+  test("a re-run keeps a grant an admin added through the roles GUI (it only creates what is absent)", async () => {
+    await seed();
+    const custom = await db.role.create({ data: { name: `social-custom-${RUN_ID}` } });
+    try {
+      await db.permissionRule.create({ data: { roleId: custom.id, resource: "account", action: "manage" } });
+      await seedSocialGrants();
+      const holders = (await socialRules()).filter((r) => r.grant === "account:manage").map((r) => r.role);
+      expect(holders.sort()).toEqual([ADMIN_ROLE_NAME, custom.name].sort());
+    } finally {
+      await db.role.delete({ where: { id: custom.id } });
+    }
+  });
+
+  test("a holder of social-editor resolves access + content:manage and not account:manage; an employee resolves none", async () => {
+    await seed();
+    const editor = await db.user.create({
+      data: { id: `soc-ed-${RUN_ID}`, name: "Editor", email: `soc-ed-${RUN_ID}@seed.test`, emailVerified: true },
+    });
+    const employee = await db.user.create({
+      data: { id: `soc-em-${RUN_ID}`, name: "Employee", email: `soc-em-${RUN_ID}@seed.test`, emailVerified: true },
+    });
+    try {
+      const editorRole = await db.role.findUniqueOrThrow({ where: { name: SOCIAL_EDITOR_ROLE_NAME } });
+      const employeeRole = await db.role.findUniqueOrThrow({ where: { name: EMPLOYEE_ROLE_NAME } });
+      await db.userRole.create({ data: { userId: editor.id, roleId: editorRole.id } });
+      await db.userRole.create({ data: { userId: employee.id, roleId: employeeRole.id } });
+      const pairs = async (userId: string) =>
+        (await Effect.runPromise(resolveEffectivePermissions(userId)))
+          .filter((p) => SOCIAL_RESOURCES.includes(p.resource))
+          .map((p) => `${p.resource}:${p.action}`)
+          .sort();
+      expect(await pairs(editor.id)).toEqual(["content:manage", "social:access"]);
+      expect(await pairs(employee.id)).toEqual([]);
+    } finally {
+      await db.user.deleteMany({ where: { id: { in: [editor.id, employee.id] } } });
+    }
   });
 });
 

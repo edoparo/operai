@@ -92,6 +92,8 @@ export interface RuntimeRemoteConfig {
   accounting?: string
   /** specs/20261112-time-tracking: the Hours remote's remoteEntry.js (one entry, ungated, plus ./version). */
   hours?: string
+  /** specs/20261222-postforge: the Postforge remote's remoteEntry.js (gated `/social/$`, plus ./version). */
+  social?: string
 }
 
 declare global {
@@ -108,7 +110,7 @@ declare global {
 
 /** Shape `@module-federation/runtime`'s `registerRemotes` expects (mirrors vite.config.ts's static remote entries). */
 export interface RuntimeRemoteEntry {
-  name: 'estimai' | 'refund' | 'admin' | 'notify' | 'inventory' | 'crm' | 'meetings' | 'projects' | 'letterheads' | 'accounting' | 'hours'
+  name: 'estimai' | 'refund' | 'admin' | 'notify' | 'inventory' | 'crm' | 'meetings' | 'projects' | 'letterheads' | 'accounting' | 'hours' | 'social'
   entry: string
   type: 'module'
   entryGlobalName: string
@@ -250,6 +252,16 @@ export async function resolveRuntimeRemotes(): Promise<RuntimeRemoteEntry[]> {
       entry: config.hours,
       type: 'module',
       entryGlobalName: 'hours',
+      shareScope: 'default',
+    })
+  }
+
+  if (config.social) {
+    remotes.push({
+      name: 'social',
+      entry: config.social,
+      type: 'module',
+      entryGlobalName: 'social',
       shareScope: 'default',
     })
   }

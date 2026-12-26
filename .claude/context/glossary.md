@@ -303,6 +303,35 @@
 - **Counted member**: an active member of an attached team who holds Projects access; the only
   team members who are **on the project**. _Avoid:_ effective member.
 
+### Postforge (specs/20261222-postforge)
+- **Postforge**: the suite's tool for social accounts and their metrics, at `/social`; its
+  service and permission catalog are called `social`.
+- **Brand**: a label for whose voice a social account speaks (Bytes With Benefits, wellD).
+  Not a legal **entity**. _Avoid:_ entity, company.
+- **Social account**: one profile on one platform (v1: Instagram only) with exactly one brand.
+  _Avoid:_ profile (the Instagram word), channel.
+- **Media**: a published item as the platform reports it (reel, feed post or carousel, story).
+  Not a calendar **content** (spec 20261222-editorial-calendar). _Avoid:_ post (one kind of media).
+- **Snapshot**: one timestamped measurement of a media's metrics or of an account's counters;
+  kept, never overwritten. _Avoid:_ reading, sample.
+- **Sync run**: one pass that reads an account from the platform and records what it found.
+- **Token state**: `connected`, `expiring` (expires within 7 days) or `disconnected`; the only
+  thing about an account's credential that is ever shown.
+- **Tester**: an Instagram account added as a tester of the Meta app; while the app is in
+  development mode only testers can be connected.
+- **Social editor**: the seeded role `social-editor`, holding `social:access` and `content:manage`.
+- **Connect attempt**: one started OAuth connect: a single-use state, valid 10 minutes, bound to
+  the person who started it.
+- **Refused metric**: a metric Instagram refused for an account and product type; remembered so
+  it is not asked again, cleared when the account is reconnected.
+- **Key version**: the number of the encryption key a stored credential is encrypted under.
+- **Tracking window**: the 60 days after publication during which a sync run keeps
+  re-measuring a media; afterwards it keeps its last snapshot. Not the **period**.
+- **Period**: the span (30, 60, 90 or 365 days) a person chooses on the metrics page; it only
+  selects which media are shown and compared, never what a sync reads.
+- **Final measurement**: a story's last snapshot once the story has ended (its insights vanish
+  24 hours after publication).
+
 ## Relationships
 - An **Offer draft** belongs to one deal and starts from one **Offer template**; generating
   it creates an offer whose snapshot holds the draft's answers, and removes the draft.

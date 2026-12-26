@@ -1,0 +1,445 @@
+{
+ "schema": "wellforge-run/v3",
+ "plugin_version": "2.83.0",
+ "run_id": "2026-12-22T16-02-45Z-orchestrate-20261222-postforge",
+ "command": "orchestrate",
+ "feature": "20261222-postforge",
+ "rigor": "production",
+ "rigor_recorded": null,
+ "profile": "full",
+ "risk": "critical",
+ "started": "2026-12-22T16:02:45Z",
+ "finished": "2026-12-26T08:34:23Z",
+ "agents": [
+  {
+   "agent": "product-owner",
+   "task": "spec A (and draft spec B) from ledger",
+   "outcome": "completed"
+  },
+  {
+   "agent": "product-owner",
+   "task": "gate-1 answers, AC-5.3 period, AC-7.6 cases (D17-D23)",
+   "outcome": "completed"
+  },
+  {
+   "agent": "scout",
+   "outcome": "completed"
+  },
+  {
+   "agent": "architect",
+   "task": "plan.md",
+   "outcome": "completed"
+  },
+  {
+   "agent": "architect",
+   "task": "independent plan review (risk critical)",
+   "outcome": "completed"
+  },
+  {
+   "agent": "architect",
+   "task": "plan amendments R-D17..R-D23",
+   "outcome": "completed"
+  },
+  {
+   "agent": "adr-writer",
+   "task": "R1-R5 (five 20261222 ADRs)",
+   "outcome": "completed"
+  },
+  {
+   "agent": "designer",
+   "task": "design.md",
+   "outcome": "completed"
+  },
+  {
+   "agent": "backend-dev",
+   "tasks": [
+    "T1..T13"
+   ],
+   "outcome": "completed"
+  },
+  {
+   "agent": "frontend-dev",
+   "tasks": [
+    "T14..T19"
+   ],
+   "outcome": "completed"
+  },
+  {
+   "agent": "quality-engineer",
+   "tasks": [
+    "T20"
+   ],
+   "outcome": "completed",
+   "note": "e2e specs, 3 passes (env faults)"
+  },
+  {
+   "agent": "owasp-reviewer",
+   "outcome": "PASS",
+   "revision": "a0ae8038",
+   "note": "PASS WITH NOTES, 3 low"
+  },
+  {
+   "agent": "quality-engineer",
+   "outcome": "FAIL",
+   "note": "pass 1: D1-D5"
+  },
+  {
+   "agent": "frontend-dev",
+   "task": "fix round 1 (D1, D2, D4, D5)",
+   "outcome": "completed"
+  },
+  {
+   "agent": "devops",
+   "task": "fix round 1 (D3 .betterleaksignore)",
+   "outcome": "completed"
+  },
+  {
+   "agent": "owasp-reviewer",
+   "outcome": "PASS",
+   "revision": "d8e7577f"
+  },
+  {
+   "agent": "quality-engineer",
+   "outcome": "FAIL",
+   "note": "pass 2: D6, missed by pass 1"
+  },
+  {
+   "agent": "frontend-dev",
+   "task": "fix round 2 (D6)",
+   "outcome": "completed"
+  },
+  {
+   "agent": "owasp-reviewer",
+   "outcome": "PASS",
+   "revision": "d2fd5540"
+  },
+  {
+   "agent": "quality-engineer",
+   "outcome": "PASS",
+   "revision": "d2fd5540",
+   "note": "pass 3, full sweep"
+  },
+  {
+   "agent": "evaluator",
+   "outcome": "FAIL",
+   "score": 75.2,
+   "revision": "f0feb706"
+  },
+  {
+   "agent": "architect",
+   "task": "plan R-E1, R-E2",
+   "outcome": "completed"
+  },
+  {
+   "agent": "backend-dev",
+   "task": "R-E1 test (D29)",
+   "outcome": "completed"
+  },
+  {
+   "agent": "frontend-dev",
+   "task": "eval round tests (D29)",
+   "outcome": "completed"
+  },
+  {
+   "agent": "owasp-reviewer",
+   "outcome": "PASS",
+   "revision": "40a178e8"
+  },
+  {
+   "agent": "quality-engineer",
+   "outcome": "PASS",
+   "revision": "cd7be598",
+   "note": "pass 4"
+  },
+  {
+   "agent": "owasp-reviewer",
+   "outcome": "PASS",
+   "revision": "6676c7ed"
+  },
+  {
+   "agent": "evaluator",
+   "outcome": "FAIL",
+   "score": 78.4,
+   "revision": "6676c7ed"
+  },
+  {
+   "agent": "backend-dev",
+   "task": "D30 boundary tests",
+   "outcome": "completed",
+   "commits": [
+    "decefaad"
+   ]
+  },
+  {
+   "agent": "frontend-dev",
+   "task": "D30 survivor triage and showNew fix",
+   "outcome": "completed",
+   "commits": [
+    "005a557b",
+    "f1542061",
+    "8d6dbdaf"
+   ]
+  },
+  {
+   "agent": "owasp-reviewer",
+   "outcome": "PASS",
+   "revision": "eacb475f"
+  },
+  {
+   "agent": "quality-engineer",
+   "outcome": "PASS",
+   "revision": "4bf72e52",
+   "note": "pass 5, scope full"
+  },
+  {
+   "agent": "owasp-reviewer",
+   "outcome": "PASS",
+   "revision": "7bb56793"
+  },
+  {
+   "agent": "evaluator",
+   "outcome": "FAIL",
+   "score": 78.4,
+   "revision": "7bb56793"
+  },
+  {
+   "agent": "frontend-dev",
+   "task": "D31 package-wide survivor list",
+   "outcome": "completed",
+   "commits": [
+    "e6516a33"
+   ]
+  },
+  {
+   "agent": "owasp-reviewer",
+   "outcome": "PASS",
+   "revision": "3a823f7a"
+  },
+  {
+   "agent": "quality-engineer",
+   "outcome": "PASS",
+   "revision": "3a823f7a",
+   "note": "pass 6, scope full, package mutation 94.18 %, 0 unmatched survivors"
+  },
+  {
+   "agent": "evaluator",
+   "outcome": "PASS",
+   "score": 81.6,
+   "revision": "43e280b5"
+  },
+  {
+   "agent": "owasp-reviewer",
+   "outcome": "PASS",
+   "revision": "d9e045a7"
+  },
+  {
+   "agent": "owasp-reviewer",
+   "outcome": "PASS",
+   "revision": "afad8924",
+   "note": "person's commit of social-api direnv file; not read, betterleaks clean, outside the image"
+  },
+  {
+   "agent": "quality-engineer",
+   "outcome": "PASS",
+   "revision": "afad8924",
+   "note": "pass 7, scope full, mutation reused (no source/test change)"
+  },
+  {
+   "agent": "evaluator",
+   "outcome": "PASS",
+   "score": 81.6,
+   "revision": "7c3aae2b"
+  }
+ ],
+ "drift_events": [
+  {
+   "agent": "product-owner",
+   "artifact": "spec.md",
+   "summary": "split into spec A (accounts and metrics) and draft spec B (calendar), at gate 1",
+   "resolved": true
+  },
+  {
+   "agent": "designer",
+   "artifact": "spec.md",
+   "summary": "period choice AC-7.12; AC-2.4, 5.3, 5.4, 7.6 amended; gate 1 re-opened (D17-D20)",
+   "resolved": true
+  },
+  {
+   "agent": "architect",
+   "artifact": "plan.md",
+   "summary": "R-D17..R-D23 after design questions",
+   "resolved": true
+  },
+  {
+   "agent": "backend-dev",
+   "artifact": "plan.md",
+   "summary": "R-I1..R-I3 implementation drift accepted (D24)",
+   "resolved": true
+  },
+  {
+   "agent": "quality-engineer",
+   "artifact": "plan.md",
+   "summary": "e2e seam for the authorize URL (D25)",
+   "resolved": true
+  },
+  {
+   "agent": "evaluator",
+   "artifact": "plan.md",
+   "summary": "R-E1 scope_missing for either scope, R-E2 thumbnail re-read rule (D29)",
+   "resolved": true
+  }
+ ],
+ "collision_events": [],
+ "env_faults": [
+  {
+   "agent": "quality-engineer",
+   "class": "secret env",
+   "detail": "social-api env files absent; a hook blocks agents from writing them",
+   "resolved_by": "person created them and restarted mise run dev"
+  },
+  {
+   "agent": "quality-engineer",
+   "class": "seed",
+   "detail": "auth dev DB lacked the social catalog",
+   "resolved_by": "orchestrator ran the idempotent auth seed"
+  },
+  {
+   "agent": "quality-engineer",
+   "class": "secret env",
+   "detail": "AUTH_* placeholders, then INSTAGRAM_* and SOCIAL_S3_* missing in social-api env",
+   "resolved_by": "person fixed them and restarted"
+  },
+  {
+   "agent": "quality-engineer",
+   "class": "stale process",
+   "detail": "fake Instagram on 4999 running old code",
+   "resolved_by": "person restarted it"
+  },
+  {
+   "agent": "quality-engineer",
+   "class": "port",
+   "detail": "5188 held by the orchestrator's social-ui dev server; mise run dev's social-ui could not bind",
+   "resolved_by": "kept the orchestrator's server"
+  },
+  {
+   "agent": "quality-engineer",
+   "class": "shared dev tree",
+   "detail": "Stryker --install in the dev tree broke the 5188 dev server (pass 1)",
+   "resolved_by": "touched vite.config.ts; later briefs forbid --install in dev trees"
+  },
+  {
+   "agent": "quality-engineer",
+   "class": "other tools' dev DB",
+   "detail": "whole-suite e2e: 44 failures outside Postforge (crm/inventory migrations, MEETINGS_CALENDAR, scopes, rate limits)",
+   "resolved_by": "recorded, not Postforge's"
+  },
+  {
+   "agent": "quality-engineer",
+   "class": "load",
+   "detail": "e2e global setup ECONNRESET while Stryker held 8 workers",
+   "resolved_by": "re-ran, 18/18"
+  },
+  {
+   "agent": "quality-engineer",
+   "class": "timing",
+   "detail": "social-metrics.spec.ts:329 read lastRun; a scheduled tick 3 s after Sync now became lastRun (1 of 18 on first run)",
+   "resolved_by": "re-ran 18/18; test fragility recorded as follow-up"
+  }
+ ],
+ "verdicts": {
+  "qe": "PASS",
+  "security": "PASS",
+  "eval": "PASS"
+ },
+ "fix_rounds": {
+  "used": 2,
+  "cap": 2,
+  "extensions": [
+   {
+    "round": 3,
+    "granted": "2026-12-24",
+    "ledger": "D29",
+    "defects": [
+     "scope_missing for either scope",
+     "thumbnail rule plan vs design",
+     "social-api mutation evidence",
+     "social-ui survivors"
+    ]
+   },
+   {
+    "round": 4,
+    "granted": "2026-12-24",
+    "ledger": "D30",
+    "defects": [
+     "AC-2.13 and AC-4.12 boundary survivors",
+     "176 untriaged social-ui survivors"
+    ]
+   },
+   {
+    "round": 5,
+    "granted": "2026-12-25",
+    "ledger": "D31",
+    "defects": [
+     "AccountsDialogsHost.tsx:43 AC-1.2",
+     "InstagramButton.tsx:5 AC-2.9",
+     "21 unmatched package-wide survivors"
+    ]
+   }
+  ]
+ },
+ "revisions": {
+  "qe": "afad892437d4e6d874cae17f43bd0919820b69e6",
+  "security": "afad892437d4e6d874cae17f43bd0919820b69e6",
+  "eval": "7c3aae2b4c18cba962badc7f522e0c6ceda9beca"
+ },
+ "evidence": {
+  "qe": {
+   "revision": "afad892437d4e6d874cae17f43bd0919820b69e6",
+   "environment": "2.83.0",
+   "policy": "evidence-v1",
+   "scope": "full"
+  },
+  "security": {
+   "revision": "afad892437d4e6d874cae17f43bd0919820b69e6",
+   "environment": "2.83.0",
+   "policy": "evidence-v1",
+   "scope": "full"
+  }
+ },
+ "security": {
+  "matched_rules": [
+   "production: every batch"
+  ],
+  "dispatched": true,
+  "notes": [
+   "hono 4.13.16 Lambda-adapter advisory (adapter unused)",
+   "OAuth code/state in the return URL query may reach access logs",
+   "Prisma log level error could echo ciphertext"
+  ]
+ },
+ "e2e": {
+  "shell_e2e_full_runs": {
+   "used": 1,
+   "cap": 3
+  },
+  "postforge_journeys": "18/18"
+ },
+ "result": "completed",
+ "notes": [
+  "Interim trace written before the D31 eval, finalised after the re-verification at afad8924 (the person's commit of the social-api direnv file made the earlier verdicts stale).",
+  "Secret scan and SAST verified locally (D27, D28); no CI run.",
+  "T-live (the real Instagram probe) is the person's, outside the done gate.",
+  "Non-blocking eval findings: accountsApi.ts:15/mediaApi.ts:25 accepted reason misses an undefined (204) body; router.tsx:62-63 AC-2.8 comment overstated; equivalences pinned to router-core 1.171.14 and two identical strings; carried design copy and code nits.",
+  "Follow-up: social-metrics.spec.ts AC-4.12 journey should assert the run its click started, not lastRun."
+ ],
+ "tokens": null,
+ "cost_usd": null,
+ "terse": false,
+ "control_run_id": null,
+ "eval": {
+  "score": 81.6,
+  "pass_score": 80,
+  "rubric": "default-v4",
+  "revision": "7c3aae2b4c18cba962badc7f522e0c6ceda9beca"
+ }
+}

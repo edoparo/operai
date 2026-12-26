@@ -129,6 +129,15 @@
  *      only, unconditioned. `hours` is registered once, here, never through
  *      `SUITE_APPS`, and is NOT in `ALL_APP_IDS` (it has no `access` to grant).
  *
+ *  15. {@link seedSocialCatalog} + {@link seedSocialGrants}
+ *      (specs/20261222-postforge — AC-8.1, AC-8.2; ledger D12) — register the
+ *      Postforge catalog (`catalogs/social.ts`: `social:access`, `content:manage`,
+ *      `account:manage`, all unconditioned) and attach its grants (`admin` all
+ *      three; the new `social-editor` system role `social:access` +
+ *      `content:manage`; nobody else, `employee` included). `social` is registered
+ *      once, here, never through `SUITE_APPS`; it IS in `ALL_APP_IDS`, which is
+ *      where `admin`'s `social:access` comes from.
+ *
  * A further, per-user concern — assigning the baseline `employee` role (and
  * `admin` for the configured bootstrap email) to every newly created user —
  * is NOT part of this deploy-time seed: it happens once per user, in
@@ -152,6 +161,7 @@ import { LETTERHEADS_APP_ID, LETTERHEADS_CATALOG } from "./catalogs/letterheads"
 import { MEETINGS_APP_ID, MEETINGS_CATALOG } from "./catalogs/meetings";
 import { PROJECTS_APP_ID, PROJECTS_CATALOG } from "./catalogs/projects";
 import { REFUND_APP_ID, REFUND_CATALOG } from "./catalogs/refund";
+import { SOCIAL_APP_ID, SOCIAL_CATALOG } from "./catalogs/social";
 
 export const EMPLOYEE_ROLE_NAME = "employee";
 export const ACCOUNTING_ROLE_NAME = "accounting";
@@ -163,6 +173,8 @@ export const CRM_TECHNICAL_ROLE_NAME = "crm-technical";
 export const PROJECT_MANAGER_ROLE_NAME = "project-manager";
 /** System role (specs/20261103-projects-handoff): receives a won deal's purchase order and picks its project manager. */
 export const OPS_MANAGER_ROLE_NAME = "ops-manager";
+/** System role (specs/20261222-postforge, D12): works in Postforge — `social:access` + `content:manage`, never `account:manage`. */
+export const SOCIAL_EDITOR_ROLE_NAME = "social-editor";
 
 /** The four seed system roles (AC-6.2). Order is insignificant; upserts run sequentially for deterministic logging. */
 export const SYSTEM_ROLE_NAMES = [
@@ -327,6 +339,15 @@ export async function seedHoursCatalog(): Promise<void> {
 }
 
 /**
+ * Registers the Postforge catalog (specs/20261222-postforge — AC-8.1): `social:access`,
+ * `content:manage` and `account:manage`, each unconditioned. Idempotent (full-replace
+ * upsert keyed by `appId`). `social` is registered ONLY here, never via `SUITE_APPS`.
+ */
+export async function seedSocialCatalog(): Promise<void> {
+  await upsertAppCatalog(SOCIAL_CATALOG);
+}
+
+/**
  * Every catalog a suite app declares itself (everything registered by a
  * `seed<App>Catalog` above; the access-only {@link SUITE_APPS} are separate).
  * `catalogs/uniqueResourceKeys.test.ts` checks no two of them share a resource
@@ -343,6 +364,7 @@ export const DECLARED_CATALOGS: readonly AppCatalogInput[] = [
   ADMIN_CATALOG,
   ACCOUNTING_CATALOG,
   HOURS_CATALOG,
+  SOCIAL_CATALOG,
 ];
 
 /**
@@ -360,6 +382,7 @@ export const ALL_APP_IDS: readonly string[] = [
   PROJECTS_APP_ID,
   LETTERHEADS_APP_ID,
   ADMIN_APP_ID,
+  SOCIAL_APP_ID,
   ...SUITE_APPS.map((a) => a.appId),
 ];
 
@@ -967,6 +990,43 @@ export async function seedHoursGrants(): Promise<void> {
 }
 
 /**
+ * Seeds the Postforge role grants (specs/20261222-postforge — AC-8.2, ledger D12):
+ *
+ *   - `admin` — `content:manage` and `account:manage`, UNCONDITIONED. Its
+ *     `social:access` comes from {@link seedAdminRoleGrants} (`ALL_APP_IDS`).
+ *   - `social-editor` — a system role (created here, like `ops-manager`) holding
+ *     `social:access` and `content:manage`, and NOT `account:manage`: connecting,
+ *     reconnecting and disconnecting an account is `admin` only.
+ *   - nothing else: not `employee`. An administrator grants the permissions to
+ *     another role in the Admin tool, where they are accepted as unconditioned rules.
+ *
+ * Idempotent and non-destructive, through {@link ensureGrant}, exactly like
+ * {@link seedHoursGrants}: it creates only what is absent, so a re-seed at every
+ * deploy neither duplicates a row nor undoes an admin's later edit.
+ */
+export async function seedSocialGrants(): Promise<void> {
+  const adminRole = await db.role.upsert({
+    where: { name: ADMIN_ROLE_NAME },
+    update: {},
+    create: { name: ADMIN_ROLE_NAME, isSystem: true },
+  });
+  await ensureGrant(adminRole.id, "content", "manage");
+  await ensureGrant(adminRole.id, "account", "manage");
+
+  const editorRole = await db.role.upsert({
+    where: { name: SOCIAL_EDITOR_ROLE_NAME },
+    update: {},
+    create: {
+      name: SOCIAL_EDITOR_ROLE_NAME,
+      description: "Social editor — works in Postforge: reads the metrics and manages content, never the connected accounts",
+      isSystem: true,
+    },
+  });
+  await ensureGrant(editorRole.id, SOCIAL_APP_ID, "access");
+  await ensureGrant(editorRole.id, "content", "manage");
+}
+
+/**
  * Grants the `admin` role `access` to every suite app (US-7). WITHOUT this the
  * seed leaves `admin` with zero permission rules, so even the bootstrap admin
  * resolves to `apps: []` and is stranded on the shell's `/no-access` screen —
@@ -1121,6 +1181,7 @@ export async function seed(): Promise<void> {
   await seedAdminCatalog();
   await seedAccountingCatalog();
   await seedHoursCatalog();
+  await seedSocialCatalog();
   await seedAdminRoleGrants();
   await seedAccountingRoleGrants();
   await seedRefundAdminRole();
@@ -1136,6 +1197,7 @@ export async function seed(): Promise<void> {
   await seedLegalEntityGrants();
   await seedAccountingGrants();
   await seedHoursGrants();
+  await seedSocialGrants();
   await ensureBootstrapAdmin();
 }
 
@@ -1219,7 +1281,8 @@ if (import.meta.main) {
           "+ letterheads catalog + letterheads grants " +
           "+ admin catalog + legal-entity grants " +
           "+ accounting catalog + accounting grants " +
-          "+ hours catalog + hours grants + bootstrap admin",
+          "+ hours catalog + hours grants " +
+          "+ social catalog + social grants + bootstrap admin",
       );
       process.exit(0);
     })

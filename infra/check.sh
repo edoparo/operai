@@ -38,6 +38,9 @@
 # anonymous 401 on a user route (GET /time-entries), remoteEntry.js + CORS, the three CSP pins — and
 # meetings-api's service-credential route GET /system/meetings/hosts answering 401 to a call with no
 # credential (404 = a build older than specs/20261112-time-tracking T9). Override HOURS_API_URL / HOURS_URL (ASSUMED hostnames).
+# specs/20261222-postforge adds social-api / social-ui (Postforge, gated by `social:access`): healthy, an anonymous 401 on a user route
+# (GET /v1/me), remoteEntry.js + CORS and the three CSP pins (script-src and connect-src for the remote, connect-src for the API). It probes no
+# Instagram endpoint and needs no Meta credential. Override SOCIAL_API_URL / SOCIAL_URL (ASSUMED hostnames).
 # Also probes
 # notify-api's two internal endpoints (specs/20260713-user-invitations, specs/20261013-notify-service-credentials) — see § 2b below:
 # neither accepts the retired X-Internal-Token header and neither answers an
@@ -105,6 +108,12 @@ ACCOUNTING_API_URL="${ACCOUNTING_API_URL:-https://accounting-api.operai.welld.io
 # below fail by design. Override both if the real domains differ.
 HOURS_API_URL="${HOURS_API_URL:-https://hours-api.operai.welld.io}"
 HOURS_URL="${HOURS_URL:-https://hours.operai.welld.io}"
+
+# ASSUMED hostnames (specs/20261222-postforge): the ones shell/vercel.json's CSP names. They do NOT resolve until the Railway service, its custom
+# domain, the Vercel project and DNS exist (infra/README.md § Postforge release runbook) — until then the social checks below fail by design.
+# Override both if the real domains differ.
+SOCIAL_API_URL="${SOCIAL_API_URL:-https://social-api.operai.welld.io}"
+SOCIAL_URL="${SOCIAL_URL:-https://social.operai.welld.io}"
 PREREQS_ONLY=false; [[ "${1:-}" == "--prereqs" ]] && PREREQS_ONLY=true
 
 PASS=0; FAIL=0
@@ -248,6 +257,13 @@ MSH="$(code "$MEETINGS_API_URL/system/meetings/hosts")"
 HRC="$(code "$HOURS_API_URL/time-entries")"
 [[ "$HRC" == 401 ]] && pass "hours-api rejects an anonymous request on a gated route (401)" || fail "hours-api GET /time-entries without a token did not return 401 (got HTTP ${HRC:-?}) — the JWT gate may be missing or the service not deployed"
 
+# social-api (specs/20261222-postforge): same contract — healthy (the DB connection gates the status code) and the JWT gate live on every
+# route but /health, with no credential at all. The tool is gated by `social:access`, which is asked of auth on every request and so cannot be
+# probed without a person's token: the anonymous 401 is the check. ASSUMED hostname until DNS exists — see SOCIAL_API_URL above.
+[[ "$(code "$SOCIAL_API_URL/health")" == 200 ]] && pass "social-api /health 200 ($SOCIAL_API_URL)" || fail "social-api /health not 200 ($SOCIAL_API_URL) — ASSUMED hostname until DNS exists (specs/20261222-postforge); a failed startup check (SOCIAL_TOKEN_KEYS, the bucket's residency) keeps it down: read its deploy log"
+SOC="$(code "$SOCIAL_API_URL/v1/me")"
+[[ "$SOC" == 401 ]] && pass "social-api rejects an anonymous request on a gated route (401)" || fail "social-api GET /v1/me without a token did not return 401 (got HTTP ${SOC:-?}) — the JWT gate may be missing or the service not deployed"
+
 # JWKS: the resource-server verification key. MUST be /auth/jwks (better-auth's
 # rotating DB keypair), NOT /.well-known/jwks.json (orphaned env key).
 # estimai-api, notify-api, and refund-api all verify against this same endpoint.
@@ -300,7 +316,7 @@ done
 # ─── 3. Frontends (Vercel) ────────────────────────────────────────────────────
 head "Frontends (Vercel)"
 [[ "$(code "$SHELL_URL/")" == 200 ]] && pass "shell 200 ($SHELL_URL) — the entry point" || fail "shell not 200 ($SHELL_URL)"
-for pair in "estimai-ui:$ESTIMAI_URL" "refund-ui:$REFUND_URL" "admin-ui:$ADMIN_URL" "notify-ui:$NOTIFY_URL" "inventory-ui:$INVENTORY_URL" "crm-ui:$CRM_URL" "meetings-ui:$MEETINGS_URL" "projects-ui:$PROJECTS_URL" "hours-ui:$HOURS_URL"; do
+for pair in "estimai-ui:$ESTIMAI_URL" "refund-ui:$REFUND_URL" "admin-ui:$ADMIN_URL" "notify-ui:$NOTIFY_URL" "inventory-ui:$INVENTORY_URL" "crm-ui:$CRM_URL" "meetings-ui:$MEETINGS_URL" "projects-ui:$PROJECTS_URL" "hours-ui:$HOURS_URL" "social-ui:$SOCIAL_URL"; do
   name="${pair%%:*}"; url="${pair#*:}"
   re="$(hdrs "$url/remoteEntry.js")"
   if echo "$re" | grep -qiE '^HTTP.* 200'; then
@@ -450,6 +466,23 @@ if [[ -n "$CSP" ]]; then
     pass "  CSP connect-src includes $HOURS_URL (hours-ui remote chunks — specs/20261112-time-tracking)"
   else
     fail "  CSP connect-src is MISSING $HOURS_URL (specs/20261112-time-tracking)"
+  fi
+  # specs/20261222-postforge — the same three pins for social-api and social-ui. No Meta host is ever listed: the browser never contacts Instagram for data
+  # (only the authorize page, by the person's own top-level navigation), and thumbnails come from the bucket host the CSP already names.
+  if [[ -n "$CONNECT_SRC" ]] && echo "$CONNECT_SRC" | grep -q "$SOCIAL_API_URL"; then
+    pass "  CSP connect-src includes $SOCIAL_API_URL (social-api origin — specs/20261222-postforge)"
+  else
+    fail "  CSP connect-src is MISSING $SOCIAL_API_URL — Postforge's API calls (Metrics, Accounts, Connect) will be blocked (specs/20261222-postforge)"
+  fi
+  if [[ -n "$SCRIPT_SRC" ]] && echo "$SCRIPT_SRC" | grep -q "$SOCIAL_URL"; then
+    pass "  CSP script-src includes $SOCIAL_URL (social-ui remote — specs/20261222-postforge)"
+  else
+    fail "  CSP script-src is MISSING $SOCIAL_URL — the shell cannot load social-ui's remoteEntry.js (specs/20261222-postforge)"
+  fi
+  if [[ -n "$CONNECT_SRC" ]] && echo "$CONNECT_SRC" | grep -q "$SOCIAL_URL"; then
+    pass "  CSP connect-src includes $SOCIAL_URL (social-ui remote chunks — specs/20261222-postforge)"
+  else
+    fail "  CSP connect-src is MISSING $SOCIAL_URL (specs/20261222-postforge)"
   fi
 
   # ADR 20260716-eu-object-storage-refund-attachments — receipt uploads POST DIRECTLY to the object-storage bucket, not

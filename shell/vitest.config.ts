@@ -68,6 +68,9 @@ export default defineConfig({
       'accounting/version': fileURLToPath(
         new URL('./src/federation/__stubs__/accountingVersion.ts', import.meta.url),
       ),
+      // specs/20261222-postforge: the social remote's tool entry and version.
+      'social/App': fileURLToPath(new URL('./src/federation/__stubs__/socialApp.tsx', import.meta.url)),
+      'social/version': fileURLToPath(new URL('./src/federation/__stubs__/socialVersion.ts', import.meta.url)),
       // specs/20261112-time-tracking: the hours remote's one entry (ungated) and its version.
       'hours/App': fileURLToPath(new URL('./src/federation/__stubs__/hoursApp.tsx', import.meta.url)),
       'hours/version': fileURLToPath(new URL('./src/federation/__stubs__/hoursVersion.ts', import.meta.url)),

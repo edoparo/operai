@@ -25,6 +25,7 @@ export type ToolId =
   | 'projects'
   | 'letterheads'
   | 'accounting'
+  | 'social'
 
 export interface SuiteTool {
   id: ToolId
@@ -71,6 +72,9 @@ export const TOOLS: readonly SuiteTool[] = [
   // `/authz/me`'s `apps` carries; `apps ∋ accounting` is DERIVED there from `accounting:read` or `accounting:manage` covering at
   // least one entity (ADR 20261117-an-app-is-reachable-… amendment A6), so there is no `accounting:access` permission.
   { id: 'accounting', label: strings.tools.accounting, to: '/accounting' },
+  // specs/20261222-postforge (AC-8.3): a gated tool, shown to holders of `social:access`. The id is the auth catalog's app id
+  // (what `/authz/me`'s `apps` carries); the remote is `social-ui`, whose OAuth return lands inside the same `/social/$` splat.
+  { id: 'social', label: strings.tools.social, to: '/social' },
 ]
 
 /**

@@ -44,6 +44,9 @@ export const SERVICES = {
   // specs/20261112-time-tracking: time entries, categories and work types (ADR 20261112-hours-api-time-entries-own-service-hours-catalog). Its UI is the
   // ungated hours remote below (ADR 20261112-hours-ui-ungated-remote).
   "hours-api": { platform: "railway", kind: "backend" },
+  // specs/20261222-postforge: brands, social accounts (Instagram first), the encrypted Instagram credential and the metrics read model (ADRs 20261222-*). A JWKS
+  // resource server that calls no other Operai service but auth, holds no service client and sends no notification. Its UI is the gated social remote below.
+  "social-api": { platform: "railway", kind: "backend" },
   shell: { platform: "vercel", kind: "frontend" },
   "estimai-ui": { platform: "vercel", kind: "frontend" },
   "refund-ui": { platform: "vercel", kind: "frontend" },
@@ -58,6 +61,8 @@ export const SERVICES = {
   // specs/20261119-accounting: the Accounting remote, reached through the shell.
   "accounting-ui": { platform: "vercel", kind: "frontend" },
   "hours-ui": { platform: "vercel", kind: "frontend" },
+  // specs/20261222-postforge: the Postforge remote (`/social`), reached through the shell.
+  "social-ui": { platform: "vercel", kind: "frontend" },
 } as const satisfies Record<string, ServiceDef>;
 
 export type ServiceName = keyof typeof SERVICES;
@@ -91,6 +96,8 @@ export const ORIGINS: Record<string, Partial<Record<ServiceName, string | null>>
     "accounting-ui": "https://accounting.operai.welld.io",
     // ASSUMED (infra/provision-tool.sh derives <tool>.operai.welld.io, specs/20261112-time-tracking) — confirm once the Vercel project exists.
     "hours-ui": "https://hours.operai.welld.io",
+    // ASSUMED (infra/provision-tool.sh derives <tool>.operai.welld.io, specs/20261222-postforge; the host shell/vercel.json's CSP names) — confirm once the Vercel project exists.
+    "social-ui": "https://social.operai.welld.io",
   },
   preview: {
     // Vercel preview URLs are per-deploy; usually validated via the live-diff
@@ -109,12 +116,13 @@ export const ORIGINS: Record<string, Partial<Record<ServiceName, string | null>>
     "letterheads-ui": "http://localhost:5182",
     "accounting-ui": "http://localhost:5183",
     "hours-ui": "http://localhost:5184",
+    "social-ui": "http://localhost:5188",
   },
 };
 
 /** Vars that MUST hold a byte-for-byte identical value across the listed services. */
 export const SHARED_VARS: ReadonlyArray<{ name: string; services: ServiceName[] }> = [
-  { name: "AUTH_AUDIENCE", services: ["auth", "estimai-api", "notify-api", "refund-api", "inventory-api", "crm-api", "meetings-api", "projects-api", "activities-api", "letterhead-api", "accounting-api", "hours-api"] },
+  { name: "AUTH_AUDIENCE", services: ["auth", "estimai-api", "notify-api", "refund-api", "inventory-api", "crm-api", "meetings-api", "projects-api", "activities-api", "letterhead-api", "accounting-api", "hours-api", "social-api"] },
   // The `aud` auth stamps on scoped service JWTs and the resource servers that take them verify:
   // notify-api (ADR 20261006-scoped-service-jwt-fourth-notify-caller); crm-api for estimai-api's estimate notices (specs/20261101-crm-sales-flow AC-3.3, ADR 20261105-estimai-closes-the-estimate-crm-follows),
   // meetings-api's host notices (`system:meetings-api`, scope `host-notices.send`, ADR 20261104-meeting-host-contract-resolve-and-notices) and
@@ -174,7 +182,7 @@ export const DISTINCT_VARS: ReadonlyArray<{ a: string; b: string; services: Serv
 export const FORBIDDEN_VARS: ReadonlyArray<{ name: string; services: ServiceName[]; why: string }> = [
   {
     name: "NOTIFY_INTERNAL_TOKEN",
-    services: ["auth", "estimai-api", "notify-api", "refund-api", "inventory-api", "crm-api", "meetings-api", "projects-api", "activities-api", "letterhead-api", "accounting-api", "hours-api"],
+    services: ["auth", "estimai-api", "notify-api", "refund-api", "inventory-api", "crm-api", "meetings-api", "projects-api", "activities-api", "letterhead-api", "accounting-api", "hours-api", "social-api"],
     why: "the shared notify token was retired (specs/20261013-notify-service-credentials, ADR 20261013-all-notify-callers-scoped-credentials-shared-token-retired): every caller uses its own scoped service credential",
   },
   // specs/20261119-accounting (T23, plan § Docs, env contract; ADR 20261119-accounting-reference-data-belongs-to-accounting-api-which-consumers-read-live-with-no-copy-kept-across-requests-copy-by-natural-key-onto-what-they-book-and-refuse-to-act-when-they-cannot-read-it): the monthly exchange rates moved to accounting-api, so the
@@ -319,6 +327,9 @@ export const S3_RESIDENCY: ReadonlyArray<{ service: ServiceName; prefix: string 
   // specs/20261116-letterhead-service AC-3.8: REQUIRED, and letterhead-api exits at startup when it fails
   // (letterhead-api/api/src/env.rs, a port of crm-api's s3Residency.ts): logos and backgrounds live in its own EU bucket.
   { service: "letterhead-api", prefix: "LETTERHEAD_S3" },
+  // specs/20261222-postforge (ADR 20261222-social-api-copies-a-third-party-cdn-thumbnail-…): thumbnails in social-api's OWN private EU bucket. All five variables
+  // are required in production by its env.ts; the bucket's name and credentials are set by reference to the Railway bucket and stay out of the template.
+  { service: "social-api", prefix: "SOCIAL_S3" },
 ];
 export const EU_AWS_REGIONS: ReadonlyArray<string> = [
   "eu-west-1", "eu-west-2", "eu-west-3", "eu-central-1", "eu-central-2",
@@ -333,7 +344,7 @@ export const ISSUER = {
   authService: "auth" as ServiceName,
   authVar: "BETTER_AUTH_URL",
   issuerVar: "AUTH_ISSUER",
-  resourceServers: ["estimai-api", "notify-api", "refund-api", "inventory-api", "crm-api", "meetings-api", "projects-api", "activities-api", "letterhead-api", "accounting-api", "hours-api"] as ServiceName[],
+  resourceServers: ["estimai-api", "notify-api", "refund-api", "inventory-api", "crm-api", "meetings-api", "projects-api", "activities-api", "letterhead-api", "accounting-api", "hours-api", "social-api"] as ServiceName[],
 };
 
 /**
@@ -385,6 +396,9 @@ export const INTERNAL_URL_VARS: ReadonlyArray<{
   // book ..." as the caller (the forwarded JWT); meetings-api also gets hours-api's own service JWT.
   { name: "AUTH_JWKS_URL", services: ["hours-api"], target: "auth" },
   { name: "AUTH_BASE_URL", services: ["hours-api"], target: "auth" },
+  // specs/20261222-postforge: social-api calls no Operai service but auth (`GET /authz/resolve`, with the caller's own JWT) and verifies tokens against its JWKS.
+  { name: "AUTH_JWKS_URL", services: ["social-api"], target: "auth" },
+  { name: "AUTH_BASE_URL", services: ["social-api"], target: "auth" },
   { name: "PROJECTS_API_URL", services: ["hours-api"], target: "projects-api" },
   { name: "CRM_API_URL", services: ["hours-api"], target: "crm-api" },
   { name: "ACTIVITIES_API_URL", services: ["hours-api"], target: "activities-api" },
@@ -409,6 +423,8 @@ export const PUBLIC_URL_VARS: ReadonlyArray<{ name: string; services: ServiceNam
   { name: "VITE_ACCOUNTING_API_URL", services: ["accounting-ui"] },
   // specs/20261112-time-tracking: hours-api's JWT `iss` (it is also in ISSUER.resourceServers).
   { name: "AUTH_ISSUER", services: ["hours-api"] },
+  // specs/20261222-postforge: social-api's JWT `iss` (it is also in ISSUER.resourceServers).
+  { name: "AUTH_ISSUER", services: ["social-api"] },
 ];
 
 /** Each backend's `ALLOWED_ORIGINS` must include the public origin of these frontends (CORS). */
@@ -436,6 +452,9 @@ export const CORS_REQUIREMENTS: ReadonlyArray<{ backend: ServiceName; mustAllow:
   // hours-ui is a remote reached through the shell (ADR 20260709-suite-frontend-module-federation, ADR 20261112-hours-ui-ungated-remote),
   // its Settings tab with the time lists included since specs/20261112-time-tracking D51 (they left admin-ui).
   { backend: "hours-api", mustAllow: ["shell"] },
+  // social-ui is a remote reached through the shell (ADR 20260709-suite-frontend-module-federation, specs/20261222-postforge), so the browser Origin on its calls is the
+  // shell's. The Instagram redirect URI is a shell route, so its origin must also be in ALLOWED_ORIGINS (social-api's env.ts checks it at start).
+  { backend: "social-api", mustAllow: ["shell"] },
 ];
 
 /**
@@ -564,6 +583,15 @@ export const REQUIRED_KEYS: Partial<Record<ServiceName, string[]>> = {
     "PROJECTS_API_URL", "CRM_API_URL", "ACTIVITIES_API_URL", "MEETINGS_API_URL",
     "SERVICE_CLIENT_ID", "SERVICE_CLIENT_SECRET", "SERVICE_AUDIENCE", "PORT",
   ],
+  // specs/20261222-postforge (AC-3.6, AC-2.9): a JWKS + authorization-enforcing resource server. The list is what social-api/src/lib/env.ts requires at start in every
+  // environment, plus PORT. It holds no service client and no *_INTERNAL_URL (it calls auth only), so there is no SERVICE_CLIENT_* and no SERVICE_AUDIENCE: it serves no
+  // /system route. SOCIAL_TOKEN_KEYS is REQUIRED (the service exits at start naming it). INSTAGRAM_APP_ID / _APP_SECRET / _REDIRECT_URI are all-or-none and deliberately
+  // NOT here: none = Connect is off (AC-2.9), and a reference to a value that does not exist yet would reach env.ts as a malformed one. SOCIAL_INSTAGRAM_MODE and SOCIAL_SYNC
+  // default and are stated by the template. The SOCIAL_S3_* group is required in production by env.ts, checked by S3_RESIDENCY; its bucket name and credentials are set by
+  // reference to the Railway bucket and stay out of the template.
+  "social-api": [
+    "DATABASE_URL", "ALLOWED_ORIGINS", "AUTH_ISSUER", "AUTH_JWKS_URL", "AUTH_BASE_URL", "AUTH_AUDIENCE", "SOCIAL_TOKEN_KEYS", "PORT",
+  ],
 };
 
 /**
@@ -649,6 +677,11 @@ export const SECRET_VARS: ReadonlySet<string> = new Set([
   "MEETINGS_S3_SECRET_ACCESS_KEY",
   "ACTIVITIES_S3_ACCESS_KEY_ID",
   "ACTIVITIES_S3_SECRET_ACCESS_KEY",
+  // specs/20261222-postforge: the credential cipher's keys (AC-3.6), the Meta app's secret and social-api's bucket credentials.
+  "SOCIAL_TOKEN_KEYS",
+  "INSTAGRAM_APP_SECRET",
+  "SOCIAL_S3_ACCESS_KEY_ID",
+  "SOCIAL_S3_SECRET_ACCESS_KEY",
   "LETTERHEAD_S3_ACCESS_KEY_ID",
   "LETTERHEAD_S3_SECRET_ACCESS_KEY",
   "MEETINGS_GCP_SERVICE_ACCOUNT_KEY", // base64 service-account JSON key, carries a private key (specs/20261104-meetings, G-6/G-7)

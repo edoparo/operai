@@ -64,6 +64,7 @@ export const SHARED_COPIES: readonly SharedGroup[] = [
       "activities-api/src/lib/nul.ts",
       "accounting-api/src/lib/nul.ts",
       "hours-api/src/lib/nul.ts",
+      "social-api/src/lib/nul.ts",
     ],
     why: "how a backend recognises the database's refusal of a U+0000 (22021 / 22P05, Prisma P2039 / P2010) so its global error handler answers 400, not 500 (specs/20261126-teams QE D2); a fix to one copy must reach every copy",
   },
@@ -80,6 +81,7 @@ export const SHARED_COPIES: readonly SharedGroup[] = [
       "crm-api/src/lib/s3Residency.ts",
       "meetings-api/src/lib/s3Residency.ts",
       "activities-api/src/lib/s3Residency.ts",
+      "social-api/src/lib/s3Residency.ts",
     ],
     why: "the EU region list and endpoint-host matching of the data-residency guard (ADR 20260716-eu-object-storage-refund-attachments); a fix must reach every bucket-owning service",
   },
@@ -90,6 +92,7 @@ export const SHARED_COPIES: readonly SharedGroup[] = [
       "crm-api/src/lib/s3Residency.ts",
       "meetings-api/src/lib/s3Residency.ts",
       "activities-api/src/lib/s3Residency.ts",
+      "social-api/src/lib/s3Residency.ts",
     ],
     why: "the path-style addressing rule for non-AWS S3 endpoints; a fix must reach every bucket-owning service",
   },
@@ -107,7 +110,7 @@ export const SHARED_COPIES: readonly SharedGroup[] = [
     ],
     why: "the service-JWT guard of every /system route (ADR 20261006-scoped-service-jwt-fourth-notify-caller/0049); a fix to one copy must reach every copy",
   },
-  // meetings-api's, activities-api's and hours-api's problem/logger are whole-file copies of
+  // meetings-api's, activities-api's, hours-api's and social-api's problem/logger are whole-file copies of
   // crm-api's (crm-api is the template).
   {
     name: "problem",
@@ -117,6 +120,7 @@ export const SHARED_COPIES: readonly SharedGroup[] = [
       "activities-api/src/lib/problem.ts",
       "accounting-api/src/lib/problem.ts",
       "hours-api/src/lib/problem.ts",
+      "social-api/src/lib/problem.ts",
     ],
     why: "RFC 7807 Problem JSON helpers; the error shape is a suite contract",
   },
@@ -128,6 +132,7 @@ export const SHARED_COPIES: readonly SharedGroup[] = [
       "activities-api/src/lib/logger.ts",
       "accounting-api/src/lib/logger.ts",
       "hours-api/src/lib/logger.ts",
+      "social-api/src/lib/logger.ts",
     ],
     why: "the request logger; it must keep logging no business data (data residency)",
   },

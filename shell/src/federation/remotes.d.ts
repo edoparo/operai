@@ -218,3 +218,15 @@ declare module 'hours/HostHours' {
 declare module 'hours/version' {
   export const REMOTE_VERSION: string
 }
+
+// specs/20261222-postforge: the `social` remote — `./App` (the gated tool, `/social/*`, the OAuth return included) and `./version`.
+declare module 'social/App' {
+  import type { ComponentType } from 'react'
+
+  const App: ComponentType
+  export default App
+}
+
+declare module 'social/version' {
+  export const REMOTE_VERSION: string
+}

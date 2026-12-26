@@ -55,6 +55,8 @@
  *       (specs/20261110-activities).
  *     • The hours-api origin (VITE_HOURS_API_URL), if defined
  *       (specs/20261112-time-tracking).
+ *     • The social-api origin (VITE_SOCIAL_API_URL), if defined
+ *       (specs/20261222-postforge).
  *   Requests to any other origin proceed unauthenticated — no Authorization
  *   header is sent and credentials are not included cross-origin.
  *
@@ -205,6 +207,12 @@ export const getActivitiesApiBaseUrl = (): string => import.meta.env.VITE_ACTIVI
  * its own. Lazily read, mirrors `getActivitiesApiBaseUrl()`.
  */
 export const getHoursApiBaseUrl = (): string => import.meta.env.VITE_HOURS_API_URL as string
+
+/**
+ * The social-api base URL (`VITE_SOCIAL_API_URL`, specs/20261222-postforge), exposed for the
+ * federated `social` remote, which ships no `VITE_*` env of its own. Lazily read, mirrors `getHoursApiBaseUrl()`.
+ */
+export const getSocialApiBaseUrl = (): string => import.meta.env.VITE_SOCIAL_API_URL as string
 
 /** Clears the in-memory JWT cache. */
 export const clearJwtCache = (): void => {
@@ -375,6 +383,17 @@ const getTrustedOrigins = (): Set<string> => {
   if (hoursUrl) {
     try {
       trusted.add(new URL(hoursUrl).origin)
+    } catch {
+      /* ignore invalid env value */
+    }
+  }
+
+  // specs/20261222-postforge: social-api origin, trusted only when configured (same shape; an unset env never widens the
+  // allowlist, so no Bearer JWT leaves for a social-api nobody configured).
+  const socialUrl = import.meta.env.VITE_SOCIAL_API_URL as string | undefined
+  if (socialUrl) {
+    try {
+      trusted.add(new URL(socialUrl).origin)
     } catch {
       /* ignore invalid env value */
     }

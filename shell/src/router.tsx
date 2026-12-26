@@ -310,6 +310,8 @@ const loadProjectsApp = () => import('projects/App')
 const loadLetterheadsApp = () => import('letterheads/App')
 // specs/20261119-accounting: accounting-ui's gated tool entry (`/accounting/$`).
 const loadAccountingApp = () => import('accounting/App')
+// specs/20261222-postforge: social-ui's gated tool entry (`/social/$`, which also carries the OAuth return `/social/connect/instagram`).
+const loadSocialApp = () => import('social/App')
 // specs/20261112-time-tracking (ADR 20261112-hours-ui-ungated-remote): hours-ui's one entry, ungated (`/hours/$`).
 const loadHoursApp = () => import('hours/App')
 
@@ -467,6 +469,19 @@ const accountingRoute = createRoute({
   component: () => <RemoteMount loader={loadAccountingApp} moduleLabel={strings.tools.accounting} />,
 })
 
+// specs/20261222-postforge (AC-8.3, AC-6.4): Postforge, gated by `apps ∋ social` (`social:access`, `/authz/me`). One splat route
+// serves the whole remote, the OAuth return included: Instagram redirects the top-level page to
+// `/social/connect/instagram?code=…&state=…` (ADR 20261222-a-third-party-account-is-connected-…), and social-ui's own router
+// completes the connection as the signed-in person with their JWT. The route is a child of `shellRoute` like every gated tool,
+// so a signed-out visit goes through the shell's sign-in redirect, which keeps the full href (query included), and a person
+// without `social` is refused here before the remote loads — the code never reaches a remote of someone who may not use it.
+const socialRoute = createRoute({
+  getParentRoute: () => shellRoute,
+  path: '/social/$',
+  beforeLoad: createToolAccessBeforeLoad('social'),
+  component: () => <RemoteMount loader={loadSocialApp} moduleLabel={strings.tools.social} />,
+})
+
 // ---------------------------------------------------------------------------
 // `/devices` — "My devices" (specs/20261006-hardware-inventory, T42, US-4 AC-4.1,
 // ADR 20261006-ungated-second-federated-entry-of-a-gated-remote). The second, UNGATED federated entry of the inventory remote:
@@ -607,6 +622,7 @@ export const routeTree = rootRoute.addChildren([
       projectsRoute,
       letterheadsRoute,
       accountingRoute,
+      socialRoute,
       notifyRoute,
       accountRoute,
       devicesRoute,

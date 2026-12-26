@@ -157,3 +157,19 @@ letterhead-api/api/src/env.rs:generic-credential-uri:573
 letterhead-api/api/src/env.rs:generic-credential-uri:1004
 notify-api/src/system/serviceJwt.isolation.test.ts:generic-credential-uri:24
 notify-api/src/auth/jwt.middleware.test.ts:generic-credential-uri:78
+
+# social-api (specs/20261222-postforge, QE D3), reviewed: placeholders, none is a real secret. The local compose
+# Postgres default credentials (in the test preload, .env.example's described form and compose's service block) and two
+# test vectors (a sentinel password that proves it never reaches output; userinfo on an allowed CDN host that must be
+# refused). Commit-prefixed forms are for the history and must be regenerated if the branch is squashed or rebased;
+# the commit-less forms are for the working tree.
+ce027b5831cd0a0ba69077068d2810c90445e65a:social-api/test-support/env.ts:generic-credential-uri:29
+ce027b5831cd0a0ba69077068d2810c90445e65a:social-api/src/lib/env.test.ts:generic-credential-uri:12
+ce027b5831cd0a0ba69077068d2810c90445e65a:social-api/.env.example:generic-credential-uri:15
+ce027b5831cd0a0ba69077068d2810c90445e65a:compose.yaml:generic-password:577
+dd92814d96abc3125e4cf4f9090aca9bbaf7522e:social-api/src/thumbnails/copy.test.ts:generic-credential-uri:46
+social-api/test-support/env.ts:generic-credential-uri:29
+social-api/src/lib/env.test.ts:generic-credential-uri:12
+social-api/.env.example:generic-credential-uri:15
+social-api/src/thumbnails/copy.test.ts:generic-credential-uri:46
+compose.yaml:generic-password:579

@@ -50,4 +50,9 @@ interface ImportMetaEnv {
    * not trusted, no Bearer JWT sent; hours-ui and admin-ui have no copy of their own (they ask the shell).
    */
   readonly VITE_HOURS_API_URL?: string
+  /**
+   * Public origin of social-api (specs/20261222-postforge), e.g. `https://social-api.operai.welld.io`. Optional, like
+   * VITE_HOURS_API_URL: unset → not trusted, no Bearer JWT sent; social-ui has no copy of its own (it asks the shell).
+   */
+  readonly VITE_SOCIAL_API_URL?: string
 }

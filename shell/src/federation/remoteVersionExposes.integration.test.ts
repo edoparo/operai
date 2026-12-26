@@ -68,6 +68,7 @@ interface RemoteFixture {
     | 'letterheads'
     | 'accounting'
     | 'hours'
+    | 'social'
   /** Directory name, sibling to shell/, per CLAUDE.md's monorepo layout. */
   dirName: string
 }
@@ -87,6 +88,8 @@ const ALL_REMOTES: readonly RemoteFixture[] = [
   { id: 'accounting', dirName: 'accounting-ui' },
   // specs/20261112-time-tracking (T23): the Hours remote, built here like the others.
   { id: 'hours', dirName: 'hours-ui' },
+  // specs/20261222-postforge (T18): the Postforge remote, built here like the others.
+  { id: 'social', dirName: 'social-ui' },
 ]
 
 function remoteDir(dirName: string): string {

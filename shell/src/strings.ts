@@ -26,6 +26,8 @@ const en = {
     projects: 'Projects',
     letterheads: 'Letterheads',
     accounting: 'Accounting',
+    // specs/20261222-postforge: the tool's name (sidebar, loading/error boundary, About dialog).
+    social: 'Postforge',
     notify: 'Notify',
     notifications: 'Notifications',
     myDevices: 'My devices',
@@ -222,6 +224,7 @@ const it: typeof en = {
     projects: 'Progetti',
     letterheads: 'Carte intestate',
     accounting: 'Contabilità',
+    social: 'Postforge',
     notify: 'Notifiche',
     notifications: 'Notifiche',
     myDevices: 'I miei dispositivi',

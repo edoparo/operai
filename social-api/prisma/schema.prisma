@@ -1,0 +1,203 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/lib/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// Data model of specs/20261222-postforge (plan.md § Data model; ADR 20261222-social-accounts-are-platform-neutral-…,
+// 20261222-a-third-party-credential-a-service-must-refresh-is-stored-encrypted-at-rest-…). Ids are text cuids, timestamps timestamptz.
+//
+// Raw SQL in the init migration, the ENFORCEMENT and not a duplicate (Prisma cannot express CHECKs, partial or expression indexes
+// or triggers), proved by src/db.constraints.test.ts and src/lib/db.immutability.test.ts:
+//   brand             brand_name_shape / brand_namekey_shape   a trimmed name of 1..80 characters; nameKey = lower(name)
+//                     brand_name_live                          partial unique index on nameKey where not archived (AC-1.1)
+//   social_account    platform CHECK, lease pair CHECK, disconnectCode CHECK, UNIQUE (platform, platformAccountId) (AC-2.3)
+//   social_credential keyVersion > 0 and a 12-byte iv; one row per account, so "row exists = a token is held"
+//   connect_attempt   the purpose decides which of brandId / accountId is set (AC-2.7)
+//   media             permalink only on https://www.instagram.com/, a thumbnail has a key AND a type, type words in capitals
+//   media_snapshot,
+//   account_snapshot  BEFORE UPDATE OR DELETE triggers raise: a measurement is append-only (AC-4.3, the refund/letterhead pattern)
+//   sync_run          the open/ended pair (endedAt IS NULL = outcome IS NULL), errorMessage at most 300 characters
+// Every foreign key is ON DELETE RESTRICT, never SET NULL: an FK-initiated SET NULL is an UPDATE a BEFORE UPDATE trigger would abort
+// (ADR 20260804-two-tier-audit-assurance…). Nothing is ever deleted through a parent; tests clean with TRUNCATE … CASCADE, which
+// the triggers do not fire on.
+
+model Brand {
+  id         String    @id
+  name       String
+  nameKey    String
+  archivedAt DateTime? @db.Timestamptz(3)
+  version    Int       @default(1)
+  createdBy  String
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime  @updatedAt @db.Timestamptz(3)
+
+  accounts        SocialAccount[]
+  connectAttempts ConnectAttempt[]
+
+  @@map("brand")
+}
+
+model SocialAccount {
+  id                String    @id
+  brandId           String
+  platform          String
+  platformAccountId String
+  username          String
+  version           Int       @default(1)
+  disconnectCode    String?
+  lastErrorCode     String?
+  lastErrorAt       DateTime? @db.Timestamptz(3)
+  nextSyncAt        DateTime  @db.Timestamptz(3)
+  leaseUntil        DateTime? @db.Timestamptz(3)
+  leaseRunId        String?
+  connectedBy       String
+  createdAt         DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime  @updatedAt @db.Timestamptz(3)
+
+  brand           Brand            @relation(fields: [brandId], references: [id], onDelete: Restrict)
+  credential      SocialCredential?
+  connectAttempts ConnectAttempt[]
+  media           Media[]
+  accountSnapshots AccountSnapshot[]
+  runs            SyncRun[]
+  refusedMetrics  RefusedMetric[]
+
+  @@unique([platform, platformAccountId])
+  @@map("social_account")
+}
+
+model SocialCredential {
+  accountId  String   @id
+  keyVersion Int
+  iv         Bytes
+  ciphertext Bytes
+  generation Int
+  obtainedAt DateTime @db.Timestamptz(3)
+  refreshedAt DateTime @db.Timestamptz(3)
+  expiresAt  DateTime @db.Timestamptz(3)
+
+  account SocialAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@map("social_credential")
+}
+
+model ConnectAttempt {
+  stateHash String    @id
+  userId    String
+  platform  String
+  purpose   String
+  brandId   String?
+  accountId String?
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  expiresAt DateTime  @db.Timestamptz(3)
+  usedAt    DateTime? @db.Timestamptz(3)
+
+  brand   Brand?         @relation(fields: [brandId], references: [id], onDelete: Restrict)
+  account SocialAccount? @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@map("connect_attempt")
+}
+
+model Media {
+  id                     String    @id
+  accountId              String
+  platformMediaId        String
+  mediaType              String
+  productType            String
+  caption                String?
+  permalink              String?
+  publishedAt            DateTime  @db.Timestamptz(3)
+  firstSeenAt            DateTime  @db.Timestamptz(3)
+  lastSeenAt             DateTime  @db.Timestamptz(3)
+  lastMeasuredAt         DateTime? @db.Timestamptz(3)
+  storyEndedAt           DateTime? @db.Timestamptz(3)
+  thumbnailKey           String?
+  thumbnailType          String?
+  thumbnailBytes         Int?
+  thumbnailStoredAt      DateTime? @db.Timestamptz(3)
+  thumbnailLastError     String?
+  thumbnailLastAttemptAt DateTime? @db.Timestamptz(3)
+  importedFrom           String?
+
+  account   SocialAccount  @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  snapshots MediaSnapshot[]
+
+  @@unique([accountId, platformMediaId])
+  @@index([accountId, publishedAt(sort: Desc)], map: "media_account_published")
+  @@map("media")
+}
+
+model SyncRun {
+  id               String    @id
+  accountId        String
+  trigger          String
+  requestedBy      String?
+  startedAt        DateTime  @db.Timestamptz(3)
+  endedAt          DateTime? @db.Timestamptz(3)
+  outcome          String?
+  mediaSeen        Int?
+  storiesSeen      Int?
+  snapshotsWritten Int?
+  mediaSkipped     Int?
+  thumbnailsStored Int?
+  warningCode      String?
+  errorCode        String?
+  errorMessage     String?
+  importSourceId   String?   @unique
+
+  account          SocialAccount     @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  mediaSnapshots   MediaSnapshot[]
+  accountSnapshots AccountSnapshot[]
+
+  @@index([accountId, startedAt(sort: Desc)], map: "sync_run_account_started")
+  @@map("sync_run")
+}
+
+model MediaSnapshot {
+  id             String   @id
+  mediaId        String
+  takenAt        DateTime @db.Timestamptz(3)
+  metrics        Json
+  runId          String?
+  importSourceId String?  @unique
+
+  media Media    @relation(fields: [mediaId], references: [id], onDelete: Restrict)
+  run   SyncRun? @relation(fields: [runId], references: [id], onDelete: Restrict)
+
+  @@index([mediaId, takenAt(sort: Desc)], map: "media_snapshot_media_taken")
+  @@map("media_snapshot")
+}
+
+model AccountSnapshot {
+  id             String   @id
+  accountId      String
+  takenAt        DateTime @db.Timestamptz(3)
+  username       String?
+  followersCount Int?
+  followsCount   Int?
+  mediaCount     Int?
+  runId          String?
+  importSourceId String?  @unique
+
+  account SocialAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  run     SyncRun?      @relation(fields: [runId], references: [id], onDelete: Restrict)
+
+  @@index([accountId, takenAt(sort: Desc)], map: "account_snapshot_account_taken")
+  @@map("account_snapshot")
+}
+
+model RefusedMetric {
+  accountId   String
+  productType String
+  metric      String
+  refusedAt   DateTime @db.Timestamptz(3)
+
+  account SocialAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@id([accountId, productType, metric])
+  @@map("refused_metric")
+}

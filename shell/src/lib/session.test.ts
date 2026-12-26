@@ -66,6 +66,7 @@ const {
   getProjectsApiBaseUrl,
   getActivitiesApiBaseUrl,
   getHoursApiBaseUrl,
+  getSocialApiBaseUrl,
   registerNavigationBlocker,
   onBeforeSignOut,
   onSignOut,
@@ -87,6 +88,7 @@ const ACTIVITIES_API_URL = 'http://activities-api.test'
 const LETTERHEADS_API_URL = 'http://letterhead-api.test'
 const ACCOUNTING_API_URL = 'http://accounting-api.test'
 const HOURS_API_URL = 'http://hours-api.test'
+const SOCIAL_API_URL = 'http://social-api.test'
 const TARGET_URL = `${API_URL}/estimates`
 const THIRD_PARTY_URL = 'https://evil.example.com/x'
 const SAME_ORIGIN_PATH = '/estimates'
@@ -592,6 +594,35 @@ describe('apiFetch', () => {
       mockFetch.mockResolvedValueOnce(okResponse())
 
       await apiFetch(THIRD_PARTY_URL)
+
+      expect(mockFetch).toHaveBeenCalledTimes(1)
+      const [, init] = mockFetch.mock.calls[0]
+      const headers = (init as (RequestInit & { headers?: Record<string, string> }) | undefined)?.headers
+      expect(headers?.['Authorization']).toBeUndefined()
+    })
+
+    // specs/20261222-postforge: social-api's origin, set via VITE_SOCIAL_API_URL, is trusted so social-ui's calls carry the
+    // Bearer JWT, and only when configured.
+    it('sends Authorization header for a request to the social-api origin (VITE_SOCIAL_API_URL)', async () => {
+      vi.stubEnv('VITE_SOCIAL_API_URL', SOCIAL_API_URL)
+      const mockFetch = vi.mocked(fetch)
+
+      mockFetch.mockResolvedValueOnce(tokenResponse(FAKE_JWT)).mockResolvedValueOnce(okResponse())
+
+      await apiFetch(`${SOCIAL_API_URL}/v1/me`)
+
+      expect(mockFetch).toHaveBeenCalledTimes(2)
+      const [, init] = mockFetch.mock.calls[1]
+      expect((init as RequestInit & { headers: Record<string, string> }).headers).toMatchObject({
+        Authorization: `Bearer ${FAKE_JWT}`,
+      })
+    })
+
+    it('does NOT trust the social origin when VITE_SOCIAL_API_URL is unset (no Bearer leaves for an unconfigured service)', async () => {
+      const mockFetch = vi.mocked(fetch)
+      mockFetch.mockResolvedValueOnce(okResponse())
+
+      await apiFetch(`${SOCIAL_API_URL}/v1/me`)
 
       expect(mockFetch).toHaveBeenCalledTimes(1)
       const [, init] = mockFetch.mock.calls[0]
@@ -1310,6 +1341,18 @@ describe('getHoursApiBaseUrl', () => {
 
     vi.stubEnv('VITE_HOURS_API_URL', 'http://second.test')
     expect(getHoursApiBaseUrl()).toBe('http://second.test')
+  })
+})
+
+// getSocialApiBaseUrl (specs/20261222-postforge) — mirrors getHoursApiBaseUrl(): lazily read, exposed so social-ui (a remote
+// with no VITE_* env of its own) sources the API origin from the shell.
+describe('getSocialApiBaseUrl', () => {
+  it('returns the VITE_SOCIAL_API_URL configured on the shell, read lazily', () => {
+    vi.stubEnv('VITE_SOCIAL_API_URL', 'http://first.test')
+    expect(getSocialApiBaseUrl()).toBe('http://first.test')
+
+    vi.stubEnv('VITE_SOCIAL_API_URL', 'http://second.test')
+    expect(getSocialApiBaseUrl()).toBe('http://second.test')
   })
 })
 

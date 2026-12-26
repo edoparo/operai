@@ -1,0 +1,1561 @@
+{
+ "comment": "Golden vectors of the diagnosis (AC-5.4, AC-7.6, AC-7.7, AC-7.12). Times are relative to asOf: -60d, -60d+1ms, +2h. `peers` is shorthand for further measured media of the subject's type published a day before asOf.",
+ "vectors": [
+  {
+   "name": "story_ended_unread: ended story, no snapshot, published 1 day before",
+   "asOf": "2026-12-20T12:00:00.000Z",
+   "periodDays": 365,
+   "subject": "s",
+   "media": [
+    {
+     "id": "s",
+     "productType": "STORY",
+     "publishedAt": "-1d",
+     "storyEndedAt": "-12h",
+     "snapshots": []
+    }
+   ],
+   "expect": {
+    "kind": "not_measured",
+    "reason": "story_ended_unread"
+   }
+  },
+  {
+   "name": "story_ended_unread: the same published 70 days before (precedence over outside_tracking_window)",
+   "asOf": "2026-12-20T12:00:00.000Z",
+   "periodDays": 365,
+   "subject": "s",
+   "media": [
+    {
+     "id": "s",
+     "productType": "STORY",
+     "publishedAt": "-70d",
+     "storyEndedAt": "-69d",
+     "snapshots": []
+    }
+   ],
+   "expect": {
+    "kind": "not_measured",
+    "reason": "story_ended_unread"
+   }
+  },
+  {
+   "name": "no_platform_data: ended story, two snapshots holding only replies and navigation",
+   "asOf": "2026-12-20T12:00:00.000Z",
+   "periodDays": 365,
+   "subject": "s",
+   "media": [
+    {
+     "id": "s",
+     "productType": "STORY",
+     "publishedAt": "-1d",
+     "storyEndedAt": "-12h",
+     "snapshots": [
+      {
+       "takenAt": "-20h",
+       "metrics": {
+        "replies": 1
+       }
+      },
+      {
+       "takenAt": "-14h",
+       "metrics": {
+        "navigation": 2
+       }
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "kind": "not_measured",
+    "reason": "no_platform_data"
+   }
+  },
+  {
+   "name": "no_platform_data: the same story published 70 days before",
+   "asOf": "2026-12-20T12:00:00.000Z",
+   "periodDays": 365,
+   "subject": "s",
+   "media": [
+    {
+     "id": "s",
+     "productType": "STORY",
+     "publishedAt": "-70d",
+     "storyEndedAt": "-69d",
+     "snapshots": [
+      {
+       "takenAt": "-69d+1h",
+       "metrics": {
+        "replies": 1
+       }
+      },
+      {
+       "takenAt": "-69d+2h",
+       "metrics": {
+        "navigation": 2
+       }
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "kind": "not_measured",
+    "reason": "no_platform_data"
+   }
+  },
+  {
+   "name": "no_platform_data: FEED published 90 days before, one snapshot holding only likes (the imported shape)",
+   "asOf": "2026-12-20T12:00:00.000Z",
+   "periodDays": 365,
+   "subject": "m",
+   "media": [
+    {
+     "id": "m",
+     "productType": "FEED",
+     "publishedAt": "-90d",
+     "storyEndedAt": null,
+     "snapshots": [
+      {
+       "takenAt": "-80d",
+       "metrics": {
+        "likes": 5
+       }
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "kind": "not_measured",
+    "reason": "no_platform_data"
+   }
+  },
+  {
+   "name": "no_platform_data: REELS published exactly asOf-60d (boundary, out), snapshots only likes",
+   "asOf": "2026-12-20T12:00:00.000Z",
+   "periodDays": 365,
+   "subject": "m",
+   "media": [
+    {
+     "id": "m",
+     "productType": "REELS",
+     "publishedAt": "-60d",
+     "storyEndedAt": null,
+     "snapshots": [
+      {
+       "takenAt": "-59d",
+       "metrics": {
+        "likes": 5
+       }
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "kind": "not_measured",
+    "reason": "no_platform_data"
+   }
+  },
+  {
+   "name": "no_platform_data: story with no end recorded, published 61 days before, one snapshot only replies",
+   "asOf": "2026-12-20T12:00:00.000Z",
+   "periodDays": 365,
+   "subject": "s",
+   "media": [
+    {
+     "id": "s",
+     "productType": "STORY",
+     "publishedAt": "-61d",
+     "storyEndedAt": null,
+     "snapshots": [
+      {
+       "takenAt": "-60d",
+       "metrics": {
+        "replies": 3
+       }
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "kind": "not_measured",
+    "reason": "no_platform_data"
+   }
+  },
+  {
+   "name": "no_platform_data: ended story 1 day old whose first snapshot holds views and whose latest only replies (the latest decides)",
+   "asOf": "2026-12-20T12:00:00.000Z",
+   "periodDays": 365,
+   "subject": "s",
+   "media": [
+    {
+     "id": "s",
+     "productType": "STORY",
+     "publishedAt": "-1d",
+     "storyEndedAt": "-12h",
+     "snapshots": [
+      {
+       "takenAt": "-20h",
+       "metrics": {
+        "views": 10
+       }
+      },
+      {
+       "takenAt": "-14h",
+       "metrics": {
+        "replies": 1
+       }
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "kind": "not_measured",
+    "reason": "no_platform_data"
+   }
+  },
+  {
+   "name": "no_platform_data: FEED 61 days old whose first snapshot holds reach and whose latest only likes (the latest decides)",
+   "asOf": "2026-12-20T12:00:00.000Z",
+   "periodDays": 365,
+   "subject": "m",
+   "media": [
+    {
+     "id": "m",
+     "productType": "FEED",
+     "publishedAt": "-61d",
+     "storyEndedAt": null,
+     "snapshots": [
+      {
+       "takenAt": "-60d-12h",
+       "metrics": {
+        "reach": 10
+       }
+      },
+      {
+       "takenAt": "-30d",
+       "metrics": {
+        "likes": 1
+       }
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "kind": "not_measured",
+    "reason": "no_platform_data"
+   }
+  },
+  {
+   "name": "outside_tracking_window: FEED, no snapshot, published exactly asOf-60d (boundary)",
+   "asOf": "2026-12-20T12:00:00.000Z",
+   "periodDays": 365,
+   "subject": "m",
+   "media": [
+    {
+     "id": "m",
+     "productType": "FEED",
+     "publishedAt": "-60d",
+     "storyEndedAt": null,
+     "snapshots": []
+    }
+   ],
+   "expect": {
+    "kind": "not_measured",
+    "reason": "outside_tracking_window"
+   }
+  },
+  {
+   "name": "outside_tracking_window: REELS published 200 days before, no snapshot",
+   "asOf": "2026-12-20T12:00:00.000Z",
+   "periodDays": 365,
+   "subject": "m",
+   "media": [
+    {
+     "id": "m",
+     "productType": "REELS",
+     "publishedAt": "-200d",
+     "storyEndedAt": null,
+     "snapshots": []
+    }
+   ],
+   "expect": {
+    "kind": "not_measured",
+    "reason": "outside_tracking_window"
+   }
+  },
+  {
+   "name": "outside_tracking_window: story with no end recorded and no snapshot, 61 days before",
+   "asOf": "2026-12-20T12:00:00.000Z",
+   "periodDays": 365,
+   "subject": "s",
+   "media": [
+    {
+     "id": "s",
+     "productType": "STORY",
+     "publishedAt": "-61d",
+     "storyEndedAt": null,
+     "snapshots": []
+    }
+   ],
+   "expect": {
+    "kind": "not_measured",
+    "reason": "outside_tracking_window"
+   }
+  },
+  {
+   "name": "awaiting: FEED, no snapshot, published asOf-60d+1ms",
+   "asOf": "2026-12-20T12:00:00.000Z",
+   "periodDays": 365,
+   "subject": "m",
+   "media": [
+    {
+     "id": "m",
+     "productType": "FEED",
+     "publishedAt": "-60d+1ms",
+     "storyEndedAt": null,
+     "snapshots": []
+    }
+   ],
+   "expect": {
+    "kind": "awaiting"
+   }
+  },
+  {
+   "name": "awaiting: FEED, no snapshot, 59 days before",
+   "asOf": "2026-12-20T12:00:00.000Z",
+   "periodDays": 365,
+   "subject": "m",
+   "media": [
+    {
+     "id": "m",
+     "productType": "FEED",
+     "publishedAt": "-59d",
+     "storyEndedAt": null,
+     "snapshots": []
+    }
+   ],
+   "expect": {
+    "kind": "awaiting"
+   }
+  },
+  {
+   "name": "awaiting: live story whose one snapshot holds only replies",
+   "asOf": "2026-12-20T12:00:00.000Z",
+   "periodDays": 365,
+   "subject": "s",
+   "media": [
+    {
+     "id": "s",
+     "productType": "STORY",
+     "publishedAt": "-3h",
+     "storyEndedAt": null,
+     "snapshots": [
+      {
+       "takenAt": "-1h",
+       "metrics": {
+        "replies": 1
+       }
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "kind": "awaiting"
+   }
+  },
+  {
+   "name": "awaiting: live story with no snapshot",
+   "asOf": "2026-12-20T12:00:00.000Z",
+   "periodDays": 365,
+   "subject": "s",
+   "media": [
+    {
+     "id": "s",
+     "productType": "STORY",
+     "publishedAt": "-3h",
+     "storyEndedAt": null,
+     "snapshots": []
+    }
+   ],
+   "expect": {
+    "kind": "awaiting"
+   }
+  },
+  {
+   "name": "awaiting: REELS inside the window whose snapshots hold only likes",
+   "asOf": "2026-12-20T12:00:00.000Z",
+   "periodDays": 365,
+   "subject": "m",
+   "media": [
+    {
+     "id": "m",
+     "productType": "REELS",
+     "publishedAt": "-10d",
+     "storyEndedAt": null,
+     "snapshots": [
+      {
+       "takenAt": "-9d",
+       "metrics": {
+        "likes": 1
+       }
+      },
+      {
+       "takenAt": "-1d",
+       "metrics": {
+        "likes": 2
+       }
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "kind": "awaiting"
+   }
+  },
+  {
+   "name": "awaiting: FEED published asOf-60d+1ms whose one snapshot holds only likes (boundary, in)",
+   "asOf": "2026-12-20T12:00:00.000Z",
+   "periodDays": 365,
+   "subject": "m",
+   "media": [
+    {
+     "id": "m",
+     "productType": "FEED",
+     "publishedAt": "-60d+1ms",
+     "storyEndedAt": null,
+     "snapshots": [
+      {
+       "takenAt": "-30d",
+       "metrics": {
+        "likes": 1
+       }
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "kind": "awaiting"
+   }
+  },
+  {
+   "name": "awaiting: live story whose first snapshot holds views and whose latest does not (a run will measure it again)",
+   "asOf": "2026-12-20T12:00:00.000Z",
+   "periodDays": 365,
+   "subject": "s",
+   "media": [
+    {
+     "id": "s",
+     "productType": "STORY",
+     "publishedAt": "-5h",
+     "storyEndedAt": null,
+     "snapshots": [
+      {
+       "takenAt": "-4h",
+       "metrics": {
+        "views": 9
+       }
+      },
+      {
+       "takenAt": "-1h",
+       "metrics": {
+        "replies": 1
+       }
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "kind": "awaiting"
+   }
+  },
+  {
+   "name": "awaiting: REELS inside the window whose first snapshot holds views and whose latest does not",
+   "asOf": "2026-12-20T12:00:00.000Z",
+   "periodDays": 365,
+   "subject": "m",
+   "media": [
+    {
+     "id": "m",
+     "productType": "REELS",
+     "publishedAt": "-10d",
+     "storyEndedAt": null,
+     "snapshots": [
+      {
+       "takenAt": "-9d",
+       "metrics": {
+        "views": 9
+       }
+      },
+      {
+       "takenAt": "-1d",
+       "metrics": {
+        "likes": 2
+       }
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "kind": "awaiting"
+   }
+  },
+  {
+   "name": "an ended story whose snapshot holds reach is judged against peers: too_few_peers with one other measured story",
+   "asOf": "2026-12-20T12:00:00.000Z",
+   "periodDays": 365,
+   "subject": "s",
+   "media": [
+    {
+     "id": "s",
+     "productType": "STORY",
+     "publishedAt": "-1d",
+     "storyEndedAt": "-12h",
+     "snapshots": [
+      {
+       "takenAt": "-20h",
+       "metrics": {
+        "reach": 100
+       }
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "productType": "STORY",
+     "publishedAt": "-2d",
+     "storyEndedAt": null,
+     "snapshots": [
+      {
+       "takenAt": "-1h",
+       "metrics": {
+        "reach": 90
+       }
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "kind": "too_few_peers"
+   }
+  },
+  {
+   "name": "too_few_peers: the media and one peer",
+   "asOf": "2026-12-20T12:00:00.000Z",
+   "periodDays": 365,
+   "subject": "m",
+   "media": [
+    {
+     "id": "m",
+     "productType": "FEED",
+     "publishedAt": "-1d",
+     "storyEndedAt": null,
+     "snapshots": [
+      {
+       "takenAt": "-1h",
+       "metrics": {
+        "views": 100
+       }
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "kind": "too_few_peers"
+   },
+   "peers": [
+    {
+     "metrics": {
+      "views": 50
+     }
+    }
+   ]
+  },
+  {
+   "name": "peers of another type are not peers: two FEED and three REELS",
+   "asOf": "2026-12-20T12:00:00.000Z",
+   "periodDays": 365,
+   "subject": "m",
+   "media": [
+    {
+     "id": "m",
+     "productType": "FEED",
+     "publishedAt": "-1d",
+     "storyEndedAt": null,
+     "snapshots": [
+      {
+       "takenAt": "-1h",
+       "metrics": {
+        "views": 1
+       }
+      }
+     ]
+    },
+    {
+     "id": "f2",
+     "productType": "FEED",
+     "publishedAt": "-1d",
+     "storyEndedAt": null,
+     "snapshots": [
+      {
+       "takenAt": "-1h",
+       "metrics": {
+        "views": 100
+       }
+      }
+     ]
+    },
+    {
+     "id": "r0",
+     "productType": "REELS",
+     "publishedAt": "-1d",
+     "storyEndedAt": null,
+     "snapshots": [
+      {
+       "takenAt": "-1h",
+       "metrics": {
+        "views": 100
+       }
+      }
+     ]
+    },
+    {
+     "id": "r1",
+     "productType": "REELS",
+     "publishedAt": "-1d",
+     "storyEndedAt": null,
+     "snapshots": [
+      {
+       "takenAt": "-1h",
+       "metrics": {
+        "views": 100
+       }
+      }
+     ]
+    },
+    {
+     "id": "r2",
+     "productType": "REELS",
+     "publishedAt": "-1d",
+     "storyEndedAt": null,
+     "snapshots": [
+      {
+       "takenAt": "-1h",
+       "metrics": {
+        "views": 100
+       }
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "kind": "too_few_peers"
+   }
+  },
+  {
+   "name": "a peer that is not measured is not a peer",
+   "asOf": "2026-12-20T12:00:00.000Z",
+   "periodDays": 365,
+   "subject": "m",
+   "media": [
+    {
+     "id": "m",
+     "productType": "FEED",
+     "publishedAt": "-1d",
+     "storyEndedAt": null,
+     "snapshots": [
+      {
+       "takenAt": "-1h",
+       "metrics": {
+        "views": 1
+       }
+      }
+     ]
+    },
+    {
+     "id": "p1",
+     "productType": "FEED",
+     "publishedAt": "-1d",
+     "storyEndedAt": null,
+     "snapshots": [
+      {
+       "takenAt": "-1h",
+       "metrics": {
+        "views": 100
+       }
+      }
+     ]
+    },
+    {
+     "id": "u",
+     "productType": "FEED",
+     "publishedAt": "-2d",
+     "storyEndedAt": null,
+     "snapshots": []
+    }
+   ],
+   "expect": {
+    "kind": "too_few_peers"
+   }
+  },
+  {
+   "name": "flagged views: 50 against a median of 100",
+   "asOf": "2026-12-20T12:00:00.000Z",
+   "periodDays": 365,
+   "subject": "m",
+   "media": [
+    {
+     "id": "m",
+     "productType": "FEED",
+     "publishedAt": "-1d",
+     "storyEndedAt": null,
+     "snapshots": [
+      {
+       "takenAt": "-1h",
+       "metrics": {
+        "views": 50
+       }
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "kind": "flagged",
+    "rule": "views"
+   },
+   "peers": [
+    {
+     "metrics": {
+      "views": 100
+     }
+    },
+    {
+     "metrics": {
+      "views": 100
+     }
+    }
+   ]
+  },
+  {
+   "name": "0.6 times the median is not below it (60 of 100)",
+   "asOf": "2026-12-20T12:00:00.000Z",
+   "periodDays": 365,
+   "subject": "m",
+   "media": [
+    {
+     "id": "m",
+     "productType": "FEED",
+     "publishedAt": "-1d",
+     "storyEndedAt": null,
+     "snapshots": [
+      {
+       "takenAt": "-1h",
+       "metrics": {
+        "views": 60
+       }
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "kind": "in_line"
+   },
+   "peers": [
+    {
+     "metrics": {
+      "views": 100
+     }
+    },
+    {
+     "metrics": {
+      "views": 100
+     }
+    }
+   ]
+  },
+  {
+   "name": "just below 0.6 times the median (59 of 100)",
+   "asOf": "2026-12-20T12:00:00.000Z",
+   "periodDays": 365,
+   "subject": "m",
+   "media": [
+    {
+     "id": "m",
+     "productType": "FEED",
+     "publishedAt": "-1d",
+     "storyEndedAt": null,
+     "snapshots": [
+      {
+       "takenAt": "-1h",
+       "metrics": {
+        "views": 59
+       }
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "kind": "flagged",
+    "rule": "views"
+   },
+   "peers": [
+    {
+     "metrics": {
+      "views": 100
+     }
+    },
+    {
+     "metrics": {
+      "views": 100
+     }
+    }
+   ]
+  },
+  {
+   "name": "the median of an even count is the upper middle value: 17 among 17, 20, 30, 40 is judged against 30",
+   "asOf": "2026-12-20T12:00:00.000Z",
+   "periodDays": 365,
+   "subject": "m",
+   "media": [
+    {
+     "id": "m",
+     "productType": "FEED",
+     "publishedAt": "-1d",
+     "storyEndedAt": null,
+     "snapshots": [
+      {
+       "takenAt": "-1h",
+       "metrics": {
+        "views": 17
+       }
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "kind": "flagged",
+    "rule": "views"
+   },
+   "peers": [
+    {
+     "metrics": {
+      "views": 20
+     }
+    },
+    {
+     "metrics": {
+      "views": 30
+     }
+    },
+    {
+     "metrics": {
+      "views": 40
+     }
+    }
+   ]
+  },
+  {
+   "name": "above the median is in line",
+   "asOf": "2026-12-20T12:00:00.000Z",
+   "periodDays": 365,
+   "subject": "m",
+   "media": [
+    {
+     "id": "m",
+     "productType": "FEED",
+     "publishedAt": "-1d",
+     "storyEndedAt": null,
+     "snapshots": [
+      {
+       "takenAt": "-1h",
+       "metrics": {
+        "views": 500
+       }
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "kind": "in_line"
+   },
+   "peers": [
+    {
+     "metrics": {
+      "views": 100
+     }
+    },
+    {
+     "metrics": {
+      "views": 100
+     }
+    }
+   ]
+  },
+  {
+   "name": "a median of 0 is ignored: nothing is flagged",
+   "asOf": "2026-12-20T12:00:00.000Z",
+   "periodDays": 365,
+   "subject": "m",
+   "media": [
+    {
+     "id": "m",
+     "productType": "FEED",
+     "publishedAt": "-1d",
+     "storyEndedAt": null,
+     "snapshots": [
+      {
+       "takenAt": "-1h",
+       "metrics": {
+        "views": 0
+       }
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "kind": "in_line"
+   },
+   "peers": [
+    {
+     "metrics": {
+      "views": 0
+     }
+    },
+    {
+     "metrics": {
+      "views": 0
+     }
+    }
+   ]
+  },
+  {
+   "name": "saved is a rate over reach; a peer without views is left out of the views rule",
+   "asOf": "2026-12-20T12:00:00.000Z",
+   "periodDays": 365,
+   "subject": "m",
+   "media": [
+    {
+     "id": "m",
+     "productType": "FEED",
+     "publishedAt": "-1d",
+     "storyEndedAt": null,
+     "snapshots": [
+      {
+       "takenAt": "-1h",
+       "metrics": {
+        "views": 1000,
+        "reach": 1000,
+        "saved": 1
+       }
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "kind": "flagged",
+    "rule": "saved"
+   },
+   "peers": [
+    {
+     "metrics": {
+      "reach": 1000,
+      "saved": 10
+     }
+    },
+    {
+     "metrics": {
+      "reach": 1000,
+      "saved": 10
+     }
+    }
+   ]
+  },
+  {
+   "name": "a rate is over views when reach is absent",
+   "asOf": "2026-12-20T12:00:00.000Z",
+   "periodDays": 365,
+   "subject": "m",
+   "media": [
+    {
+     "id": "m",
+     "productType": "FEED",
+     "publishedAt": "-1d",
+     "storyEndedAt": null,
+     "snapshots": [
+      {
+       "takenAt": "-1h",
+       "metrics": {
+        "views": 200,
+        "likes": 1
+       }
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "kind": "flagged",
+    "rule": "likes"
+   },
+   "peers": [
+    {
+     "metrics": {
+      "views": 200,
+      "likes": 20
+     }
+    },
+    {
+     "metrics": {
+      "views": 200,
+      "likes": 20
+     }
+    }
+   ]
+  },
+  {
+   "name": "a reach of 0 is a base, of 1: 0 comments against peers at 3",
+   "asOf": "2026-12-20T12:00:00.000Z",
+   "periodDays": 365,
+   "subject": "m",
+   "media": [
+    {
+     "id": "m",
+     "productType": "FEED",
+     "publishedAt": "-1d",
+     "storyEndedAt": null,
+     "snapshots": [
+      {
+       "takenAt": "-1h",
+       "metrics": {
+        "reach": 0,
+        "comments": 0
+       }
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "kind": "flagged",
+    "rule": "comments"
+   },
+   "peers": [
+    {
+     "metrics": {
+      "reach": 0,
+      "comments": 3
+     }
+    },
+    {
+     "metrics": {
+      "reach": 0,
+      "comments": 3
+     }
+    }
+   ]
+  },
+  {
+   "name": "the base never divides by less than 1: views 0, shares 0 against shares 0 is in line (median 0 ignored)",
+   "asOf": "2026-12-20T12:00:00.000Z",
+   "periodDays": 365,
+   "subject": "m",
+   "media": [
+    {
+     "id": "m",
+     "productType": "FEED",
+     "publishedAt": "-1d",
+     "storyEndedAt": null,
+     "snapshots": [
+      {
+       "takenAt": "-1h",
+       "metrics": {
+        "views": 0,
+        "shares": 0
+       }
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "kind": "in_line"
+   },
+   "peers": [
+    {
+     "metrics": {
+      "views": 0,
+      "shares": 0
+     }
+    },
+    {
+     "metrics": {
+      "views": 0,
+      "shares": 0
+     }
+    }
+   ]
+  },
+  {
+   "name": "of the flagged rules only the lowest ratio is shown: saved at 0.2 beats likes at 0.5",
+   "asOf": "2026-12-20T12:00:00.000Z",
+   "periodDays": 365,
+   "subject": "m",
+   "media": [
+    {
+     "id": "m",
+     "productType": "FEED",
+     "publishedAt": "-1d",
+     "storyEndedAt": null,
+     "snapshots": [
+      {
+       "takenAt": "-1h",
+       "metrics": {
+        "reach": 100,
+        "saved": 2,
+        "likes": 5
+       }
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "kind": "flagged",
+    "rule": "saved"
+   },
+   "peers": [
+    {
+     "metrics": {
+      "reach": 100,
+      "saved": 10,
+      "likes": 10
+     }
+    },
+    {
+     "metrics": {
+      "reach": 100,
+      "saved": 10,
+      "likes": 10
+     }
+    }
+   ]
+  },
+  {
+   "name": "the lowest ratio wins whichever rule it is: likes at 0.2 beats saved at 0.5",
+   "asOf": "2026-12-20T12:00:00.000Z",
+   "periodDays": 365,
+   "subject": "m",
+   "media": [
+    {
+     "id": "m",
+     "productType": "FEED",
+     "publishedAt": "-1d",
+     "storyEndedAt": null,
+     "snapshots": [
+      {
+       "takenAt": "-1h",
+       "metrics": {
+        "reach": 100,
+        "saved": 5,
+        "likes": 2
+       }
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "kind": "flagged",
+    "rule": "likes"
+   },
+   "peers": [
+    {
+     "metrics": {
+      "reach": 100,
+      "saved": 10,
+      "likes": 10
+     }
+    },
+    {
+     "metrics": {
+      "reach": 100,
+      "saved": 10,
+      "likes": 10
+     }
+    }
+   ]
+  },
+  {
+   "name": "a media without a metric is not judged by that rule (no shares: not flagged for shares)",
+   "asOf": "2026-12-20T12:00:00.000Z",
+   "periodDays": 365,
+   "subject": "m",
+   "media": [
+    {
+     "id": "m",
+     "productType": "FEED",
+     "publishedAt": "-1d",
+     "storyEndedAt": null,
+     "snapshots": [
+      {
+       "takenAt": "-1h",
+       "metrics": {
+        "reach": 100,
+        "views": 100
+       }
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "kind": "in_line"
+   },
+   "peers": [
+    {
+     "metrics": {
+      "reach": 100,
+      "views": 100,
+      "shares": 10
+     }
+    },
+    {
+     "metrics": {
+      "reach": 100,
+      "views": 100,
+      "shares": 10
+     }
+    }
+   ]
+  },
+  {
+   "name": "a rule where the peers have no values is ignored",
+   "asOf": "2026-12-20T12:00:00.000Z",
+   "periodDays": 365,
+   "subject": "m",
+   "media": [
+    {
+     "id": "m",
+     "productType": "FEED",
+     "publishedAt": "-1d",
+     "storyEndedAt": null,
+     "snapshots": [
+      {
+       "takenAt": "-1h",
+       "metrics": {
+        "views": 100,
+        "comments": 0
+       }
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "kind": "in_line"
+   },
+   "peers": [
+    {
+     "metrics": {
+      "views": 100
+     }
+    },
+    {
+     "metrics": {
+      "views": 100
+     }
+    }
+   ]
+  },
+  {
+   "name": "the exact boundary of a rate: 3 of 10 against a median 5 of 10 is 0.6 times, not below",
+   "asOf": "2026-12-20T12:00:00.000Z",
+   "periodDays": 365,
+   "subject": "m",
+   "media": [
+    {
+     "id": "m",
+     "productType": "FEED",
+     "publishedAt": "-1d",
+     "storyEndedAt": null,
+     "snapshots": [
+      {
+       "takenAt": "-1h",
+       "metrics": {
+        "reach": 10,
+        "saved": 3
+       }
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "kind": "in_line"
+   },
+   "peers": [
+    {
+     "metrics": {
+      "reach": 10,
+      "saved": 5
+     }
+    },
+    {
+     "metrics": {
+      "reach": 10,
+      "saved": 5
+     }
+    }
+   ]
+  },
+  {
+   "name": "tie of two equal ratios goes to the earlier rule: saved before likes",
+   "asOf": "2026-12-20T12:00:00.000Z",
+   "periodDays": 365,
+   "subject": "m",
+   "media": [
+    {
+     "id": "m",
+     "productType": "FEED",
+     "publishedAt": "-1d",
+     "storyEndedAt": null,
+     "snapshots": [
+      {
+       "takenAt": "-1h",
+       "metrics": {
+        "reach": 100,
+        "saved": 2,
+        "likes": 2
+       }
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "kind": "flagged",
+    "rule": "saved"
+   },
+   "peers": [
+    {
+     "metrics": {
+      "reach": 100,
+      "saved": 10,
+      "likes": 10
+     }
+    },
+    {
+     "metrics": {
+      "reach": 100,
+      "saved": 10,
+      "likes": 10
+     }
+    }
+   ]
+  },
+  {
+   "name": "period: too_few_peers at 30 days (two of the three peers are older)",
+   "asOf": "2026-12-20T12:00:00.000Z",
+   "periodDays": 30,
+   "subject": "m",
+   "media": [
+    {
+     "id": "m",
+     "productType": "FEED",
+     "publishedAt": "-2d",
+     "storyEndedAt": null,
+     "snapshots": [
+      {
+       "takenAt": "-1h",
+       "metrics": {
+        "views": 10
+       }
+      }
+     ]
+    },
+    {
+     "id": "o1",
+     "productType": "FEED",
+     "publishedAt": "-40d",
+     "storyEndedAt": null,
+     "snapshots": [
+      {
+       "takenAt": "-1h",
+       "metrics": {
+        "views": 100
+       }
+      }
+     ]
+    },
+    {
+     "id": "o2",
+     "productType": "FEED",
+     "publishedAt": "-41d",
+     "storyEndedAt": null,
+     "snapshots": [
+      {
+       "takenAt": "-1h",
+       "metrics": {
+        "views": 100
+       }
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "kind": "too_few_peers"
+   }
+  },
+  {
+   "name": "period: flagged at 365 days (the older peers are peers again)",
+   "asOf": "2026-12-20T12:00:00.000Z",
+   "periodDays": 365,
+   "subject": "m",
+   "media": [
+    {
+     "id": "m",
+     "productType": "FEED",
+     "publishedAt": "-2d",
+     "storyEndedAt": null,
+     "snapshots": [
+      {
+       "takenAt": "-1h",
+       "metrics": {
+        "views": 10
+       }
+      }
+     ]
+    },
+    {
+     "id": "o1",
+     "productType": "FEED",
+     "publishedAt": "-40d",
+     "storyEndedAt": null,
+     "snapshots": [
+      {
+       "takenAt": "-1h",
+       "metrics": {
+        "views": 100
+       }
+      }
+     ]
+    },
+    {
+     "id": "o2",
+     "productType": "FEED",
+     "publishedAt": "-41d",
+     "storyEndedAt": null,
+     "snapshots": [
+      {
+       "takenAt": "-1h",
+       "metrics": {
+        "views": 100
+       }
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "kind": "flagged",
+    "rule": "views"
+   }
+  },
+  {
+   "name": "period: a peer published exactly at periodFrom is left out",
+   "asOf": "2026-12-20T12:00:00.000Z",
+   "periodDays": 30,
+   "subject": "m",
+   "media": [
+    {
+     "id": "m",
+     "productType": "FEED",
+     "publishedAt": "-2d",
+     "storyEndedAt": null,
+     "snapshots": [
+      {
+       "takenAt": "-1h",
+       "metrics": {
+        "views": 10
+       }
+      }
+     ]
+    },
+    {
+     "id": "p1",
+     "productType": "FEED",
+     "publishedAt": "-5d",
+     "storyEndedAt": null,
+     "snapshots": [
+      {
+       "takenAt": "-1h",
+       "metrics": {
+        "views": 100
+       }
+      }
+     ]
+    },
+    {
+     "id": "edge",
+     "productType": "FEED",
+     "publishedAt": "-30d",
+     "storyEndedAt": null,
+     "snapshots": [
+      {
+       "takenAt": "-1h",
+       "metrics": {
+        "views": 100
+       }
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "kind": "too_few_peers"
+   }
+  },
+  {
+   "name": "period: a peer published a millisecond after periodFrom is a peer",
+   "asOf": "2026-12-20T12:00:00.000Z",
+   "periodDays": 30,
+   "subject": "m",
+   "media": [
+    {
+     "id": "m",
+     "productType": "FEED",
+     "publishedAt": "-2d",
+     "storyEndedAt": null,
+     "snapshots": [
+      {
+       "takenAt": "-1h",
+       "metrics": {
+        "views": 10
+       }
+      }
+     ]
+    },
+    {
+     "id": "p1",
+     "productType": "FEED",
+     "publishedAt": "-5d",
+     "storyEndedAt": null,
+     "snapshots": [
+      {
+       "takenAt": "-1h",
+       "metrics": {
+        "views": 100
+       }
+      }
+     ]
+    },
+    {
+     "id": "edge",
+     "productType": "FEED",
+     "publishedAt": "-30d+1ms",
+     "storyEndedAt": null,
+     "snapshots": [
+      {
+       "takenAt": "-1h",
+       "metrics": {
+        "views": 100
+       }
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "kind": "flagged",
+    "rule": "views"
+   }
+  }
+ ]
+}

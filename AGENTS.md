@@ -1,7 +1,7 @@
 # Operai
 
 Internal toolsuite by **wellD** (wellD.ch) for AI-assisted software consulting and
-back-office workflows. Nine tools ship today, composed into one suite by a
+back-office workflows. Eleven tools ship today, composed into one suite by a
 Module Federation shell (ADR 20260709-suite-frontend-module-federation):
 
 | Tool | Route | What it does |
@@ -16,8 +16,9 @@ Module Federation shell (ADR 20260709-suite-frontend-module-federation):
 | **Letterheads** | `/letterheads` | The letterheads and document layout of the suite, served by the Rust `letterhead-api` (specs/20261116-letterhead-service) |
 | **Accounting** | `/accounting` | The accounting reference data of each legal entity — ledger accounts, VAT codes and monthly average exchange rates — that other modules (Refund first) read live; reached through the derived `accounting` app of `/authz/me`, never an `access` permission (specs/20261119-accounting, ADR 20261119-accounting-reference-data-belongs-to-accounting-api-…) |
 | **Hours** | `/hours` | Time tracking — every employee records the hours spent on a project, a deal, a meeting or other work (a duration on a day, never a time of day) and reads their own, as a table (a week or a month) or a list; holders of `time-entry:read-all` also see everyone's, with totals and an XLSX export; the Projects and CRM pages and task rows offer Record hours in place; ungated, so **not** a `TOOLS` entry; the admin lists (categories, work types) are its Settings tab, `/hours/settings`, for holders of `time-list:manage`; a meeting's hours are recorded **automatically** for its creator and Operai participants and marked **From meeting** while the entry is recorded on a meeting; a project's page and a deal's page carry one **Hours** card with the record's total hours (every person's, its linked meetings' included) and a closed breakdown, and a project's page sets its hours against what its terms sold (specs/20261112-time-tracking, ADR 20261112-hours-api-time-entries-own-service-hours-catalog to 20261112-hours-ui-ungated-remote; specs/20261112-meeting-hours, ADR 20261124-meeting-hours-facts-pushed-by-their-owner-… and 20261124-a-system-written-time-entry-follows-its-source-fact-only-…; specs/20261112-project-hours, ADR 20261126-a-record-hours-summary-is-authorised-by-the-records-owner-… and 20261126-a-figure-set-against-another-owners-figure-…) |
+| **Postforge** | `/social` | The social accounts of wellD's brands and how their posts perform — brands, Instagram accounts connected through Instagram's own sign-in by a holder of `account:manage`, an hourly sync of each account's insights, and a Metrics page (period, filter, key figures, a chart and a detail panel per post, thumbnails served from its own EU bucket); the Instagram token is stored encrypted and never shown; gated by `social:access` (`content:manage` is spec B's, the editorial calendar) (specs/20261222-postforge, the five 20261222 ADRs)  |
 
-Those nine are the entries in `shell/src/lib/tools.ts` — access-gated remotes. The
+Those ten (every row but Hours) are the entries in `shell/src/lib/tools.ts` — access-gated remotes. The
 notification center (`notify-ui`) is a further remote but **not** a `TOOLS` entry: it mounts at
 the shell-owned `/notify` route, reached from the header bell (ADR 20260713-notification-center-standalone-service-shell-seam). `inventory-ui` also
 exposes a second, UNGATED entry, `./MyDevices`, mounted at the shell-owned `/devices` route
@@ -108,9 +109,9 @@ export's new **Counts for project** column (the 7th of its 10, after Counts for 
 meetings-api cannot say which meetings are linked, a project-filtered view and a project's summary are refused as unavailable, never answered low
 (specs/20261112-project-hours US-4, D78; ADR 20261112-time-bookability-asked-of-owners-meeting-hosts-system-route, amended 2026-11-26).
 
-Backed by eleven Bun services: `auth` (identity + authorization), `estimai-api`,
+Backed by twelve Bun services: `auth` (identity + authorization), `estimai-api`,
 `notify-api`, `refund-api`, `inventory-api`, `crm-api`, `meetings-api`, `projects-api`,
-`activities-api`, `accounting-api`, `hours-api` (and the one Rust service, `letterhead-api`).
+`activities-api`, `accounting-api`, `hours-api`, `social-api` (and the one Rust service, `letterhead-api`).
 
 `accounting-api` is the owner of the accounting reference data (specs/20261119-accounting). It serves its own
 screens (`accounting-ui`) and one narrow, read-only service read to `refund-api`, which reads the list **live** on every
@@ -131,6 +132,14 @@ resource** (the tool is ungated) and carries only `time-entry:read-all` and `tim
 It also records the **automatic entries** of a meeting's creator and Operai participants, from the hours facts `meetings-api` pushes to
 its one service route, `POST /system/meeting-hours/v1/notices` (specs/20261112-meeting-hours, below). And it answers the hours on ONE record, a project or a
 deal, as everyone recorded them, to whoever the record's owner says may read it: `GET /time-entries/summary` (specs/20261112-project-hours, below).
+
+`social-api` is the twelfth service, behind **Postforge** (`social-ui`, `/social`). It holds brands, social accounts (Instagram first), the credential each account's owner connected
+through Instagram's own OAuth sign-in, the metrics each hourly sync reads from the account (media and their snapshots) and the figures of the Metrics page, which it computes itself. Its permissions
+are `auth`'s `social` catalog: `social:access` (see the tool and read everything in it), `content:manage` (read by no route of this spec: the editorial calendar's) and `account:manage` (every
+change to a brand, an account or a connection), all global, `admin` holding all three and the seeded system role `social-editor` the first two. It calls **no service but `auth`** (`GET /authz/resolve`
+with the caller's own JWT on every request, failing closed), holds no service client and sends no notification. Its credential is the suite's first third-party secret: an Instagram token encrypted
+at rest (AES-256-GCM under the versioned `SOCIAL_TOKEN_KEYS`) and never returned, logged or put in a URL a log can read (specs/20261222-postforge, ADR 20261222-a-third-party-credential-…; connect flow:
+ADR 20261222-a-third-party-account-is-connected-through-its-oauth-flow-…; release: `infra/README.md` § Postforge release runbook).
 
 **Tagline:** *AI tools built by craftspeople, for craftspeople.*
 
@@ -221,6 +230,11 @@ operai/
 │                        # (`getHoursApiBaseUrl()`, `VITE_HOURS_API_URL` is the shell's) and, as the person, projects-api, crm-api, meetings-api and
 │                        # activities-api for its pickers (specs/20261112-time-tracking, specs/20261116-record-hours-in-place, specs/20261112-project-hours: the Project filter, the
 │                        # by-project totals and the export's Counts for project column count a project's linked meetings)
+├── social-ui/           # Postforge — federated remote (port 5188; 5189 in the e2e preview): exposes ./App (gated, /social) and ./version; calls social-api through shell/session
+│                        # (`getSocialApiBaseUrl()`, `VITE_SOCIAL_API_URL` is the shell's, no VITE_* of its own). Routes `/social/metrics` (the Metrics page, `?account=`; `/social` redirects to it), `/social/accounts` (brands,
+│                        # accounts, Connect, Reconnect, Sync now, Disconnect) and `/social/connect/instagram`, the OAuth return the splat serves inside the same access gate; its own `ViewsChart` (no
+│                        # chart library); every control but Sync now follows `account:manage` as social-api reports it; imports `@operai/ui`'s `Loading`, `LoadFailure`, `PermissionDenied` and `Saved`
+│                        # (specs/20261222-postforge)
 ├── operai-ui/           # @operai/ui — the DESIGN SYSTEM (ADR 20261031-shared-ui-library-consumed-as-source): tokens/themes/fonts + component classes
 │                        # (src/styles/tokens.css, re-exported by shell/tokens.css), React components (src/components),
 │                        # Storybook (`mise run ui:storybook`), rules in docs/. NOT an app: never built or deployed;
@@ -328,6 +342,12 @@ operai/
 │                        # + `GET /time-entries/summary` (`src/summary/`): the hours on one project or deal, everyone's, for whoever its owner says may read it, per person only
 │                        # for the project's manager, the deal's owner or a `time-entry:read-all` holder; the `projectId` filter and by-project totals count the meetings linked to a
 │                        # project (specs/20261112-project-hours, ADR 20261126-a-record-hours-summary-is-authorised-by-the-records-owner-…)
+├── social-api/          # Bun + Hono + TypeScript backend (port 8091, DB `social`, own EU bucket `social`) — brands, social accounts, the Instagram connect flow, the encrypted credential
+│                        # (`src/crypto/`, `src/lib/secret.ts`, `src/lib/redact.ts`), the Instagram client with constant hosts (`src/instagram/`), the hourly sync runner claimed by one statement
+│                        # (`src/sync/`), thumbnails copied from an allowlisted CDN host (`src/thumbnails/`) and the Metrics read model; authorization-enforcing (`social:access`, `account:manage`
+│                        # on every write; live `/authz/resolve`, fails closed); calls auth only; no notification, no `/system/*` route. Operator scripts in its image: `credentials:key-versions`,
+│                        # the one-off `import:prototype` (dry run by default; `PROTOTYPE_DATABASE_URL` from the environment only) and, for the dev stack and the e2e, `fake:instagram` (loopback :4999)
+│                        # (specs/20261222-postforge, ADRs 20261222-*)
 ├── .railway/           # railway.ts — the Railway project as code (services, Postgres, buckets, domains, build/deploy,
 │                        # replicas, EU region); variables unmanaged; plan → apply by a person (ADR 20261113-railway-infrastructure-as-code)
 ├── docs/adr/            # Architecture Decision Records (0001–0094; see ## Architecture decisions)
@@ -350,7 +370,7 @@ operai/
 
 ## Tech stack
 
-### Frontends (shell, estimai-ui, refund-ui, admin-ui, notify-ui, inventory-ui, crm-ui, meetings-ui, projects-ui, letterheads-ui, accounting-ui, hours-ui)
+### Frontends (shell, estimai-ui, refund-ui, admin-ui, notify-ui, inventory-ui, crm-ui, meetings-ui, projects-ui, letterheads-ui, accounting-ui, hours-ui, social-ui)
 All of them share one stack. Each is installed and deployed on its own (no npm workspace).
 
 - **Runtime:** Node 24 via mise (pnpm via corepack, see `mise.toml`)
@@ -425,8 +445,8 @@ computed in a browser: arithmetic over two complete answers, in whole minutes an
   per-source-address count of 20 invalid credentials (`SYSTEM_INVALID_CREDENTIAL_LIMIT`) shared by both
   routes. One byte-identical 429 with `Retry-After`. `SERVICE_TOKEN_RATE_*` are retired and ignored (env-doctor flags them).
 
-### Resource backends (estimai-api, notify-api, refund-api, inventory-api, crm-api, meetings-api, projects-api, activities-api, accounting-api, hours-api)
-All ten share the `auth` service's shape (see ADR 20260703-estimai-api-bun-hono-typescript — one backend stack across the monorepo, with ONE exception, the Rust `letterhead-api`: see **### Rust service**;
+### Resource backends (estimai-api, notify-api, refund-api, inventory-api, crm-api, meetings-api, projects-api, activities-api, accounting-api, hours-api, social-api)
+All eleven share the `auth` service's shape (see ADR 20260703-estimai-api-bun-hono-typescript — one backend stack across the monorepo, with ONE exception, the Rust `letterhead-api`: see **### Rust service**;
 it supersedes the earlier Kotlin/Spring intention). Six are implemented; `meetings-api` is in
 progress (specs/20261104-meetings).
 
@@ -651,6 +671,22 @@ Per-service specifics:
   asked about), `ownerUserId === sub` (crm-api's) or the caller holds `time-entry:read-all` (asked live of `auth` only for a caller who is neither: refusals
   remembered 30 s, a grant never), and `null` otherwise — and `null` with `"authz"` in `unavailable` when `auth` cannot say, never shown on a guess; an owner
   that predates those members is read as nobody's, never as a grant. It is a read: no write route comes with it (`src/matrix.test.ts` pins the inventory).
+- `social-api` — Postforge (specs/20261222-postforge): a JWKS resource server (`AUTH_JWKS_URL`, `AUTH_ISSUER`, `AUTH_AUDIENCE`) that resolves `social:access` live from `auth GET /authz/resolve` as the caller on every
+  request and fails **closed** (403 `forbidden`, 503 `authz_unavailable`, never an allow), and needs `account:manage` for every write on a brand, an account or a connection (403 `account_manage_required`); the check
+  runs before any record is looked up. It calls no other Operai service, holds no service client and serves no `/system/*` route. **Connect** is Instagram API with Instagram Login in development mode: `POST /v1/connections`
+  makes a single-use, person-bound, 10-minute state and answers the authorize URL built from configuration only (scopes exactly `instagram_business_basic` and `instagram_business_manage_insights`), the signed-in person
+  completes it on the shell route `/social/connect/instagram` with `POST /v1/connections/complete`, the state is consumed before any token call, and a Reconnect answered as another Instagram account is 409
+  `account_mismatch` naming the expected username (ADR 20261222-a-third-party-account-is-connected-…). The token is encrypted with AES-256-GCM under `SOCIAL_TOKEN_KEYS` (`<version>:<base64 of 32 bytes>[,…]`, the highest
+  version current, required: missing or malformed stops the start naming the variable, never a value; additional authenticated data = account and key version), lives in a `Secret` wrapper whose `reveal()` has two call
+  sites and is never an answer, a log line, an error body or a URL a log can read; a credential under an unconfigured key version reads `disconnected` / `key_unavailable` (ADR 20261222-a-third-party-credential-…). The
+  Instagram client (`src/instagram/`, Graph API **v27.0**) uses constant hosts, `redirect: "error"`, 10 s per call, a 1 MiB answer cap, and lets no foreign message escape; `INSTAGRAM_APP_ID` / `_APP_SECRET` / `_REDIRECT_URI`
+  are all or none (none = Connect off, 503 `oauth_not_configured`), `SOCIAL_INSTAGRAM_MODE=fake` (a loopback fake server) is refused in production. The **sync** is an in-process hourly tick claimed by one statement
+  moving the account's `nextSyncAt` and fenced by a lease on every data write, so a second instance cannot double a run; media older than 60 days are no longer read; a token is refreshed after 7 days; the exchange-rate rule
+  of fetching on demand does not apply to observations the source deletes (ADR 20261222-an-external-observation-…). Thumbnails are copied once from an allowlisted `*.cdninstagram.com` / `*.fbcdn.net` host into its OWN
+  private EU bucket (`SOCIAL_S3_*`, residency checked at start), unparsed, and served only by a 15-minute presigned GET (ADR 20261222-social-api-copies-a-third-party-cdn-thumbnail-…); the browser never contacts Meta
+  for data. The Metrics figures (period, rates, change, peers) are computed by the service, never in the browser. A platform is a value of `social_account.platform` and a measurement a snapshot keyed by the platform's own
+  metric names (ADR 20261222-social-accounts-are-platform-neutral-…). Port 8091, DB `social`; `SOCIAL_SYNC=off` stops the tick. It holds data about a company's own public accounts and captions that may name people (D14,
+  accepted by the owner); the Meta app stays in development mode (testers only).
 - `notify-api` — notification persistence + ticket-authed SSE stream (ADR 20260713-sse-stream-auth-short-lived-ticket); pinned to a
   single production instance (in-process ticket store + fan-out); email channel via Resend;
   internal `/system/emails` (scope `emails.send`) + `/system/notifications` (scope
@@ -903,6 +939,23 @@ The authoritative glossary is `.claude/context/glossary.md` § Time tracking.
 
 ---
 
+### Postforge (specs/20261222-postforge)
+
+The authoritative glossary is `specs/20261222-postforge/spec.md` § Domain language (and the decision ledger beside it).
+
+| Term | Meaning |
+|---|---|
+| `Postforge` | The tool's name in the suite, at `/social` (ledger D15); the service and the permission catalog are called `social` |
+| `brand` | A label for whose voice a social account speaks (Bytes With Benefits, wellD); archived, never deleted; not a legal entity |
+| `social account` | One profile on one platform (v1: `instagram` only), with exactly one brand; connected by a person through the platform's own sign-in |
+| `media` | A published item as Instagram reports it (reel, feed post or carousel, story); stories are read only while they live |
+| `snapshot` | One timestamped measurement of a media's metrics (keyed by the platform's own metric names) or of an account's counters; kept, never overwritten (append-only in the database) |
+| `sync run` | One hourly pass reading an account from the platform and recording what it found; claimed, fenced by a lease, ended exactly once |
+| `token state` | `connected`, `expiring` (within 7 days) or `disconnected` (with a reason such as `token_invalid` or `key_unavailable`) — the only thing about the credential ever shown |
+| `tester` | An Instagram account added as a tester of the Meta app: while the app is in development mode only testers can complete Connect Instagram (ledger D13) |
+| `social-editor` | The system role the seed creates, holding `social:access` and `content:manage` but not `account:manage` (ledger D12) |
+| `content:manage` | Declared by the `social` catalog and read by no route of spec A: the editorial calendar's permission (spec B) |
+
 ## API contract (estimai-api)
 
 Local base URL `http://localhost:8080`. The authoritative contracts are
@@ -976,6 +1029,8 @@ wellD operates across Italy and Switzerland. Some clients are in regulated secto
   ADR 20261104-audio-retention-bucket-lifecycle-verified-at-startup); set and prove it with `infra/meetings-bucket-policy.sh`. Transcripts and summaries live
   in Postgres until the meeting is deleted; database backups keep deleted content for the backup
   retention period (open item R7 in specs/20261104-meetings). Provider DPAs are a go-live sign-off (plan O3)
+- Postforge's thumbnails live in its OWN private EU bucket (`SOCIAL_S3_*`, validated at startup like the others, never another tool's) and its database in the EU region; the only third party it
+  talks to is Instagram (Meta, US), which is the feature: no Operai content leaves but the OAuth parameters, and the browser never contacts Meta for data (only the authorize page, by the person's own navigation)
 - No business data should be logged by the hosting provider beyond standard access logs
 - Frontends are purely client-side — they transmit data only to the suite's own services
   (and, for admin-ui, address text to Google Places; ADR 20260804-google-places-browser-direct-referrer-restricted-key). meetings-ui sends microphone audio
@@ -1119,15 +1174,18 @@ mise run dev:preview  # frontends build+preview — no HMR, mirrors the deploy s
 ```
 
 Ports: auth `3001`, estimai-api `8080`, notify-api `8081`, refund-api `8082`, inventory-api `8083`,
-crm-api `8084`, meetings-api `8085`, projects-api `8086`, activities-api `8087`, letterhead-api `8088` (Rust), **accounting-api `8089`**, hours-api `8090`, shell `5173`, estimai-ui `5174`, refund-ui `5175`, notify-ui `5176`,
-admin-ui `5177`, inventory-ui `5178`, crm-ui `5179`, meetings-ui `5180`, projects-ui `5181`, letterheads-ui `5182`, **accounting-ui `5183`**, hours-ui `5184`; MinIO S3 `9000`
+crm-api `8084`, meetings-api `8085`, projects-api `8086`, activities-api `8087`, letterhead-api `8088` (Rust), **accounting-api `8089`**, hours-api `8090`, **social-api `8091`**, the fake Instagram `4999` (dev and e2e only), shell `5173`, estimai-ui `5174`, refund-ui `5175`, notify-ui `5176`,
+admin-ui `5177`, inventory-ui `5178`, crm-ui `5179`, meetings-ui `5180`, projects-ui `5181`, letterheads-ui `5182`, **accounting-ui `5183`**, hours-ui `5184`, **social-ui `5188`**; MinIO S3 `9000`
 (console `9001`). Frontend ports are pinned in each app's `vite.config.ts`. The e2e serves each remote by `build && preview` on its own numbering
 (`shell/playwright.config.ts`): accounting-ui is on `5185` there (`E2E_ACCOUNTING_REMOTE_PORT`), because `5183` is another remote's preview in that file.
 `accounting-api` has its own logical database `accounting`, created by the idempotent compose one-shot `accounting-createdb` (run by `mise run db:migrate` and named in
 the `dev` tasks' `docker compose up`), and its own `.envrc` and `.env.example`.
+`social-api` (specs/20261222-postforge) likewise has its own logical databases, `social` and `social_test`, created by the compose one-shot `social-createdb` (run by `mise run db:migrate`, named in the `dev`
+tasks), and a private `social` bucket made by `minio-createbucket`; social-ui is `5188` in dev and `5189` in the e2e preview (`E2E_SOCIAL_REMOTE_PORT`). `mise run dev` also starts the **fake Instagram**
+(`bun run fake:instagram` in `social-api`, loopback `4999`: no credential, no network).
 
 Prereqs (once): direnv installed and each `.envrc` allowed (`direnv allow auth`, likewise
-`estimai-api`, `notify-api`, `refund-api`, `inventory-api`, `crm-api`, `meetings-api`, `projects-api`, `activities-api`, `accounting-api`, `hours-api`, `admin-ui`), 1Password CLI signed in, and
+`estimai-api`, `notify-api`, `refund-api`, `inventory-api`, `crm-api`, `meetings-api`, `projects-api`, `activities-api`, `accounting-api`, `hours-api`, `social-api` once a person has created its `.envrc`, `admin-ui`), 1Password CLI signed in, and
 `ENABLE_TEST_AUTH=true` for a seeded local session. `mise run dev` invokes `direnv exec`
 explicitly — direnv's shell hook does not fire for a non-interactive mise task. Meetings runs against
 fake transcription/LLM providers locally (`MEETINGS_AI_PROVIDER=fake`, refused in production) until
@@ -1146,6 +1204,13 @@ unavailable (a record's hours are never shown low, specs/20261112-project-hours)
 meetings-api's service JWT. `HOURS_API_URL` needs nothing locally (meetings-api defaults it to `http://localhost:8090`; under `NODE_ENV=test` the channel is
 off whatever the environment holds). Without the scope no meeting records hours: each notice answers 401, waits in the outbox and is delivered once
 the scope is there, nothing lost.
+
+`social-api` is set up by a person the same way: create `social-api/.envrc` (committed shape of the others', `source_up` and non-secret derivations, **never a secret value**) and run `direnv allow social-api`, then copy
+`social-api/.env.example` to its gitignored `.env`. `SOCIAL_TOKEN_KEYS` is **required** (`1:<base64 of 32 bytes>`, `openssl rand -base64 32`; keep it in 1Password): until it is set social-api exits at start naming the variable
+and the rest of the stack keeps running. The three `INSTAGRAM_*` variables are all or none (none = Connect is off, AC-2.9), and `SOCIAL_INSTAGRAM_MODE=fake` there points it at the local fake Instagram (refused in
+production; `mise run dev` never selects it). It needs no `SERVICE_CLIENTS` entry (it calls `auth` only) but an `auth` whose seed knows the `social` catalog, and a user holding `social:access`. The release is
+`infra/README.md` § Postforge release runbook (the Meta app in development mode with @welldsagl as a tester, the redirect URI `https://operai.welld.io/social/connect/instagram`, generating and rotating the
+key, the leaked-key procedure, the history import, and T-live, the person's one probe against the real API).
 
 ### Database + object storage (shared)
 ```bash
@@ -1238,7 +1303,7 @@ bun test
 Not the shape below: see **### Rust service (letterhead-api)** — `mise run dev:letterhead` (host) or `docker compose up letterhead-api`;
 `cd letterhead-api && cargo test --workspace --locked`.
 
-### Resource backends (estimai-api :8080, notify-api :8081, refund-api :8082, inventory-api :8083, crm-api :8084, meetings-api :8085, projects-api :8086, activities-api :8087, accounting-api :8089, hours-api :8090)
+### Resource backends (estimai-api :8080, notify-api :8081, refund-api :8082, inventory-api :8083, crm-api :8084, meetings-api :8085, projects-api :8086, activities-api :8087, accounting-api :8089, hours-api :8090, social-api :8091)
 Same shape as the auth service (Bun + Hono + Prisma, own logical DB, own `.envrc`):
 `bun install`, `bun run db:migrate`, `bun run dev`. See **### Resource backends** under
 Tech stack for what each one is; `REFUND_S3_*` / `INVENTORY_S3_*` / `MEETINGS_S3_*` point at local MinIO in dev
@@ -1461,3 +1526,8 @@ These defaults are optimized for AI coding agents (and humans) working on apps t
 - [20261126] A grouping of people meant to carry no authority must not gain it where it is read, nor be answered from a copy or with someone else's authority — teams live in auth, grant nothing and are never read by the resolver, and a consumer reads members and each member's app access from auth as itself (`GET /system/teams`, scope `teams:read`, the app derived from the verified `sub`), cached at most 60 s from send and never served as "nobody"; a page read that a person drives on that channel is admitted per person (120 per 10 min) and in total (2 400 per 10 min, below auth's `teams` 3 000), while decisions are never limited per person (see docs/adr/20261126-teams-live-in-auth-grant-nothing-and-their-members-and-app-access-are-read-from-auth-by-the-consumer-as-itself.md)
 - [20261126] A host that cannot answer one field must neither fail the reads that do not need it nor let the unknown stand as a value — a listing host may answer `assignees: null` for one item (amends ADR 20261110-activities-service-access-delegated-to-host), and each consumer refuses only the decision that reads it (503 `host_unavailable`), never treating `null` as a list, `[]` or nobody (see docs/adr/20261126-a-host-says-unknown-for-the-one-field-a-decision-needs-instead-of-failing-the-reads-that-do-not-need-it.md)
 - [20261126] A write made from a picture older than the record it changes must be refused, not silently applied — every mutable admin write in auth carries a required body `baseVersion` checked by one conditional update (409 `version_conflict` with `currentVersion`), never by a read-then-write check, and a state change (archive, restore) is protected like a field edit (see docs/adr/20261126-auth-admin-writes-carry-their-base-version-in-the-body-because-auth-cors-exposes-no-etag.md)
+- [20261222] A third-party secret a service holds to act for someone else must leave its boundary only as ciphertext — never in an answer, a log, an error body, a serialised object or a URL a log can read: AES-256-GCM under a versioned environment key (`SOCIAL_TOKEN_KEYS`, AAD = account id + key version), a redacted `Secret` wrapper whose `reveal()` is called in two places only; rejected: plain text in the database, an external secret manager, pgcrypto (see docs/adr/20261222-a-third-party-credential-a-service-must-refresh-is-stored-encrypted-at-rest-under-a-versioned-environment-key-and-is-never-returned-logged-or-put-in-a-url-a-log-can-read.md)
+- [20261222] A grant returned to us (an OAuth code, a token, a callback) is consumed only by the request of the person who started its flow, once and within its window — a third-party account is completed by the signed-in person on a shell route with their JWT, against a single-use, 10-minute state bound to that person and consumed before any token call; rejected: a callback on the resource server bound by a cookie, a pasted token or one env var per account, PKCE alone (see docs/adr/20261222-a-third-party-account-is-connected-through-its-oauth-flow-completed-by-the-signed-in-person-on-a-shell-route-against-a-single-use-person-bound-state.md)
+- [20261222] A recurring collection of a source that deletes its past runs as one writer per account — the tick claims the account in one statement, every data write is fenced on the live lease, the run's own end is the one unfenced write, and "running" is read from the lease, never from an open row; ADR 20261118 (monthly exchange rates, never by a scheduler) covers reference data, not observations, while its outbound rules still apply; rejected: on-demand only, an unclaimed interval, an advisory lock, a Railway cron service, meetings' job queue (see docs/adr/20261222-an-external-observation-its-source-deletes-is-collected-by-a-claimed-in-process-tick-with-a-fenced-lease-and-the-exchange-rate-rule-of-fetching-on-demand-does-not-apply.md)
+- [20261222] A resource address a third party's answer names must not decide what our server fetches or what a browser loads — a thumbnail is copied from an allowlisted CDN host into our EU bucket with redirects refused, type and signature checked, size capped, never decoded or read back, and served only by a 15-minute presigned GET; rejected: the browser loading the CDN, no thumbnails, proxying the bytes through social-api (see docs/adr/20261222-social-api-copies-a-third-party-cdn-thumbnail-from-an-allowlisted-host-into-its-own-eu-bucket-unparsed-and-serves-it-only-by-presigned-get.md)
+- [20261222] A provider's vocabulary must not become the shape every reader uses — a platform is a value of `social_account.platform`, and a measurement is a snapshot whose metrics are keyed by that platform's own names, so the key is always the pair (platform, metric) and a platform rename starts a new key; rejected: one table per platform, typed metric columns (see docs/adr/20261222-social-accounts-are-platform-neutral-a-platform-is-a-value-and-a-measurement-is-a-snapshot-keyed-by-the-platforms-own-metric-names.md)

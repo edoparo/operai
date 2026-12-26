@@ -32,6 +32,7 @@ describe('TOOLS — inventory', () => {
       'projects',
       'letterheads',
       'accounting',
+      'social',
     ])
     expect(TOOLS.find((t) => t.id === 'inventory')).toEqual({
       id: 'inventory',
@@ -179,7 +180,7 @@ describe('TOOLS — accounting', () => {
       label: 'Accounting',
       to: '/accounting',
     })
-    expect(TOOLS[TOOLS.length - 1]?.id).toBe('accounting')
+    expect(TOOLS[TOOLS.length - 2]?.id).toBe('accounting')
     expect(isToolId('accounting')).toBe(true)
     expect(toolPath('accounting')).toBe('/accounting')
   })
@@ -202,5 +203,26 @@ describe('TOOLS — accounting', () => {
     expect(visibleFor(['estimai', 'refund', 'admin', 'inventory', 'crm', 'projects', 'letterheads'])).not.toContain(
       'accounting',
     )
+  })
+})
+
+// specs/20261222-postforge (AC-8.3): Postforge is a gated tool, last in the list. Its id is the auth catalog's app id (`social`),
+// which `/authz/me`'s `apps` carries for a holder of `social:access`.
+describe('TOOLS — social (Postforge)', () => {
+  it('lists Postforge at /social, last, and resolves it as a tool id', () => {
+    expect(TOOLS.find((t) => t.id === 'social')).toEqual({ id: 'social', label: 'Postforge', to: '/social' })
+    expect(TOOLS[TOOLS.length - 1]?.id).toBe('social')
+    expect(isToolId('social')).toBe(true)
+    expect(toolPath('social')).toBe('/social')
+  })
+
+  it('is a main-list tool, not a Settings-group one', () => {
+    expect(SETTINGS_TOOL_IDS).not.toContain('social')
+  })
+
+  it('is offered only to callers whose apps include social', () => {
+    const visibleFor = (apps: string[]) => TOOLS.filter((tool) => apps.includes(tool.id)).map((tool) => tool.id)
+    expect(visibleFor(['social'])).toEqual(['social'])
+    expect(visibleFor(['estimai', 'accounting'])).not.toContain('social')
   })
 })

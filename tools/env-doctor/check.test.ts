@@ -2148,3 +2148,161 @@ describe("env-doctor checker — hours-api (specs/20261112-time-tracking)", () =
     expect(showValue("SERVICE_CLIENT_SECRET", CLIENT_SECRET_HOURS)).toStartWith("<redacted sha256:");
   });
 });
+
+// specs/20261222-postforge (ADR 20261222-a-third-party-credential-a-service-must-refresh-is-stored-encrypted-at-rest-…, 20261222-social-api-copies-a-third-party-cdn-thumbnail-…): social-api,
+// a JWKS + authorization-enforcing resource server that calls no Operai service but auth, holds no service client and sends no notification. Its one new secret
+// is SOCIAL_TOKEN_KEYS (AC-3.6); the Meta app's three variables are all-or-none and live outside the committed template (AC-2.9).
+describe("env-doctor checker — social-api (specs/20261222-postforge)", () => {
+  const errsAbout = (f: Finding[], svc: string) => errs(f).filter((x) => x.scope === svc).map((x) => x.message).join(" | ");
+  // A synthetic key of the right SHAPE (`1:` + base64 of 32 zero bytes): never a real credential, only used inside this test file.
+  const TOKEN_KEYS = `1:${"A".repeat(43)}=`;
+
+  function socialSuite(): SuiteEnv {
+    const s = validSuite();
+    s["social-api"] = {
+      DATABASE_URL: "postgres://…/social",
+      ALLOWED_ORIGINS: SHELL,
+      AUTH_ISSUER: AUTH_URL,
+      AUTH_JWKS_URL: "http://auth.railway.internal:3001/auth/jwks",
+      AUTH_BASE_URL: "http://auth.railway.internal:3001",
+      AUTH_AUDIENCE: AUD,
+      SOCIAL_TOKEN_KEYS: TOKEN_KEYS,
+      SOCIAL_INSTAGRAM_MODE: "live",
+      SOCIAL_SYNC: "on",
+      SOCIAL_S3_ENDPOINT: "https://t3.storageapi.dev",
+      SOCIAL_S3_REGION: "ams",
+      SOCIAL_S3_EU_ENDPOINT_HOSTS: "t3.storageapi.dev",
+      PORT: "8091",
+    };
+    return s;
+  }
+
+  test("a fully-correct suite with social-api passes with no errors or warnings", () => {
+    const f = checkSuite(socialSuite(), PROD);
+    expect(errs(f)).toEqual([]);
+    expect(warns(f)).toEqual([]);
+  });
+
+  test("social-api is a Railway backend, social-ui a Vercel frontend with a production and a local origin; no service client, no scope, no notify URL", () => {
+    expect(BACKENDS).toContain("social-api");
+    expect(SERVICES["social-api"]).toEqual({ platform: "railway", kind: "backend" });
+    expect(SERVICES["social-ui"]).toEqual({ platform: "vercel", kind: "frontend" });
+    expect(BACKENDS).not.toContain("social-ui");
+    expect(ORIGINS.production!["social-ui"]).toBe("https://social.operai.welld.io");
+    expect(ORIGINS.local!["social-ui"]).toBe("http://localhost:5188");
+    expect(ISSUER.resourceServers).toContain("social-api");
+    expect(CORS_REQUIREMENTS).toContainEqual({ backend: "social-api", mustAllow: ["shell"] });
+    for (const name of ["AUTH_JWKS_URL", "AUTH_BASE_URL"]) {
+      expect(INTERNAL_URL_VARS.some((u) => u.name === name && u.services.includes("social-api") && u.target === "auth")).toBe(true);
+    }
+    // It calls auth only: nothing else of the contract names it as a caller or a target.
+    expect(SERVICE_CLIENT_LINKS.some((l) => l.caller === "social-api")).toBe(false);
+    expect(INTERNAL_URL_VARS.some((u) => u.target === "social-api")).toBe(false);
+    expect(INTERNAL_URL_VARS.filter((u) => u.services.includes("social-api")).map((u) => u.name).sort()).toEqual(["AUTH_BASE_URL", "AUTH_JWKS_URL"]);
+  });
+
+  test("required keys: everything social-api's env.ts requires in every environment, SOCIAL_TOKEN_KEYS included; the Meta app group is not required (AC-2.9)", () => {
+    expect([...REQUIRED_KEYS["social-api"]!].sort()).toEqual(
+      ["DATABASE_URL", "ALLOWED_ORIGINS", "AUTH_ISSUER", "AUTH_JWKS_URL", "AUTH_BASE_URL", "AUTH_AUDIENCE", "SOCIAL_TOKEN_KEYS", "PORT"].sort(),
+    );
+    for (const key of REQUIRED_KEYS["social-api"]!) {
+      for (const opts of [PROD, { env: "local", isProdLike: false }]) {
+        const s = socialSuite();
+        delete s["social-api"]![key];
+        expect(errsAbout(checkSuite(s, opts), "social-api")).toContain(`${key} is missing`);
+      }
+    }
+    for (const key of ["INSTAGRAM_APP_ID", "INSTAGRAM_APP_SECRET", "INSTAGRAM_REDIRECT_URI"]) {
+      expect(REQUIRED_KEYS["social-api"]).not.toContain(key);
+      expect(PRODUCTION_REQUIRED_KEYS["social-api"] ?? []).not.toContain(key);
+    }
+    // Without the Meta app the suite is still valid: Connect is off.
+    expect(errs(checkSuite(socialSuite(), PROD))).toEqual([]);
+  });
+
+  test("AUTH_AUDIENCE drift, AUTH_ISSUER, ALLOWED_ORIGINS without the shell and a public JWKS URL on social-api → errors naming the variable", () => {
+    const a = socialSuite();
+    a["social-api"]!.AUTH_AUDIENCE = "different";
+    expect(errText(checkSuite(a, PROD))).toContain("AUTH_AUDIENCE is not identical");
+    const b = socialSuite();
+    b["social-api"]!.AUTH_ISSUER = "https://wrong.example.com";
+    expect(errText(checkSuite(b, PROD))).toContain("social-api.AUTH_ISSUER");
+    const c = socialSuite();
+    c["social-api"]!.ALLOWED_ORIGINS = "https://social.operai.welld.io";
+    expect(errsAbout(checkSuite(c, PROD), "social-api")).toContain("ALLOWED_ORIGINS is missing shell's origin");
+    const d = socialSuite();
+    d["social-api"]!.AUTH_JWKS_URL = "https://auth.operai.welld.io/auth/jwks";
+    expect(errsAbout(checkSuite(d, PROD), "social-api")).toContain("AUTH_JWKS_URL");
+    const e = socialSuite();
+    e["social-api"]!.AUTH_BASE_URL = "http://localhost:3001";
+    expect(errsAbout(checkSuite(e, PROD), "social-api")).toContain("AUTH_BASE_URL");
+  });
+
+  test("the thumbnails bucket: an AWS endpoint outside the EU, or a non-AWS host with no EU host list, → residency error", () => {
+    const a = socialSuite();
+    a["social-api"]!.SOCIAL_S3_ENDPOINT = "https://s3.us-east-1.amazonaws.com";
+    a["social-api"]!.SOCIAL_S3_REGION = "us-east-1";
+    expect(errsAbout(checkSuite(a, PROD), "social-api")).toContain('SOCIAL_S3_REGION "us-east-1" is not an EU AWS region');
+    const b = socialSuite();
+    delete b["social-api"]!.SOCIAL_S3_EU_ENDPOINT_HOSTS;
+    expect(errsAbout(checkSuite(b, PROD), "social-api")).toContain("SOCIAL_S3_EU_ENDPOINT_HOSTS is empty");
+  });
+
+  test("the retired notify token on social-api → error (it sends no notification)", () => {
+    const s = socialSuite();
+    s["social-api"]![["NOTIFY", "INTERNAL", "TOKEN"].join("_")] = "x";
+    expect(errText(checkSuite(s, PROD))).toContain("social-api must not hold");
+  });
+
+  test("the credential keys, the Meta app's secret and the bucket credentials are redacted, never echoed", () => {
+    for (const name of ["SOCIAL_TOKEN_KEYS", "INSTAGRAM_APP_SECRET", "SOCIAL_S3_ACCESS_KEY_ID", "SOCIAL_S3_SECRET_ACCESS_KEY"]) {
+      expect(isSecretVar(name)).toBe(true);
+      expect(SECRET_VARS.has(name)).toBe(true);
+      expect(showValue(name, "a-distinctive-value-0451")).toStartWith("<redacted sha256:");
+    }
+    // The app id is public (it is in the authorize URL), so it is not a secret.
+    expect(isSecretVar("INSTAGRAM_APP_ID")).toBe(false);
+    const s = socialSuite();
+    s["social-api"]!.AUTH_AUDIENCE = "a-distinctive-value-0451";
+    s["social-api"]!.SOCIAL_TOKEN_KEYS = "a-distinctive-value-0452";
+    expect(JSON.stringify(checkSuite(s, PROD))).not.toContain("a-distinctive-value-0452");
+  });
+
+  describe("the committed template", () => {
+    const tpl = () => readFileSync(resolve(import.meta.dir, "templates/production", "social-api.env"), "utf8");
+    const vars = () => parseEnvFile(tpl());
+
+    test("sets exactly the service's variables: its own DB, the shell origin only, port 8091, live mode, the sync on, the EU bucket group without its secrets", () => {
+      const v = vars();
+      expect(Object.keys(v).sort()).toEqual(
+        [
+          "ALLOWED_ORIGINS", "AUTH_AUDIENCE", "AUTH_BASE_URL", "AUTH_ISSUER", "AUTH_JWKS_URL", "DATABASE_URL", "NODE_ENV", "PORT",
+          "SOCIAL_INSTAGRAM_MODE", "SOCIAL_S3_ENDPOINT", "SOCIAL_S3_EU_ENDPOINT_HOSTS", "SOCIAL_S3_REGION", "SOCIAL_SYNC", "SOCIAL_TOKEN_KEYS",
+        ].sort(),
+      );
+      expect(v.DATABASE_URL).toMatch(/:5432\/social$/);
+      expect(v.ALLOWED_ORIGINS).toBe("https://operai.welld.io");
+      expect(v.PORT).toBe("8091");
+      expect(v.NODE_ENV).toBe("production");
+      expect(v.SOCIAL_INSTAGRAM_MODE).toBe("live");
+      expect(v.SOCIAL_SYNC).toBe("on");
+      expect(v.SOCIAL_S3_REGION).toBe("ams");
+      expect(v.AUTH_AUDIENCE).toBe("${{shared.AUTH_AUDIENCE}}");
+    });
+
+    test("holds no secret value: every credential-bearing value is a Railway reference, and the Meta app's three variables are not assigned (all or none, AC-2.9)", () => {
+      const v = vars();
+      for (const [k, val] of Object.entries(v)) {
+        if (isSecretVar(k)) expect(val).toMatch(/\$\{\{/);
+        expect(val).not.toMatch(/^op:\/\//);
+      }
+      expect(v.SOCIAL_TOKEN_KEYS).toBe("${{shared.SOCIAL_TOKEN_KEYS}}");
+      for (const key of ["INSTAGRAM_APP_ID", "INSTAGRAM_APP_SECRET", "INSTAGRAM_REDIRECT_URI", "SOCIAL_FAKE_INSTAGRAM_URL"]) expect(key in v).toBe(false);
+    });
+
+    test("never selects the fake Instagram, which social-api refuses in production", () => {
+      expect(vars().SOCIAL_INSTAGRAM_MODE).not.toBe("fake");
+      expect(tpl()).not.toMatch(/^SOCIAL_INSTAGRAM_MODE=fake/m);
+    });
+  });
+});

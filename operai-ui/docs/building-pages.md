@@ -51,14 +51,16 @@ Render exactly one of these, in this order of checks:
 
 | Data state | Render |
 |---|---|
-| 403 | the app's `PermissionDenied` (`StatePanel role="alert" focusOnMount`) |
-| loading | `<VisuallyHidden live>{t.loading}</VisuallyHidden>` + `<SkeletonRows />` |
-| failed | `<Banner tone="warning" onRetry={retry} retryLabel={…}>{problem.detail}</Banner>` |
+| 403 | `<PermissionDenied title={…}>{…}</PermissionDenied>` (`StatePanel role="alert" focusOnMount`) |
+| loading | `<Loading label={t.loading} />` (polite `VisuallyHidden live` line + `SkeletonRows`) |
+| failed | `<LoadFailure status={statusOf(error)} message={…} onRetry={retry} copy={t.loadFailure} />` (`Banner tone="warning"` with Retry; a 403 is `PermissionDenied`) |
 | empty | `<StatePanel title={t.empty.heading}>{t.empty.body}</StatePanel>` |
 | loaded | the content, step 3 |
 
 A 503 from an authorization-enforcing API (ADR 20260716-refund-api-authorization-enforcing-resource-server) is the same `Banner` with
-`title` = "Authorization service unavailable".
+`title` = "Authorization service unavailable"; `LoadFailure` picks it from `status`. `Loading`, `PermissionDenied`, `LoadFailure` and `Saved`
+(`LoadState.tsx`) take every string and test id as a prop and know no app's `ApiError`: an app keeps a thin adapter that binds its
+copy, its `data-testid` prefix and its own `statusOf(error)` / `errorMessage(error)`, never a markup copy of them.
 
 ## 3. Content by page type
 

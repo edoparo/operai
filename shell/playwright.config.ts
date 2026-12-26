@@ -93,6 +93,19 @@ import { defineConfig, devices } from '@playwright/test'
  *      postgres URLs: the value replaces DATABASE_URL for that script only, is never printed, and must be the database the
  *      RUNNING service uses.
  *
+ *  12. specs/20261222-postforge (T20; social-*.spec.ts): social-api (`mise run dev`, or `cd social-api && direnv exec . bun run dev`; :8091) with
+ *      its database `social` MIGRATED (`cd social-api && direnv exec . bun run db:deploy`, or `mise run db:migrate`) and an environment that
+ *      names the FAKE Instagram: `SOCIAL_INSTAGRAM_MODE=fake` (loopback :4999, `bun run fake:instagram`, started by `mise run dev`), ALL THREE
+ *      of `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET` (16 characters or more; the fake accepts any value) and `INSTAGRAM_REDIRECT_URI` (the SHELL's
+ *      `<origin>/social/connect/instagram`, its origin one of ALLOWED_ORIGINS; without them `/v1/me` says `configured: false` and the connect
+ *      journeys stop with a message saying so), `SOCIAL_TOKEN_KEYS`, and the private `social` bucket in MinIO (`minio-createbucket`; thumbnails).
+ *      `auth` must have the Postforge catalog seeded (the `admin` role holds `social:access`, `content:manage` and `account:manage`; the
+ *      `social-editor` system role exists). social-ui is served here on E2E_SOCIAL_REMOTE_PORT (default 5189; the `mise run dev` stack has it on
+ *      5188: `E2E_SOCIAL_REMOTE_PORT=5188 pnpm e2e social-` reuses that one), and the shell's build is told the API's origin (VITE_SOCIAL_API_URL,
+ *      E2E_SOCIAL_API_URL; default http://localhost:8091). The journeys also talk to the fake directly (E2E_FAKE_INSTAGRAM_URL, default
+ *      http://127.0.0.1:4999): they read its call log and switch a failure on and off; a fake older than the code under test does not know the
+ *      `http404` failure mode of the `cdn` scope and the thumbnail journey says so.
+ *
  * Every notification the suite raises (invitation email from `auth`, refund
  * decisions and batch emails from `refund-api`, collaborator changes from
  * `estimai-api`, assignments from `inventory-api`) is sent under that caller's
@@ -201,6 +214,12 @@ const accountingApiUrl =
   process.env['VITE_ACCOUNTING_API_URL'] ??
   'http://localhost:8089'
 
+// social-api base URL (specs/20261222-postforge, T20). The SHELL's build bakes it into its trusted-origin allowlist
+// (ADR 20260607-jwt-in-memory-never-web-storage) and exposes it to social-ui (`getSocialApiBaseUrl`), which ships no VITE_* of its own:
+// without it the Postforge screens send no Bearer token and every call is a 401. e2e/helpers/socialFixtures.ts reads the same variable.
+const socialApiUrl =
+  process.env['E2E_SOCIAL_API_URL'] ?? process.env['VITE_SOCIAL_API_URL'] ?? 'http://localhost:8091'
+
 // The shell's preview port. 5173 by default — the origin in auth's committed
 // ALLOWED_ORIGINS. E2E_SHELL_PORT only exists for a machine where 5173 is
 // already taken by an unrelated dev server (the services under test must then
@@ -270,7 +289,7 @@ const serveHours =
 //   E2E_ESTIMAI_REMOTE_PORT=5174 E2E_REFUND_REMOTE_PORT=5175 E2E_NOTIFY_REMOTE_PORT=5176
 //   E2E_ADMIN_REMOTE_PORT=5177 E2E_INVENTORY_REMOTE_PORT=5178 E2E_CRM_REMOTE_PORT=5179
 //   E2E_MEETINGS_REMOTE_PORT=5180 E2E_PROJECTS_REMOTE_PORT=5181 E2E_LETTERHEADS_REMOTE_PORT=5182 E2E_ACCOUNTING_REMOTE_PORT=5183
-//   E2E_HOURS_REMOTE_PORT=5184 pnpm e2e
+//   E2E_HOURS_REMOTE_PORT=5184 E2E_SOCIAL_REMOTE_PORT=5188 pnpm e2e
 // letterheads-ui (specs/20261116-letterhead-service, T26): ./App at /letterheads. The `mise run dev` stack has it on 5182,
 // which the meetings-ui preview above takes in THIS file's numbering; 5184 is hours-ui's dev port and 5185 accounting-ui's e2e
 // preview, so 5186 is the next free e2e-preview slot (a default on 5184 would reuse a running hours-ui as letterheads-ui)
@@ -280,12 +299,17 @@ const letterheadsRemoteOrigin = `http://localhost:${process.env['E2E_LETTERHEADS
 // projects-ui preview above takes in THIS file's numbering, so 5185 is the next free e2e-preview slot
 // (`E2E_ACCOUNTING_REMOTE_PORT=5183 pnpm e2e accounting` reuses the `mise run dev` one).
 const accountingRemoteOrigin = `http://localhost:${process.env['E2E_ACCOUNTING_REMOTE_PORT'] ?? '5185'}`
+// social-ui (specs/20261222-postforge, T20): ./App at the gated `/social/*`. The `mise run dev` stack has it on 5188 (vite.config.ts), and every
+// slot from 5173 to 5187 is taken in THIS file's numbering, so 5189 is the e2e-preview slot
+// (`E2E_SOCIAL_REMOTE_PORT=5188 pnpm e2e social-` reuses the `mise run dev` one).
+const socialRemoteOrigin = `http://localhost:${process.env['E2E_SOCIAL_REMOTE_PORT'] ?? '5189'}`
 const projectsRemotePort = new URL(projectsRemoteOrigin).port
 const hoursRemotePort = new URL(hoursRemoteOrigin).port
 const crmRemotePort = new URL(crmRemoteOrigin).port
 const meetingsRemotePort = new URL(meetingsRemoteOrigin).port
 const letterheadsRemotePort = new URL(letterheadsRemoteOrigin).port
 const accountingRemotePort = new URL(accountingRemoteOrigin).port
+const socialRemotePort = new URL(socialRemoteOrigin).port
 
 export default defineConfig({
   testDir: './e2e',
@@ -509,6 +533,20 @@ export default defineConfig({
         SHELL_REMOTE_URL: `${shellUrl}/remoteEntry.js`,
       },
     },
+    {
+      // social-ui (specs/20261222-postforge, T20): Postforge at /social, gated by `social:access`.
+      // Reads no VITE_* of its own: the social-api origin comes from the shell.
+      command: `pnpm build && pnpm preview --port ${socialRemotePort} --strictPort`,
+      cwd: '../social-ui',
+      url: socialRemoteOrigin,
+      reuseExistingServer: !process.env['CI'],
+      timeout: 180_000,
+      stdout: 'pipe',
+      stderr: 'pipe',
+      env: {
+        SHELL_REMOTE_URL: `${shellUrl}/remoteEntry.js`,
+      },
+    },
     // hours-ui (specs/20261112-time-tracking, T34): My hours at /hours and Everyone's hours at /hours/all,
     // both ungated. Reads no VITE_* of its own: the hours-api origin comes from the shell. Only when the run
     // needs it (`serveHours` above): a run of unrelated specs neither waits for its build nor fails on it.
@@ -547,6 +585,7 @@ export default defineConfig({
         LETTERHEADS_REMOTE_URL: `${letterheadsRemoteOrigin}/remoteEntry.js`,
         ACCOUNTING_REMOTE_URL: `${accountingRemoteOrigin}/remoteEntry.js`,
         HOURS_REMOTE_URL: `${hoursRemoteOrigin}/remoteEntry.js`,
+        SOCIAL_REMOTE_URL: `${socialRemoteOrigin}/remoteEntry.js`,
         VITE_AUTH_URL: authUrl,
         VITE_API_URL: apiUrl,
         VITE_NOTIFY_API_URL: notifyApiUrl,
@@ -559,6 +598,7 @@ export default defineConfig({
         VITE_LETTERHEADS_API_URL: letterheadsApiUrl,
         VITE_ACCOUNTING_API_URL: accountingApiUrl,
         VITE_HOURS_API_URL: hoursApiUrl,
+        VITE_SOCIAL_API_URL: socialApiUrl,
       },
     },
   ],

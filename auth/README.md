@@ -45,6 +45,22 @@ the Admin tool and it applies at once: hours-api asks `GET /authz/resolve` live 
 and on every list write. A role given `time-list:manage` reaches the lists in Hours → Settings
 (`/hours/settings`, ungated like the rest of hours-ui), with no other grant.
 
+### The `social` catalog (specs/20261222-postforge; ledger D12)
+
+| Capability | Condition | Held by | Needed for |
+|---|---|---|---|
+| `social:access` | none | social-editor, admin | every social-api route (reads included); the Postforge tool in the shell |
+| `content:manage` | none | social-editor, admin | creating and changing published content; declared now so the seed is complete, first used by the follow-up spec |
+| `account:manage` | none | **admin only** | brands, and connecting, reconnecting, disconnecting and re-assigning social accounts |
+
+`social-editor` is a system role created by the seed ("works in Postforge: reads the metrics and manages content,
+never the connected accounts"); assigning it to people is a manual step (Admin tool). `employee` holds none of the
+three. All three are global: no condition is supported, since a social account belongs to no legal entity. `social`
+is in `ALL_APP_IDS` (that is where `admin`'s `social:access` comes from) and none of the three is in
+`DIRECTORY_GATE_PERMISSIONS` or `HOLDERS_GATE_PERMISSIONS`, so the user directory's audience does not widen. The resource
+keys `social`, `content` and `account` are unused by every other catalog (`uniqueResourceKeys.test.ts`). Deploy this
+auth before social-api: a re-seed that has not run leaves the permissions unknown to the roles GUI.
+
 ## The holders listing: `GET /authz/users/holders` (ADR 20261105-handoff-take-and-purchase-order-receive-capabilities-auth-holders-listing-amends-0047, amends ADR 20261006-user-directory-endpoint-capability-gated)
 
 Feeds projects-api's ops-manager picker. A user Bearer JWT (projects-api forwards the caller's),

@@ -31,6 +31,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { REMOTE_VERSION_SOURCES } from '../hooks/useRemoteVersions'
+import { TOOLS } from '../lib/tools'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -46,10 +47,12 @@ const REMOTE_DIRS: Record<(typeof REMOTE_VERSION_SOURCES)[number]['id'], string>
   letterheads: 'letterheads-ui',
   accounting: 'accounting-ui',
   hours: 'hours-ui',
+  social: 'social-ui',
 }
 
 const remotesDtsSource = readFileSync(path.join(__dirname, 'remotes.d.ts'), 'utf-8')
 const shellViteConfigSource = readFileSync(path.resolve(__dirname, '../../vite.config.ts'), 'utf-8')
+const indexCssSource = readFileSync(path.resolve(__dirname, '../index.css'), 'utf-8')
 
 describe.each(REMOTE_VERSION_SOURCES)(
   "'$id' — the id agrees across useRemoteVersions, remotes.d.ts, and both sides' vite.config.ts",
@@ -66,6 +69,13 @@ describe.each(REMOTE_VERSION_SOURCES)(
       expect(shellViteConfigSource).toMatch(remoteBlockRe)
     })
 
+    // specs/20261222-postforge (R-B1): the shell emits the suite's ONE Tailwind sheet and sees a remote's utilities only through
+    // this scan, so a remote without its `@source` line renders with every utility no other source uses missing, and no other
+    // test notices. Generic over every remote.
+    it(`index.css scans ${REMOTE_DIRS[id]}'s source (@source), so the shell's one Tailwind sheet carries its utilities`, () => {
+      expect(indexCssSource).toContain(`@source "../../${REMOTE_DIRS[id]}/src";`)
+    })
+
     // inventory-ui is built by later tasks of specs/20261006-hardware-inventory (T2+); until its
     // vite.config.ts exists there is nothing on the remote side to compare, so
     // the shell-side checks above are the only ones that can run.
@@ -80,6 +90,13 @@ describe.each(REMOTE_VERSION_SOURCES)(
 
 it('REMOTE_VERSION_SOURCES covers exactly the known remote directories, no more, no less', () => {
   expect(new Set(REMOTE_VERSION_SOURCES.map((s) => s.id))).toEqual(new Set(Object.keys(REMOTE_DIRS)))
+})
+
+// specs/20261222-postforge (R-B1 (b)): a gated tool cannot be added to TOOLS without entering the list the `@source` check iterates.
+it('every TOOLS id is a remote the checks above cover (a key of REMOTE_DIRS)', () => {
+  for (const tool of TOOLS) {
+    expect(Object.keys(REMOTE_DIRS), `TOOLS id '${tool.id}'`).toContain(tool.id)
+  }
 })
 
 // specs/20261006-hardware-inventory, T41 (ADR 20261006-ungated-second-federated-entry-of-a-gated-remote): inventory-ui exposes TWO
@@ -346,5 +363,69 @@ describe('vercel.json CSP — hours origins', () => {
     const hoursViteConfig = readFileSync(path.resolve(__dirname, '../../../hours-ui/vite.config.ts'), 'utf-8')
     expect(hoursViteConfig).toMatch(/port:\s*5184/)
     expect(shellViteConfigSource).toContain("process.env['HOURS_REMOTE_URL'] ?? 'http://localhost:5184/remoteEntry.js'")
+  })
+})
+
+// specs/20261222-postforge (AC-8.3, AC-6.4, R-B1 (c)): the shell's CSP lets the page load the Postforge remote and reach social-api,
+// and opens nothing to Meta: thumbnails are served from the social bucket by presigned GET, a host the CSP already names for
+// the other buckets, so `img-src` does not change.
+describe('vercel.json CSP — social origins', () => {
+  const vercel = JSON.parse(readFileSync(path.resolve(__dirname, '../../vercel.json'), 'utf-8')) as {
+    headers: { source: string; headers: { key: string; value: string }[] }[]
+  }
+  const csp =
+    vercel.headers.flatMap((h) => h.headers).find((header) => header['key'] === 'Content-Security-Policy')?.value ?? ''
+  const directive = (name: string): string =>
+    csp
+      .split(';')
+      .map((d) => d.trim())
+      .find((d) => d.startsWith(`${name} `)) ?? ''
+  const sources = (name: string): string[] => directive(name).split(/\s+/).slice(1)
+
+  it('script-src allows the social remote', () => {
+    expect(sources('script-src')).toContain('https://social.operai.welld.io')
+  })
+
+  it('connect-src allows the social remote and social-api', () => {
+    expect(sources('connect-src')).toContain('https://social.operai.welld.io')
+    expect(sources('connect-src')).toContain('https://social-api.operai.welld.io')
+  })
+
+  it('names exactly those two origins: no wildcard and no other social host (the CSP stays an allowlist)', () => {
+    const socialSources = [...sources('script-src'), ...sources('connect-src')].filter((s) => /social/.test(s))
+    expect(new Set(socialSources)).toEqual(
+      new Set(['https://social.operai.welld.io', 'https://social-api.operai.welld.io']),
+    )
+  })
+
+  it('opens no other directive to the social origins, and no directive to any Meta host (AC-6.4)', () => {
+    for (const name of ['default-src', 'style-src', 'font-src', 'img-src', 'media-src', 'frame-ancestors', 'form-action']) {
+      expect(directive(name)).not.toContain('social')
+    }
+    expect(csp).not.toMatch(/instagram|facebook|fbcdn|cdninstagram|\.meta\./i)
+  })
+
+  it("remotes.d.ts declares both of the remote's modules, 'social/App' and 'social/version'", () => {
+    expect(remotesDtsSource).toContain("declare module 'social/App'")
+    expect(remotesDtsSource).toContain("declare module 'social/version'")
+  })
+
+  it('runtime-config.example.json lists the social remote entry', () => {
+    const example = JSON.parse(
+      readFileSync(path.resolve(__dirname, '../../public/runtime-config.example.json'), 'utf-8'),
+    ) as Record<string, string>
+    expect(example['social']).toBe('https://social.operai.welld.io/remoteEntry.js')
+  })
+
+  it("agrees with social-ui's own federation config: remote name 'social', ./App and ./version exposed, port 5188", () => {
+    const socialViteConfig = readFileSync(path.resolve(__dirname, '../../../social-ui/vite.config.ts'), 'utf-8')
+    expect(socialViteConfig).toMatch(/federation\(\{\s*name:\s*'social'/s)
+    expect(socialViteConfig).toMatch(/exposes:\s*\{[^}]*'\.\/App':\s*'\.\/src\/App\.tsx'/s)
+    expect(socialViteConfig).toMatch(/exposes:\s*\{[^}]*'\.\/version':\s*'\.\/src\/version\.ts'/s)
+    expect(socialViteConfig).toMatch(/port:\s*5188/)
+  })
+
+  it("the shell's dev default for the remote is social-ui's pinned port (5188), overridable by SOCIAL_REMOTE_URL", () => {
+    expect(shellViteConfigSource).toContain("process.env['SOCIAL_REMOTE_URL'] ?? 'http://localhost:5188/remoteEntry.js'")
   })
 })

@@ -12,6 +12,8 @@ export default defineRailway(() => {
   const activities = bucket("activities", { region: "ams" });
   // specs/20261116-letterhead-service: logos and backgrounds of the letterheads (letterhead-api). Private, EU; a bucket's region cannot change.
   const letterhead = bucket("letterhead", { region: "ams" });
+  // specs/20261222-postforge (ADR 20261222-social-api-copies-a-third-party-cdn-thumbnail-from-an-allowlisted-host-into-its-own-eu-bucket-unparsed-and-serves-it-only-by-presigned-get): thumbnails of social posts (social-api). Private, EU; a bucket's region cannot change.
+  const social = bucket("social", { region: "ams" });
   const refundApi = service("refund-api", {
     source: github("matteocodogno/operai", { branch: "main", checkSuites: false, rootDirectory: "/refund-api" }),
     build: { buildEnvironment: "V3", builder: "DOCKERFILE", dockerfilePath: "Dockerfile" },
@@ -173,8 +175,28 @@ export default defineRailway(() => {
     domains: [{ domain: "hours-api.operai.welld.io", port: 8090 }],
   });
 
+  // specs/20261222-postforge (ADRs 20261222-*): Postforge's brands, social accounts, the encrypted Instagram credential and the metrics read model.
+  // - DECLARED WITHOUT `source`, on purpose (.claude/skills/provision-tool/SKILL.md): the service is created unbuilt, its variables are set (SOCIAL_TOKEN_KEYS first: the service exits at start without
+  //   it), and only then is the source added (infra/README.md § Postforge release runbook, step 3). No agent connects it; add `source: github("matteocodogno/operai", { branch: "main", checkSuites: false, rootDirectory: "/social-api" })`
+  //   in the commit that connects it, as hours-api's was.
+  // - No `domains` yet, as accounting-api and hours-api before theirs: `railway config plan` refuses to register a custom domain from configuration, which stops the railway-drift job from reading this
+  //   file at all. After the service exists, the operator attaches social-api.operai.welld.io -> 8091 (`railway domain`) and its DNS, runs `railway config pull`, then declares
+  //   `domains: [{ domain: "social-api.operai.welld.io", port: 8091 }]` here.
+  // - preDeploy `bun run db:deploy` runs its Prisma migrations against its own logical database `social` (created by hand before the first deploy; the shared Postgres is `Postgres`).
+  // - Single replica, EU only: the sync claim (one statement moving `nextSyncAt`) already keeps two instances from syncing one account twice (plan R-4), but nothing needs a second one and a
+  //   deploy overlap is the only time two run. Raising it is a decision about the scheduler, not a setting.
+  const socialApi = service("social-api", {
+    build: { buildEnvironment: "V3", builder: "DOCKERFILE", dockerfilePath: "Dockerfile" },
+    start: "bun run src/index.ts",
+    healthcheck: "/health",
+    healthcheckTimeout: 30,
+    preDeploy: "bun run db:deploy",
+    replicas: { "europe-west4-drams3a": 1 },
+    deploy: { restartPolicyMaxRetries: 3 },
+  });
+
   return project("operai", {
     variables: { managed: false },
-    resources: [refundApi, Postgres, meetingsApi, activitiesApi, crmApi, projectsApi, auth, notifyApi, estimaiApi, inventoryApi, letterheadApi, accountingApi, hoursApi, postgresVolume, inventory, refund, crm, meetings, activities, letterhead],
+    resources: [refundApi, Postgres, meetingsApi, activitiesApi, crmApi, projectsApi, auth, notifyApi, estimaiApi, inventoryApi, letterheadApi, accountingApi, hoursApi, socialApi, postgresVolume, inventory, refund, crm, meetings, activities, letterhead, social],
   });
 });

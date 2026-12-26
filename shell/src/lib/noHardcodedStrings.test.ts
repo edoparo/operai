@@ -110,6 +110,7 @@ const TECHNICAL = new Set([
   'projects',
   'letterheads',
   'accounting',
+  'social',
   'notify',
   'settings',
   'sun',
@@ -161,6 +162,9 @@ const TECHNICAL = new Set([
   '/letterheads/$',
   '/accounting',
   '/accounting/$',
+  // specs/20261222-postforge: the gated social route (router.tsx).
+  '/social',
+  '/social/$',
   // specs/20261112-time-tracking: the ungated hours route (router.tsx) and its menu link (UserMenu.tsx).
   '/hours',
   '/hours/$',

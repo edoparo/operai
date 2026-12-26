@@ -74,6 +74,20 @@ describe('resolveRuntimeRemotes', () => {
     ])
   })
 
+  it('resolves the social remote from window.__OPERAI_RUNTIME_CONFIG__ (specs/20261222-postforge)', async () => {
+    window.__OPERAI_RUNTIME_CONFIG__ = { social: 'https://social.example.test/remoteEntry.js' }
+
+    await expect(resolveRuntimeRemotes()).resolves.toEqual([
+      {
+        name: 'social',
+        entry: 'https://social.example.test/remoteEntry.js',
+        type: 'module',
+        entryGlobalName: 'social',
+        shareScope: 'default',
+      },
+    ])
+  })
+
   it('resolves the inventory remote from a fetched /runtime-config.json', async () => {
     vi.stubGlobal(
       'fetch',

@@ -825,6 +825,87 @@ describe("Admin roles API (T8)", () => {
     },
   );
 
+  test(
+    "PUT /:id/rules accepts `social:access`, `content:manage` and `account:manage` unconditioned for a non-admin role, " +
+      "and its holder resolves all three (specs/20261222-postforge AC-8.1)",
+    async () => {
+      asAdmin();
+      const { rolesRouter } = await import("./roles.routes");
+      const { seedSocialCatalog } = await import("../authz/seed");
+      const { resolveEffectivePermissions } = await import("../authz/resolver");
+      const { Effect } = await import("effect");
+
+      await seedSocialCatalog();
+
+      const role = await makeRole("social-grantable");
+      expect(role.isSystem).toBe(false);
+
+      const res = await rolesRouter.request(`/admin/roles/${role.id}/rules`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          rules: [
+            { resource: "social", action: "access" },
+            { resource: "content", action: "manage" },
+            { resource: "account", action: "manage" },
+          ],
+        }),
+      });
+      expect(res.status).toBe(200);
+
+      const rules = await db.permissionRule.findMany({
+        where: { roleId: role.id },
+        orderBy: { resource: "asc" },
+      });
+      expect(rules.map((r) => [r.resource, r.action, r.conditions])).toEqual([
+        ["account", "manage", null],
+        ["content", "manage", null],
+        ["social", "access", null],
+      ]);
+
+      const holder = await makeUser("social-grantable-holder");
+      await db.userRole.create({ data: { userId: holder.id, roleId: role.id } });
+      const effective = await Effect.runPromise(resolveEffectivePermissions(holder.id));
+      for (const [resource, action] of [
+        ["social", "access"],
+        ["content", "manage"],
+        ["account", "manage"],
+      ]) {
+        const grant = effective.find((p) => p.resource === resource && p.action === action);
+        expect(grant).toBeDefined();
+        expect(grant?.conditions).toBeNull();
+      }
+    },
+  );
+
+  test(
+    "PUT /:id/rules 422s a condition on `account:manage` — the permission is global (specs/20261222-postforge AC-8.1)",
+    async () => {
+      asAdmin();
+      const { rolesRouter } = await import("./roles.routes");
+      const { seedSocialCatalog } = await import("../authz/seed");
+
+      await seedSocialCatalog();
+
+      const role = await makeRole("social-conditioned");
+      const res = await rolesRouter.request(`/admin/roles/${role.id}/rules`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          rules: [
+            {
+              resource: "account",
+              action: "manage",
+              conditions: { attributes: [{ key: "entity", match: "user" }] },
+            },
+          ],
+        }),
+      });
+      expect(res.status).toBe(422);
+      expect(await db.permissionRule.findMany({ where: { roleId: role.id } })).toHaveLength(0);
+    },
+  );
+
   test("custom role assignable: creating a role, setting its rules, and assigning it to a user makes the resolver reflect it (AC-2.4)", async () => {
     asAdmin();
     const { rolesRouter } = await import("./roles.routes");

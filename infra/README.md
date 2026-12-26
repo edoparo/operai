@@ -2001,6 +2001,8 @@ treat its first use as a supervised run.
 | | `ESTIMAI_REMOTE_URL` / `REFUND_REMOTE_URL` / `ADMIN_REMOTE_URL` / `NOTIFY_REMOTE_URL` / `INVENTORY_REMOTE_URL` | `https://<estimai/refund/admin/notify/inventory>.operai.welld.io/remoteEntry.js` (the code defaults are the `localhost:517x` dev origins, so an unset value ships a shell pointing at localhost) |
 | | `ACCOUNTING_REMOTE_URL` / `VITE_ACCOUNTING_API_URL` | **NEW (specs/20261119-accounting).** `https://accounting.operai.welld.io/remoteEntry.js` / `https://accounting-api.operai.welld.io` — build-time; the second feeds `shell/session`'s trusted-origin allowlist AND `getAccountingApiBaseUrl()` (the Bearer is attached to accounting-api calls only through it). Set by `provision-tool.sh accounting`, which also checks `shell/vite.config.ts` reads the first; redeploy the shell after setting them. |
 | **accounting-ui** | `SHELL_REMOTE_URL` | `https://operai.welld.io/remoteEntry.js` (no backend vars of its own: accounting-api through `getAccountingApiBaseUrl()` of the shell) |
+| | `SOCIAL_REMOTE_URL` / `VITE_SOCIAL_API_URL` | **NEW (specs/20261222-postforge).** `https://social.operai.welld.io/remoteEntry.js` / `https://social-api.operai.welld.io` — build-time; the second feeds `shell/session`'s trusted-origin allowlist (only when set) AND `getSocialApiBaseUrl()`, which `social-ui` uses for every call (no `VITE_*` of its own). **Set both before redeploying the shell** (a redeploy without them looks successful and shows a broken tool), and build the shell from the same commit as `social-ui` (§ Postforge release runbook, step 5) |
+| **social-ui** | `SHELL_REMOTE_URL` | `https://operai.welld.io/remoteEntry.js` (no backend vars of its own: social-api through `getSocialApiBaseUrl()` of the shell) |
 | **estimai-ui** | `VITE_API_URL` | `<API_URL>` — **required**: estimai-ui builds `${VITE_API_URL}/estimates` from its *own* value (must match the shell's) |
 | | `VITE_AUTH_URL` / `SHELL_REMOTE_URL` | standalone-only / `https://operai.welld.io/remoteEntry.js` |
 | **refund-ui** | `VITE_REFUND_API_URL` | **NEW (T20).** `<REFUND_API_URL>` — **required**: `refund-ui/src/lib/refundApi.ts` builds every refund-api URL from its *own* value (must byte-for-byte match the shell's copy above — see that row's note) |
@@ -3997,6 +3999,242 @@ Nothing in this release has a migration, so no database step undoes it; each pie
 - **`meetings-api`, `projects-api`, `crm-api` (step 1):** redeploy the previous Railway deployment. Rolling `meetings-api` back while `hours-api` is on the release makes
   every project filter and project summary 503 (the first row above): roll `hours-api` back first, or accept the refusal. Rolling `projects-api` back hides an hour
   package's consumption block and, on every project, the time elapsed and the date lines (no `asOf`); rolling `crm-api` back hides a deal owner's per-person hours.
+
+## Postforge release runbook (specs/20261222-postforge, ADR 20261222-a-third-party-account-is-connected-through-its-oauth-flow-completed-by-the-signed-in-person-on-a-shell-route-against-a-single-use-person-bound-state, 20261222-a-third-party-credential-a-service-must-refresh-is-stored-encrypted-at-rest-under-a-versioned-environment-key-and-is-never-returned-logged-or-put-in-a-url-a-log-can-read, 20261222-an-external-observation-its-source-deletes-is-collected-by-a-claimed-in-process-tick-with-a-fenced-lease-and-the-exchange-rate-rule-of-fetching-on-demand-does-not-apply, 20261222-social-accounts-are-platform-neutral-a-platform-is-a-value-and-a-measurement-is-a-snapshot-keyed-by-the-platforms-own-metric-names, 20261222-social-api-copies-a-third-party-cdn-thumbnail-from-an-allowlisted-host-into-its-own-eu-bucket-unparsed-and-serves-it-only-by-presigned-get)
+
+Postforge is the suite's tenth gated tool: the brands wellD posts for, their social accounts (Instagram first) and the metrics of each account's posts, read
+from Instagram every hour. It is a new backend, `social-api`, and a new remote, `social-ui`, mounted by the shell at `/social/$` behind `social:access`. The tool's
+name is Postforge in both languages. `social-api` calls no Operai service but `auth` (`GET /authz/resolve`, with the caller's own JWT, on every request), holds no
+service client and sends no notification, so **no entry is added to `SERVICE_CLIENTS` and no service scope is new**. It stores the suite's first third-party
+secret, the 60-day Instagram token of an account a person connected, encrypted at rest; that is why the key's handling has its own section below.
+
+| Piece | Where | What this release changes |
+|---|---|---|
+| `auth` | Railway | the `social` catalog (`social:access`, `content:manage`, `account:manage`, all global), `admin` holding all three, the new system role `social-editor` (access + `content:manage`, **not** `account:manage`); `employee` gets none. Applied by auth's seed at its deploy |
+| `social-api` | Railway, **new** service: port **8091**, DB `social`, bucket `social` (`ams`), `social-api.operai.welld.io` | brands, accounts, the connect flow, the credential, the hourly sync, thumbnails, the metrics read model, the one-off history import |
+| `social-ui` | Vercel, **new** project `social`: `social.operai.welld.io` | the federated remote the shell mounts at `/social/$`; also serves the Instagram return page `/social/connect/instagram` |
+| `@operai/ui` | the shell's build | four page helpers (`Loading`, `LoadFailure`, `PermissionDenied`, `Saved`) that social-ui imports from its first commit |
+| `shell` | Vercel | the gated `social` tool entry, two build-time variables, the CSP names (`social`, `social-api`), and the `@source` line that lets its one Tailwind sheet see social-ui's utilities |
+| Meta app | Meta for Developers (a person) | product "Instagram API with Instagram Login", **development mode**, the redirect URI below, @welldsagl accepted as a tester |
+
+No existing database changes: the one new migration set is `social-api`'s own, which creates its tables in the new logical database `social`. `notify-api` and every
+other backend do not change. The two hostnames are the assumed ones: `provision-tool.sh` derives them from the tool name and `shell/vercel.json`'s CSP and
+`infra/check.sh` already carry them (override `SOCIAL_API_URL` / `SOCIAL_URL` for `check.sh` if the real domains differ).
+
+### `social-api` service (Railway) — NEW (specs/20261222-postforge)
+
+Authoritative list: `social-api/src/lib/env.ts` (validated at startup, exits 1 naming each problem variable, **never a value**). Committed contract:
+`tools/env-doctor/templates/production/social-api.env`.
+
+| Variable | Value | Secret |
+|---|---|---|
+| `DATABASE_URL` | `…/social` — **its own logical DB** (the service's `.railway/railway.ts` block runs `bun run db:deploy` as `preDeploy`) | yes |
+| `ALLOWED_ORIGINS` | `https://operai.welld.io` — the shell's origin, where social-ui runs; a `*` fails startup. The Instagram redirect URI's origin must be listed here | no |
+| `AUTH_ISSUER` | `https://auth.operai.welld.io` — public claim, equal to auth's `BETTER_AUTH_URL` | no |
+| `AUTH_JWKS_URL` / `AUTH_BASE_URL` | internal, `http://${{auth.RAILWAY_PRIVATE_DOMAIN}}:${{auth.PORT}}/auth/jwks` / the same without the path — base for `GET /authz/resolve` | no |
+| `AUTH_AUDIENCE` | `${{shared.AUTH_AUDIENCE}}` | no |
+| `SOCIAL_TOKEN_KEYS` | **required** (AC-3.6), `${{shared.SOCIAL_TOKEN_KEYS}}`: `<version>:<base64 of exactly 32 bytes>[,…]`, versions distinct positive integers, the **highest is current** and every listed one decrypts. Missing or malformed: the service exits 1 naming this variable | **yes** |
+| `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET`, `INSTAGRAM_REDIRECT_URI` | **all three or none** (AC-2.9), set by a person on the service at step 2, deliberately **not** in the template: none = Connect is off (`GET /v1/me` says so, the start request answers 503 `oauth_not_configured`); one or two of the three stop the service. The secret is at least 16 characters; the URI is `https://operai.welld.io/social/connect/instagram` | the secret: **yes** |
+| `SOCIAL_INSTAGRAM_MODE` | `live` — `fake` (the local fake Instagram of the dev stack and the e2e) is refused at start when `NODE_ENV=production`; `SOCIAL_FAKE_INSTAGRAM_URL` is read only in fake mode | no |
+| `SOCIAL_SYNC` | `on` — `off` stops the hourly tick (accounts and stored history stay readable); the tick is always off under `NODE_ENV=test` | no |
+| `SOCIAL_S3_ENDPOINT` / `_REGION` / `_EU_ENDPOINT_HOSTS` | `https://t3.storageapi.dev` / `ams` / `t3.storageapi.dev` — EU residency checked at start | no |
+| `SOCIAL_S3_BUCKET`, `SOCIAL_S3_ACCESS_KEY_ID`, `SOCIAL_S3_SECRET_ACCESS_KEY` | by reference to the Railway bucket `social` (`infra/provision-tool.sh social --bucket` sets them), never in the template. All five `SOCIAL_S3_*` are required in production | the two credentials: yes |
+| `PORT` / `NODE_ENV` | `8091` / `production` | no |
+| `PROTOTYPE_DATABASE_URL` | read by the history import script only, never by the service; set it for that one command and unset it (step 6) | yes |
+
+It has no `SERVICE_CLIENT_*`, no `SERVICE_AUDIENCE`, no `NOTIFY_INTERNAL_URL` and no other service's URL: it calls `auth` only. **Deploy notes.** Its block in
+`.railway/railway.ts` declares one replica in `europe-west4-drams3a` and, until step 3, **no `source` and no `domains`**: a service whose required variable is missing
+exits at start, so the first build must come after the variables, and `railway config plan` refuses to register a custom domain from configuration, so the domain is
+attached by `railway domain` and then declared (as for `accounting-api` and `hours-api`). The one replica is not required for correctness: two instances (a deploy
+overlap) cannot sync one account twice, because each run is claimed by one statement that moves the account's `nextSyncAt` (plan R-4); nothing needs a second one.
+It logs method, path without the query string, status and duration, never a body, a caption, a token or a code. Its bucket needs **no CORS rule** (only `<img>` reads it).
+
+### Variables set outside `social-api`
+
+| Where | Variable | Value | Step |
+|---|---|---|---|
+| Railway, project Shared Variable | `SOCIAL_TOKEN_KEYS` | **new**: `1:<base64 of 32 random bytes>` (§ The credential key). Never written to a template, a command line, a log, a PR or a conversation | 3 |
+| Railway `social-api` | `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET`, `INSTAGRAM_REDIRECT_URI` | from the Meta app, all three together (§ The Meta app) | 3 |
+| Vercel `social` | `SHELL_REMOTE_URL` | `https://operai.welld.io/remoteEntry.js` | 4 |
+| Vercel `shell` | `SOCIAL_REMOTE_URL`, `VITE_SOCIAL_API_URL` | § Frontend build-time vars | 5 |
+
+`auth`, `notify-api` and every other service get no variable. social-ui reads the social-api origin from the shell's `shell/session` (`getSocialApiBaseUrl()`), and the
+shell lists it as a trusted origin only when `VITE_SOCIAL_API_URL` is set.
+
+### Order of the release (plan § Release order, R-13, R-14, R-17)
+
+"The release" is the merge to `main` that carries specs/20261222-postforge. A push to `main` redeploys every connected Railway service and builds every Vercel project at once, in no
+fixed order, so each step below starts only when the gate of the one before it passed **and** the deployments it names are the live ones: `railway deployment list --service <svc>`
+shows the newest row `SUCCESS` with the release's commit, and a Vercel project's newest production deployment is `Ready`. `social-api` is not connected to GitHub until step 3 finishes,
+so the merge starts nothing that needs a variable. The order is **auth, then the Meta app, then `social-api`, then `social-ui`, then the shell, then the first account and its history**.
+**The steps are a person's**: they create a database, a service, a bucket, DNS records, a Meta app and secrets, none of which an agent does.
+
+**Step 0 - before the merge: preconditions (names only).**
+
+```bash
+mise run env:doctor -- --env production    # the committed contract: social-api.env, social-api in resourceServers, the AUTH_AUDIENCE list and the shell's CORS origin
+mise run changeset:check                   # social-api and social-ui carry their changesets
+railway variables --service auth --json | jq -r 'keys[]' | grep -qx AUTH_AUDIENCE && echo present || echo MISSING
+```
+
+- `AUTH_AUDIENCE` must be `present` (social-api references `${{shared.AUTH_AUDIENCE}}`).
+- The **library order** (plan R-D17, R-17): the four page helpers of `@operai/ui` are part of the shell's build, and social-ui imports them from its first commit. The merge carries
+  both, so the shell built from the release commit has them; **never promote `social-ui` to a shell built before them** (a remote runs on the library the live shell was built with: the
+  names are `undefined` and the shell's error boundary shows instead of the tool). A shell rolled back to a build without them also lacks the `social` entry, so it never loads social-ui.
+- You hold logins for the `railway`, `vercel` and `cf` CLIs, plus `jq`, `dig` and `psql` (or a running Postgres container to borrow it from: the script creates the `social` database with it),
+  the Meta developer account of the wellD organisation, and the Instagram login of @welldsagl (a professional account) on a phone.
+
+**Step 1 - `auth` (the seed).** Deploy the `auth` of the release and confirm it is the live one. Its seed registers the `social` catalog and the `social-editor` role (idempotent). Confirm,
+as an admin, that Admin → Roles lists `social-editor` and that a role can be given `social:access`. Then, in Admin, give **`social-editor`** to the people who should see Postforge's
+metrics, and `account:manage` (a custom role, or `admin`) to the people who connect accounts: **`employee` gets nothing by default**, so until a person is granted a role nobody sees the
+tool (plan R-14: fails closed, harmless). Granting `social:access` alone shows the Metrics page and Sync now, and none of the Accounts controls.
+
+**Step 2 - the Meta app (a person; § The Meta app).** Create it in development mode, add the product, register the redirect URI, add @welldsagl as a tester and accept the invitation on
+Instagram. Write down the Instagram app id and secret **in 1Password**, not in a terminal or a chat.
+
+**Step 3 - provision `social-api` (the `provision-tool` procedure, `.claude/skills/provision-tool/SKILL.md`; `.railway/railway.ts` already declares the service without `source` and the bucket `social`).**
+
+```bash
+./infra/provision-tool.sh social --bucket --port 8091    # 1. plan: read-only; checks the repo wiring, prints what it would create
+./infra/provision-tool.sh social --bucket --port 8091 --apply   # 2. (after you read the `railway config plan` diff it prints: ADDITIONS ONLY, + service social-api, + bucket social)
+```
+
+- **Read the plan first. A plan that deletes or changes anything else is a stop**: in a single-file setup a resource missing from the file is deleted; never pass `--confirm-destructive`.
+- The apply creates the logical database `social` on the shared Postgres, applies the plan, attaches both custom domains (`social-api.operai.welld.io` -> 8091 and `social.operai.welld.io`) with their Cloudflare records, creates the
+  Vercel project `social` (directory `social-ui`) with `SHELL_REMOTE_URL`, sets the shell's two build-time variables, sets the bucket variables by reference and the template's non-secret ones, and lists the secrets it did **not** set.
+  Do not open or `curl` either hostname until it says the record is live (30-minute negative DNS cache).
+- Set, in the Railway dashboard, **first** the Shared Variable `SOCIAL_TOKEN_KEYS` (§ The credential key), then on `social-api` the three Instagram variables from step 2 together. The script never sets or reads a secret.
+- `railway config plan` refuses to register a custom domain from configuration, so the block has no `domains` until the domain exists: after the apply run `railway config pull`, then declare
+  `domains: [{ domain: "social-api.operai.welld.io", port: 8091 }]` in the block and commit (as `accounting-api` and `hours-api` did).
+- **Connect the repo last**: add `source: github("matteocodogno/operai", { branch: "main", checkSuites: false, rootDirectory: "/social-api" }),` as the first property of the block, commit, push, and run
+  `./infra/provision-tool.sh social --bucket --port 8091 --connect --apply`. `preDeploy` runs `bun run db:deploy` first. Then verify (§ Verify): `GET /health` 200 and a 401 on `GET /v1/me`.
+  A failed start names the variable (`SOCIAL_TOKEN_KEYS`, a `SOCIAL_S3_*`, `INSTAGRAM_*`) and never its value: read the deploy log.
+
+**Step 4 - `social-ui` (Vercel).** Created by step 3's apply. Confirm the project `social`'s newest production deployment is `Ready` and that `https://social.operai.welld.io/remoteEntry.js` answers 200 with an
+`Access-Control-Allow-Origin` header. If the build ran before the release commit was pushed, redeploy it from the release commit.
+
+**Step 5 - the `shell`, built from the same commit as `social-ui` (plan R-B1, R-13).** The script's `--redeploy-shell` does it (`./infra/provision-tool.sh social --bucket --port 8091 --redeploy-shell --apply`). Before redeploying it, check that both variables exist on the Vercel project `shell` (a redeploy without them looks
+successful and shows a broken tool, R-13): `SOCIAL_REMOTE_URL=https://social.operai.welld.io/remoteEntry.js` and `VITE_SOCIAL_API_URL=https://social-api.operai.welld.io`. The suite has **one** Tailwind sheet, the
+shell's, which it generates from every remote's source through the `@source "../../social-ui/src";` line of `shell/src/index.css`, and Tailwind emits only the classes a scanned source holds: **a shell built from
+an older commit than `social-ui` renders it without the utilities no other source uses.** So redeploy the shell from the release commit, and **again whenever a later change to `social-ui` uses a utility no other
+source uses** (as `projects-ui`'s consumption bar did). Check that the live sheet holds a social-ui-only utility:
+
+```bash
+for css in $(curl -s https://operai.welld.io/ | grep -oE '/assets/[^"]+\.css'); do curl -s "https://operai.welld.io$css"; done | grep -c '<a utility only social-ui uses>'   # 1 or more
+```
+
+(`grep -rhoE 'class(Name)?="[^"]+"' social-ui/src` lists the candidates; pick one that appears nowhere else.) Then `./infra/check.sh`: the shell's CSP names `social` and `social-api`, and the social checks pass.
+
+**Step 6 - connect the first account, then the history.** As a person holding `account:manage`: Postforge → Accounts → create the brand **Bytes With Benefits**, **Connect Instagram**, sign in to Instagram **as @welldsagl**
+(the confirmation names the username, and `force_reauth` makes Instagram ask), and wait for the first sync (one run, then one an hour). Then, from a checkout or `railway ssh` into `social-api` (the script is in its image),
+with the prototype's database URL in the environment of **this one command only** (never on a command line, never echoed), import the prototype's metrics history:
+
+```bash
+# inside social-api (railway ssh) or a checkout: PROTOTYPE_DATABASE_URL is set for this command only (read-only source session; the URL is never printed)
+bun run import:prototype --account <accountId>            # dry run (the default): found / to add / already present per table, writes nothing
+bun run import:prototype --account <accountId> --apply    # one transaction per table; a second --apply adds 0; then found against present
+```
+
+Exits: 0 done, 1 usage, 2 the account is unknown (nothing written), 3 the source is unreadable, 4 a row refused (nothing of that table written; named by table and id, never content). It never reads the prototype's `kv`
+table. Run the dry run again after `--apply`: every line says "already present". The prototype and Postforge may run side by side on the same Meta app for a while (a shared quota, plan R-11); switching the prototype off ends it.
+
+### The Meta app (a person; plan D13)
+
+Meta's dashboard changes its labels; the facts that matter are these. Create an app (use case: Instagram API, **product "Instagram API with Instagram Login"**), **leave it in development mode**
+(Standard Access: only people with a role on the app can authorize it, which is exactly the one account wellD connects; **Advanced Access and App Review are not needed and not requested**).
+
+1. **Credentials.** Use the *Instagram* app id and secret shown under that product's "API setup with Instagram login" (they are not the Meta app's own id and secret). They become `INSTAGRAM_APP_ID` and `INSTAGRAM_APP_SECRET`. Keep them in 1Password.
+2. **Redirect URI.** Under "Set up Instagram business login", register **exactly** `https://operai.welld.io/social/connect/instagram` (https, no trailing slash, no query) and use the same string as `INSTAGRAM_REDIRECT_URI`. social-api builds
+   the authorize URL from this configured value only, never from the browser; a mismatch is refused by Instagram, not by Postforge.
+3. **Tester invitation.** In the app's **App roles → Roles**, add @welldsagl as an **Instagram Tester**. The invitation is then accepted **on Instagram**, signed in as @welldsagl: *Settings → Apps and websites → Tester invitations* (the label varies by app version) → accept.
+   Until it is accepted, the authorize page refuses the account and Postforge shows the connect error, not a half-connected account. The account must be a professional (Business or Creator) account.
+4. **Scopes.** The flow asks exactly `instagram_business_basic` and `instagram_business_manage_insights`. Nothing else is needed in A.
+5. **Later accounts.** Each further account is another tester (App roles → Roles) who accepts the invitation, then **Connect** in Postforge. Going beyond testers is Advanced Access and App Review: a decision of its own, outside this spec.
+
+**T-live (a person's probe, not a gate; plan R-1).** With the app in development mode and @welldsagl an accepted tester, run **one** probe against the real API and correct the constants of `social-api/src/instagram/` from it before
+the first sync is trusted: that `Authorization: Bearer` is accepted on `graph.instagram.com` for `me`, `me/media`, `me/stories` and `insights` (otherwise the client falls back to the query parameter, which redaction already covers);
+the units of `ig_reels_avg_watch_time` and `ig_reels_video_view_total_time`; the exact refusal a **non-tester** gets; and that `reach` is still returned for REELS, FEED and STORY. A wrong fact is a constant or a classifier vector, re-tested,
+and nothing else depends on it. Also, once per release, read Meta's changelog: Graph API **v27.0** is the pinned version, and a retired version is a one-constant bump (plan R-2; v25.0 is good until 2028-07-29 as a fallback). No agent makes a request to
+Instagram, Facebook or their CDNs; this probe and the connect itself are the first real calls.
+
+### The credential key (`SOCIAL_TOKEN_KEYS`; AC-3.5, AC-3.6, plan R-6, R-7)
+
+Every Instagram token is encrypted with AES-256-GCM under the **highest** version listed (the additional authenticated data names the account and the version, so a ciphertext copied onto another account does not decrypt).
+The plaintext exists only in memory between a decrypt and the outbound call; it is never in an answer, a log, an error body, the OpenAPI document or a URL.
+
+**Generate** (a person, once per environment; the value never passes through a terminal's scrollback, a chat or a commit). Put it on the clipboard and straight into 1Password, then into the Railway Shared Variable in the dashboard:
+
+```bash
+printf '1:%s' "$(openssl rand -base64 32)" | pbcopy    # `1:` + base64 of 32 random bytes; paste into 1Password, then into Railway, then clear the clipboard
+```
+
+A key that is not exactly 32 bytes, a repeated or non-positive version or anything unparseable stops the service at start with `SOCIAL_TOKEN_KEYS` named. **Losing the key costs a reconnect per account, never data** (history, brands and media stay; each account reads `disconnected`, reason `key_unavailable`, until reconnected), so keep two copies.
+
+**Rotate** (on a schedule you choose, and whenever a key may have been seen):
+
+1. Generate a new key and add it **beside** the old one: `SOCIAL_TOKEN_KEYS=1:<old>,2:<new>` (the highest version is current). Redeploy `social-api`. New encryptions use version 2; a credential under version 1 still decrypts and is re-encrypted under 2 at its next refresh (at most 7 days later).
+2. Check how many credentials are still under each version (a count per version, **no value**):
+
+   ```bash
+   # inside social-api (railway ssh) or a checkout with the service's environment
+   bun run credentials:key-versions
+   ```
+
+   The output lists each configured version with its count; a configured version holding **zero** credentials is the signal that it can go. A credential under a version that is **not** configured reads `disconnected` / `key_unavailable`, is not synced and needs a reconnect.
+3. When version 1 shows 0, set the variable to `2:<new>` and redeploy. **Never remove a version that still holds credentials**: that disconnects those accounts. Update 1Password.
+
+**A key, or the key with a database dump, leaked (R-7).** The key plus a dump make every stored token usable until it expires (at most 60 days), and Instagram Login has **no revoke endpoint**, so removing the credential row is not enough. In this order:
+1. In Postforge → Accounts, **Disconnect** every connected account (this deletes the credential row and ends the account's runs).
+2. **The account owner removes the app from the Instagram account** (Settings → Apps and websites → remove the app): this is what actually invalidates the token. A person with the Instagram login does it, for each account.
+3. Generate a new key and **replace** the variable with it alone (`1:<new>`, nothing of the old list: it now decrypts nothing). If the Meta app's secret may have leaked too, reset it in the Meta dashboard and update `INSTAGRAM_APP_SECRET`. Redeploy.
+4. **Reconnect** each account. Write down what leaked, when and what was done; no token value belongs in that note.
+
+### What a wrong order does (plan R-13, R-14, R-17)
+
+| Live before the piece it needs | What the person sees |
+|---|---|
+| `social-ui` (4) before `auth`'s seed (1) | nobody holds `social:access`, so the tool is not offered and `/social` shows the not-allowed page: fails closed, clears when the seed and a grant are in (R-14) |
+| the `shell` (5) with `social` wiring before `social-ui` (4) | the tool is offered but its remote does not load: the shell's own load-failure state; clears when `social-ui` is live |
+| the `shell` (5) without `SOCIAL_REMOTE_URL` / `VITE_SOCIAL_API_URL` (redeployed on a green build) | the tool points at the dev-default remote, or every call is refused as an untrusted origin: a broken tool on a green deploy (R-13); check the variables **before** redeploying |
+| `social-ui` (4) on a shell built before the four page helpers | the helpers are `undefined` and the shell's error boundary shows instead of the tool (R-17); promote the shell from the release commit |
+| the shell built from an older commit than `social-ui` | the tool works but renders without the utilities no other source uses (R-B1); redeploy the shell from `social-ui`'s commit |
+| `social-api` (3) started without `SOCIAL_TOKEN_KEYS` or with a lone `INSTAGRAM_*` | it exits at start naming the variable; Railway keeps the previous deployment (none, on a first build) |
+| `social-api` without the three Instagram variables | the tool works; **Connect Instagram** is disabled with an explanation and the start request answers 503 `oauth_not_configured` (AC-2.9) |
+| a Meta app in live mode, or a redirect URI that differs by a character | Instagram refuses the authorize page or the exchange; Postforge shows the connect error and no account is created |
+| the tester invitation not accepted | the authorize step refuses the account; nothing is stored |
+
+### Verify
+
+Once the pieces are live. The OpenAPI documents are public, like `/health`:
+
+```bash
+./infra/check.sh                                                                  # social-api /health 200, a 401 on GET /v1/me, social-ui remoteEntry.js + CORS, the three CSP pins
+curl -s https://social-api.operai.welld.io/openapi.json | jq -e '.paths | has("/v1/me")'   # true: social-api is on the release
+```
+
+Then by hand, as a person with `account:manage`: Postforge appears in the menu at `/social`; Accounts shows the brand and the account `connected`, its token's expiry and the last run `ok`; the Metrics page shows the posts with their thumbnails
+(a post whose image cannot be copied shows a placeholder, never a failed run) and the key figures; **Sync now** starts a run and a second press is refused (409 while it runs, 429 within 5 minutes of its start). As a person with `social:access` only: the Metrics page and Sync now, no other control.
+As a person with no role: the tool is not offered and `/social` shows the same not-allowed page as any gated tool.
+
+### Local development (a person, once)
+
+`mise run dev` starts `social-api` (:8091), the **fake Instagram** (`bun run fake:instagram`, loopback :4999: no credential, no network) and `social-ui` (:5188), and `mise run db:migrate` creates the databases `social` and
+`social_test` and applies the migrations. Three things only a person does, because an agent may not write or allow a direnv file or hold a key:
+
+1. Create `social-api/.envrc` (the committed shape of the other services': `source_up` and non-secret derivations, never a secret value) and run `direnv allow social-api`.
+2. Copy `social-api/.env.example` to its gitignored `.env` and fill it: `SOCIAL_TOKEN_KEYS` is **required** (`1:<base64 of 32 bytes>`; until it is set `social-api` exits at start naming it and the rest of the stack keeps running);
+   the three `INSTAGRAM_*` are all or none (none = Connect is off). To use the fake, set `SOCIAL_INSTAGRAM_MODE=fake` there (refused in production; `mise run dev` never selects it). The thumbnails' `SOCIAL_S3_*` point at the local MinIO bucket `social`.
+3. `social-api` needs an `auth` of this release (its seed registers the `social` catalog) and a user holding `social:access` (the seeded admin does).
+
+### Rollback by step
+
+The one new migration set belongs to a database nothing else reads, so no step undoes anything shared.
+
+- **`shell` (step 5):** redeploy the previous Vercel deployment: the Postforge entry goes; accounts, history and credentials are untouched. Roll it back together with `social-ui`'s build if both must go.
+- **`social-ui` (step 4):** redeploy the previous Vercel deployment or disconnect the project; the shell shows the remote's load-failure state.
+- **`social-api` (step 3):** set `SOCIAL_SYNC=off` to stop the hourly tick without losing anything; redeploy the previous Railway deployment for a code fault. Removing the service is not a rollback: the database `social` and the bucket stay, and the stored tokens expire within 60 days.
+- **Disconnecting everything:** Disconnect each account in Postforge, then have the Instagram account owner remove the app from the account (§ A key leaked, step 2).
+- **`auth` (step 1):** the seed is additive and idempotent; take `social:access` from a role in Admin instead of redeploying `auth`.
 
 ## Rollback & operations
 

@@ -426,7 +426,7 @@ indeterminate). Use the plain `<input type="checkbox">` with a `<label>`.
   meaning. Never an emoji (flag emoji do not render on Windows) and never a Unicode
   glyph as an icon.
 
-## Feedback — `Banner`, `ErrorSummary`, `VersionBanner`, `StatePanel`, `SkeletonRows`, `Spinner`, `VisuallyHidden`
+## Feedback — `Banner`, `ErrorSummary`, `VersionBanner`, `StatePanel`, `SkeletonRows`, `Spinner`, `VisuallyHidden`, `Loading`, `LoadFailure`, `PermissionDenied`, `Saved`
 
 Loading and empty states have one shape each (INC-22): loading is `SkeletonRows`
 with a polite `VisuallyHidden live` line (a route-level wait in the shell is a
@@ -437,9 +437,9 @@ A page shows exactly one state at a time:
 
 | State | Render |
 |---|---|
-| loading | `SkeletonRows` (aria-hidden) + `<VisuallyHidden live>` "Loading …" |
-| load failed | `Banner tone="warning"` with Retry (and the 503 "authorization service unavailable" title where it applies, ADR 20260716-refund-api-authorization-enforcing-resource-server) |
-| forbidden | `StatePanel role="alert" focusOnMount` |
+| loading | `Loading` (`SkeletonRows` aria-hidden + `<VisuallyHidden live>` "Loading …") |
+| load failed | `LoadFailure`: `Banner tone="warning"` with Retry (and the 503 "authorization service unavailable" title where it applies, ADR 20260716-refund-api-authorization-enforcing-resource-server) |
+| forbidden | `PermissionDenied` (`StatePanel role="alert" focusOnMount`); `LoadFailure` renders it for a 403 |
 | empty | `StatePanel` (no action if the page header already has it) |
 | loaded | the content |
 
@@ -491,6 +491,11 @@ the destination says it (refund's review queue confirmation). The shell's
 (another person, the system, via notify-api); a tool never uses it for its own
 action feedback. Every create, save, invite and delete confirms in one of these
 ways; silence is not feedback.
+
+`Loading`, `LoadFailure`, `PermissionDenied` and `Saved` (`LoadState.tsx`) are the page states and the confirmation above, built only from
+`Banner`, `StatePanel`, `SkeletonRows` and `VisuallyHidden`. Every string and test id is a prop; an app binds them in a thin adapter
+(`statusOf(error)`, `errorMessage(error)` stay the app's). A tool that already holds its own copy migrates by swapping imports inside
+that adapter.
 
 ## Floating — `FloatingPanel`
 
