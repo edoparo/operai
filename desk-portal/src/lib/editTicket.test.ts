@@ -31,6 +31,12 @@ describe('editableDoc: the text the editor can hold', () => {
   })
 })
 
+describe('editableDoc: a node with nothing in it that the editor does not know', () => {
+  it('is left out, with nothing in its place', () => {
+    expect(editableDoc(doc({ type: 'unknown' }, p('kept')))).toEqual(doc(p('kept')))
+  })
+})
+
 describe('openedDoc: pictures that never arrived', () => {
   it('takes out a picture that is not among the files, with the container it leaves empty, and says so', () => {
     const value = doc(p('a'), { type: 'blockquote', content: [image('gone')] }, image('f-1'))
@@ -77,6 +83,37 @@ describe('canonical: whether two texts say the same', () => {
   it('tells words, marks and pictures apart', () => {
     const bold = { type: 'paragraph', content: [{ type: 'text', text: 'a', marks: [{ type: 'bold' }] }] }
     expect(new Set([p('a'), p('b'), bold, image('f-1'), image('f-2')].map((node) => canonical(doc(node)))).size).toBe(5)
+  })
+  // What the guest can do to a text without changing one of its letters: each must be sent.
+  const run = (text: string, ...marks: string[]) => ({
+    type: 'text',
+    text,
+    ...(marks.length > 0 && { marks: marks.map((type) => ({ type })) }),
+  })
+  const line = (...content: unknown[]) => ({ type: 'paragraph', content })
+  const numbered = (start: number) => ({
+    type: 'orderedList',
+    attrs: { start, type: null },
+    content: [{ type: 'listItem', content: [p('a')] }],
+  })
+  const task = (checked: boolean) => ({
+    type: 'taskList',
+    content: [{ type: 'taskItem', attrs: { checked }, content: [p('a')] }],
+  })
+
+  it.each([
+    ['a word made bold', line(run('a b')), line(run('a '), run('b', 'bold'))],
+    ['bold that now reaches further', line(run('a', 'bold'), run('b')), line(run('ab', 'bold'))],
+    ['a bold word made italic', line(run('a', 'bold'), run('b', 'bold')), line(run('a', 'bold'), run('b', 'italic'))],
+    ['a list numbered from another figure', numbered(1), numbered(4)],
+    ['a box ticked', task(false), task(true)],
+  ])('counts %s as a change', (_name, before, after) => {
+    expect(canonical(doc(after))).not.toBe(canonical(doc(before)))
+  })
+
+  it('takes two runs with the same formats as one, in whatever order the formats are listed', () => {
+    const two = line(run('a', 'bold', 'italic'), run('b', 'italic', 'bold'))
+    expect(canonical(doc(two))).toBe(canonical(doc(line(run('ab', 'italic', 'bold')))))
   })
 })
 
