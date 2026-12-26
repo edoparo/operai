@@ -358,3 +358,9 @@ The user allowed the change of the production templates. They hold references an
 - scope: no limit on a guest's reads, nor over several guests together (four could hold 12 places) — why: not in R-S1
 - assumption: a bucket that answers in 20 to 200 ms stands for a real one; no real bucket was measured
 - known: uploads for different tickets run on their own, so three can overlap in one tab; a fourth would be told to wait and try again
+
+## T36 · frontend-dev · 2026-12-25
+- reinterpretation: when the server refuses a field, the field takes the focus even if the guest had moved it during the send — why: the design has a failed submit focus the invalid field, and it was already so — where: `desk-portal/src/components/TicketFields.tsx`
+- scope: also repaired a loss QE did not name: "Your session has ended", opened again from the warning and closed, gave the focus to nothing — why: the task asks that closing it gives the focus back — where: `SignInAgain.tsx`
+- default: the focus moves to the submit button in `TicketFields`, beside the `inert` that causes the loss, and only as the send starts
+- known: on a long form sent with Enter from the title, the page may scroll to the button. Safari and screen readers are for a person
