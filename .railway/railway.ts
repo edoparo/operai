@@ -176,16 +176,13 @@ export default defineRailway(() => {
   });
 
   // specs/20261222-postforge (ADRs 20261222-*): Postforge's brands, social accounts, the encrypted Instagram credential and the metrics read model.
-  // - DECLARED WITHOUT `source`, on purpose (.claude/skills/provision-tool/SKILL.md): the service is created unbuilt, its variables are set (SOCIAL_TOKEN_KEYS first: the service exits at start without
-  //   it), and only then is the source added (infra/README.md § Postforge release runbook, step 3). No agent connects it; add `source: github("matteocodogno/operai", { branch: "main", checkSuites: false, rootDirectory: "/social-api" })`
-  //   in the commit that connects it, as hours-api's was.
-  // - No `domains` yet, as accounting-api and hours-api before theirs: `railway config plan` refuses to register a custom domain from configuration, which stops the railway-drift job from reading this
-  //   file at all. After the service exists, the operator attaches social-api.operai.welld.io -> 8091 (`railway domain`) and its DNS, runs `railway config pull`, then declares
-  //   `domains: [{ domain: "social-api.operai.welld.io", port: 8091 }]` here.
+  // - Declared without `source` first (.claude/skills/provision-tool/SKILL.md); the source was added once its variables were set (infra/README.md § Postforge release runbook, step 3).
+  //   It runs with Connect off (no INSTAGRAM_*: all or none) until Postforge moves to Meta's Unified login, the only setup a new Meta app offers.
   // - preDeploy `bun run db:deploy` runs its Prisma migrations against its own logical database `social` (created by hand before the first deploy; the shared Postgres is `Postgres`).
   // - Single replica, EU only: the sync claim (one statement moving `nextSyncAt`) already keeps two instances from syncing one account twice (plan R-4), but nothing needs a second one and a
   //   deploy overlap is the only time two run. Raising it is a decision about the scheduler, not a setting.
   const socialApi = service("social-api", {
+    source: github("matteocodogno/operai", { branch: "main", checkSuites: false, rootDirectory: "/social-api" }),
     build: { buildEnvironment: "V3", builder: "DOCKERFILE", dockerfilePath: "Dockerfile" },
     start: "bun run src/index.ts",
     healthcheck: "/health",
@@ -193,6 +190,8 @@ export default defineRailway(() => {
     preDeploy: "bun run db:deploy",
     replicas: { "europe-west4-drams3a": 1 },
     deploy: { restartPolicyMaxRetries: 3 },
+    // The domain was attached with `railway domain` (config cannot register a custom domain), then declared here.
+    domains: [{ domain: "social-api.operai.welld.io", port: 8091 }],
   });
 
   return project("operai", {
