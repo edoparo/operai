@@ -386,3 +386,9 @@ title rule (E6) and the orphan files (E7, L3) go to the follow-up hardening spec
 - assumption: the 5th failure is written by the transaction that holds the row, not by a 5th request — why: a request would queue on the same lock, and its order against the right code could not be forced — where: `projects-api/src/desk/portal/portal.signIn.test.ts`
 - default: a forced case for `usedAt` too, though a test already held it — why: that test races, and missed the mutant 3 runs in 30
 - known: nothing in the product changes a code's `expiresAt`, and the claim compares it with the time taken at the read, so a code that ends in the milliseconds between the two is still accepted
+
+## T41 · frontend-dev · 2026-12-28
+- default: the two forms' decisions are held in four new `components/*.test.tsx` files, not in the page tests — why: one component's decisions stay together
+- default: the existing closed-project test now asks for exactly one more read of `/me` — why: "more than one" already held before the refusal — where: `desk-portal/src/pages/NewTicketPage.test.tsx`
+- assumption: the run at `dab869b8` is a fair "before" for these files; it was not repeated at `c71d09a5` — where: `.forge/qe/20261221-service-desk-portal/triage-T41.json`
+- known: 48 mutants left alive in these files, each with its reason in that record; the reasons are a reading of the code, for the quality engineer to accept or refuse
