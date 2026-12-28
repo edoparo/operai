@@ -35,7 +35,11 @@ function sending(refuse: Refuse = () => undefined, files = ['a.txt', 'b.txt']) {
   const target = { deskId: 'desk-acme', ticketId: 'tk-1', request }
   store.created(KEY, { ...target, files: files.map(chosen), links: [], notice: 'sent' })
   const ended = (rounds = 1) => vi.waitFor(() => expect(store.get(KEY).rounds).toBe(rounds))
-  const left = () => store.get(KEY).run?.items.filter((item) => !item.done).map((item) => item.name) ?? []
+  const left = () =>
+    store
+      .get(KEY)
+      .run?.items.filter((item) => !item.done)
+      .map((item) => item.name) ?? []
   return { store, target, asked, ended, left }
 }
 
@@ -85,12 +89,22 @@ describe('a failure of one file only: the others are still sent', () => {
     expect(run.store.get(KEY).notice).toBeNull()
   })
 
-  it('the bucket refuses it twice', async () => {
-    bucket(403, 403)
+  // A bucket's 401 is not the guest's session, and its 429 is not projects-api's limit.
+  it.each([401, 403, 429, 500, 503])('the bucket refuses it twice with %i', async (status) => {
+    bucket(status, status)
     const run = sending()
     await run.ended()
     expect(run.asked).toEqual(['upload a.txt', 'upload a.txt', 'upload b.txt', 'confirm b.txt'])
+    expect(run.store.get(KEY).run).toMatchObject({ progress: null, stopped: null })
     expect(run.left()).toEqual(['a.txt'])
+  })
+
+  it('and once only: the new link takes it', async () => {
+    bucket(401)
+    const run = sending()
+    await run.ended()
+    expect(run.asked).toEqual(['upload a.txt', 'upload a.txt', 'confirm a.txt', 'upload b.txt', 'confirm b.txt'])
+    expect(run.store.get(KEY).run).toBeNull()
   })
 })
 

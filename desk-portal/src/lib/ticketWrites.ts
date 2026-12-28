@@ -35,11 +35,15 @@ export function readCreated(value: unknown, ticketId: string): { ticket: PortalT
   return { ticket: readTicket(ticket, ticketId), uploads: uploads.map(readUpload) }
 }
 
-/** A presigned POST to the bucket: the signed fields first, then the file. It carries nothing of the session. */
+/**
+ * A presigned POST to the bucket: the signed fields first, then the file. It carries nothing of the session.
+ * A refusal is a plain error, not an `ApiError`: the status is the bucket's, and its 401 or 429 says nothing of the
+ * guest's session or of the portal's limits.
+ */
 export async function postToBucket(upload: Upload, file: File): Promise<void> {
   const form = new FormData()
   for (const [name, value] of Object.entries(upload.fields)) form.append(name, value)
   form.append('file', file)
   const response = await fetch(upload.url, { method: 'POST', body: form, redirect: 'error' })
-  if (!response.ok) throw new ApiError(response.status, 'upload_refused')
+  if (!response.ok) throw new Error('upload_refused')
 }

@@ -107,6 +107,24 @@ describe('leaving the form', () => {
     await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Title' })).toBeNull())
   })
 
+  it('writes nothing more once the edit is discarded while a removal is on its way, and it fails', async () => {
+    const removal = deferred()
+    const remove = `DELETE ${TICKET}/files/file-log`
+    const api = await edit({ files: [file({ removable: true })] }, { [remove]: () => removal.promise })
+    await rename(api.user, 'Discarded')
+    await api.user.click(button('Remove export.log'))
+    attach(textFile('more.txt'))
+    await api.user.click(save())
+    await waitFor(() => expect(api.count(remove)).toBe(1))
+    await api.user.click(button(newTicket.cancel))
+    await api.user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: newTicket.discard }))
+    await editButton()
+    removal.resolve(problem(500, 'unknown'))
+    // Long enough for a save that goes on to send what comes next.
+    await act(() => new Promise((done) => setTimeout(done, 50)))
+    expect(api.writes().map((call) => call.request)).toEqual([remove])
+  })
+
   it('keeps the form and what was typed when the page comes back from the back-forward cache', async () => {
     const api = await edit()
     await rename(api.user, 'Mine')

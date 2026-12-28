@@ -201,16 +201,17 @@ export async function saveTicket(save: Save): Promise<Saved> {
       memory.removed.add(id)
       try {
         await request(filePath(deskId, ticketId, id), { method: 'DELETE' })
+        memory.removedNames.set(id, name)
       } catch (error) {
-        if (!(error instanceof ApiError && error.code === 'file_not_found')) {
+        // A file that is not there any more counts as removed.
+        if (error instanceof ApiError && error.code === 'file_not_found') memory.removedNames.set(id, name)
+        else {
           const end = fatal(error)
           if (end) return end
           failed.push(name)
           why ??= noMoreFiles(error)
-          continue
         }
       }
-      memory.removedNames.set(id, name)
     }
     if (!wanted()) return { kind: 'gone' }
   }

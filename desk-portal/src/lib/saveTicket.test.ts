@@ -31,6 +31,9 @@ const chosen = (name: string, kind: DeferredFile['kind'] = 'attachment'): Deferr
   local: { file: new File(['abc'], name, { type: kind === 'image' ? 'image/png' : 'text/plain' }) },
 })
 const OLD = { id: 'file-old', kind: 'attachment' as const, name: 'old.log', sizeBytes: 3 }
+const TWO = { id: 'file-two', kind: 'attachment' as const, name: 'two.log', sizeBytes: 3 }
+/** A ticket with both files on it. */
+const BOTH = { files: [file({ id: OLD.id, name: OLD.name }), file({ id: TWO.id, name: TWO.name })] }
 
 type Handler = (body: unknown, fileId: string) => unknown
 
@@ -180,6 +183,89 @@ describe('once the form is left, nothing more is written', () => {
   })
 })
 
+describe('once the form is left, a step that fails is the last one too', () => {
+  // Every failure of a removal that does not end the save, and the one that counts as removed.
+  const removal: [string, Error][] = [
+    ['not_uploader', refusal(403, 'not_uploader')],
+    ['image_in_use', refusal(409, 'image_in_use')],
+    ['file_not_found', refusal(404, 'file_not_found')],
+    ['the write limit', refusal(429, 'too_many_requests', { retryAfterSeconds: 60 })],
+    ['storage_unavailable', refusal(503, 'storage_unavailable')],
+    ['tickets_unavailable', refusal(503, 'tickets_unavailable')],
+    ['desk_unconfigured', refusal(503, 'desk_unconfigured')],
+    ['a server error', refusal(500, 'unknown')],
+    ['an unreadable answer', refusal(200, 'invalid_response')],
+    ['no answer', lost()],
+    ['anything else', new Error('boom')],
+  ]
+  // What would come next: a second removal, a new file, the title.
+  const next: [string, Partial<Form>][] = [
+    ['a second removal', { title: 'New', removed: [OLD, TWO], pending: [chosen('a.txt')] }],
+    ['a new file', { removed: [OLD], pending: [chosen('a.txt')] }],
+    ['the title', { title: 'New', removed: [OLD] }],
+  ]
+
+  it.each(removal.flatMap(([name, error]) => next.map(([then, form]) => [name, then, error, form] as const)))(
+    'a removal fails with %s: %s is not written',
+    async (_name, _then, error, form) => {
+      const page = opening(BOTH)
+      page.fail(REMOVE, error)
+      page.leaveDuring(REMOVE)
+      expect(await page.save(form)).toEqual({ kind: 'gone' })
+      expect(page.writes()).toEqual([REMOVE])
+    },
+  )
+
+  it.each([
+    ['declaring a file', ADD, refusal(422, 'file_too_large'), [REMOVE, ADD]],
+    ['declaring a file, at the limit', ADD, refusal(429, 'too_many_requests'), [REMOVE, ADD]],
+    ['the upload', BUCKET, new TypeError('cut'), [REMOVE, ADD, BUCKET]],
+    ['the confirm', CONFIRM, refusal(409, 'upload_missing'), [REMOVE, ADD, BUCKET, CONFIRM]],
+    ['the confirm, as already stored', CONFIRM, refusal(409, 'already_stored'), [REMOVE, ADD, BUCKET, CONFIRM]],
+  ])('%s fails: nothing follows', async (_name, route, error, written) => {
+    const page = opening()
+    page.fail(route, error)
+    page.leaveDuring(route)
+    expect(await page.save(everything)).toEqual({ kind: 'gone' })
+    expect(page.writes()).toEqual(written)
+  })
+
+  it('the ticket cannot be read: nothing is written', async () => {
+    const page = opening()
+    page.fail(READ, lost())
+    page.leaveDuring(READ)
+    await page.save(everything)
+    expect(page.writes()).toEqual([])
+  })
+
+  it.each([
+    ['is answered', undefined],
+    ['fails', lost()],
+  ])('the text is sent last: left while it %s, nothing follows', async (_name, error) => {
+    const page = opening()
+    if (error) page.fail(PATCH, error)
+    page.leaveDuring(PATCH)
+    await page.save(everything)
+    expect(page.writes().at(-1)).toBe(PATCH)
+    expect(page.writes()).toHaveLength(8)
+  })
+})
+
+describe('a bucket’s refusal is a file that did not arrive, whatever its status', () => {
+  const two = { title: 'New', pending: [chosen('a.txt'), chosen('b.txt')] }
+
+  // 401 and 429 are projects-api's words for an ended session and for its own limit: a bucket says neither.
+  it.each([400, 401, 403, 404, 429, 500, 503])(
+    '%i: each file is named, and the text is still saved',
+    async (status) => {
+      const page = opening()
+      page.state.bucket = status
+      expect(await page.save(two)).toMatchObject({ kind: 'saved', failed: ['a.txt', 'b.txt'], why: null })
+      expect(page.writes()).toEqual([ADD, BUCKET, ADD, BUCKET, PATCH])
+    },
+  )
+})
+
 describe('files that are not taken', () => {
   const two = { title: 'New', pending: [chosen('a.txt'), chosen('b.txt')] }
 
@@ -199,7 +285,7 @@ describe('files that are not taken', () => {
     ['the confirm finds nothing', CONFIRM, refusal(409, 'upload_missing')],
     ['the confirm has no answer', CONFIRM, lost()],
     ['the file is too large', ADD, refusal(422, 'file_too_large')],
-    ['the bucket refuses it', BUCKET, refusal(403, 'upload_refused')],
+    ['the upload is cut', BUCKET, new TypeError('cut')],
   ])('when %s, the next file is still sent', async (_name, route, error) => {
     const page = opening()
     page.fail(route, error)
@@ -269,7 +355,11 @@ describe('a save whose answer was lost, then pressed again', () => {
   const written: Partial<Form> = {
     doc: doc(
       { type: 'codeBlock', attrs: { language: 'ts' }, content: [{ type: 'text', text: 'x' }] },
-      { type: 'orderedList', attrs: { start: 1, type: 'a' }, content: [{ type: 'listItem', content: [paragraph('y')] }] },
+      {
+        type: 'orderedList',
+        attrs: { start: 1, type: 'a' },
+        content: [{ type: 'listItem', content: [paragraph('y')] }],
+      },
     ),
   }
   const withPicture: Partial<Form> = { doc: doc(picture('local:shot.png')), pending: [chosen('shot.png', 'image')] }
@@ -335,8 +425,7 @@ describe('which answers to a save mean that nothing was written', () => {
     return { answer, asked: page.confirmOverwrite.mock.calls.length }
   }
   const title = (error: ApiError) => pressedAgain(error, { title: 'New' }, { title: 'Newer' })
-  const text = (error: ApiError) =>
-    pressedAgain(error, { doc: doc(paragraph('one')) }, { doc: doc(paragraph('two')) })
+  const text = (error: ApiError) => pressedAgain(error, { doc: doc(paragraph('one')) }, { doc: doc(paragraph('two')) })
 
   // A refusal wrote nothing, so the same words on the ticket are a colleague's: ask.
   it.each([
@@ -350,15 +439,13 @@ describe('which answers to a save mean that nothing was written', () => {
   })
 
   // Anything else may have written: it is this form's own work.
-  it.each([
-    lost(),
-    refusal(500, 'unknown'),
-    refusal(503, 'tickets_unavailable'),
-    refusal(200, 'invalid_response'),
-  ])('%s: does not ask', async (error) => {
-    expect(await title(error)).toEqual({ answer: { kind: 'unconfirmed' }, asked: 0 })
-    expect(await text(error)).toEqual({ answer: { kind: 'unconfirmed' }, asked: 0 })
-  })
+  it.each([lost(), refusal(500, 'unknown'), refusal(503, 'tickets_unavailable'), refusal(200, 'invalid_response')])(
+    '%s: does not ask',
+    async (error) => {
+      expect(await title(error)).toEqual({ answer: { kind: 'unconfirmed' }, asked: 0 })
+      expect(await text(error)).toEqual({ answer: { kind: 'unconfirmed' }, asked: 0 })
+    },
+  )
 })
 
 describe('only what the guest changed is sent', () => {
