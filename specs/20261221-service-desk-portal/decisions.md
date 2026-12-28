@@ -398,3 +398,8 @@ title rule (E6) and the orphan files (E7, L3) go to the follow-up hardening spec
 - assumption: some tests hold answers the server never promises (a 500 that carries a refusal's code, a success without a readable body) — why: a proxy can send them, and a guest would notice — where: `SessionProvider.test.tsx`, `SignInSteps.test.tsx`
 - default: overlapping calls are driven through a probe on the session, and the double redirect through a stood-in router — why: no screen offers either, and jsdom cannot show the second — where: `SessionProvider.test.tsx`, `SignInRedirect.test.tsx`
 - known: 88 mutants left alive in these files, each with its reason; `LocaleProvider.tsx:21` repeats what the first render and the switch already do
+
+## T42 · frontend-dev · 2026-12-28
+- assumption: the older record of `src/lib` (`a9d645ef`) counts as detected some mutants no test can kill (`useRead`'s constant dependency lists), so its figures by file are not compared with the new ones — why: not found — where: the note of `.forge/qe/20261221-service-desk-portal/triage-T42.json`
+- default: the second mutation run covered only the `src/lib` files whose tests changed
+- known: 110 mutants left alive in these files, each with its reason. When the last "Load more" brings no new row, the list announces "0 more tickets loaded": nothing forbids it, worth a look in the hardening spec
