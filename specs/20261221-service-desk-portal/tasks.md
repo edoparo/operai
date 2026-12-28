@@ -2,7 +2,7 @@
 spec: 20261221
 feature: 20261221-service-desk-portal
 generated: 2026-12-23
-synced: 2026-12-26
+synced: 2026-12-28
 ---
 
 # Tasks: Service desk portal — guests sign in, see their desk and open tickets
@@ -168,6 +168,18 @@ not start); to projects-api, `ACTIVITIES_INTERNAL_URL`, `DESK_PORTAL_URL`, `DESK
 - [x] T38: [FE] desk-portal: nothing more is written once the edit is left, and the bucket's answer is never the session's (found by T37) — refs: AC-5.5, AC-3.6 — deps: T36, T37
   - touch: `desk-portal/src/lib/saveTicket.ts`, `desk-portal/src/lib/saveTicket.test.ts`, `desk-portal/src/lib/ticketWrites.ts`, `desk-portal/src/lib/*.test.ts`, `desk-portal/src/lib/uploads.ts`, `desk-portal/src/pages/editTicket.test.tsx`
   - done when: with the edit left through **Discard** while a file's removal is on its way, and that removal failing in each way that does not end the save, no `PATCH`, no new file and no second removal follows, proved in `saveTicket.test.ts` and once through the page; no other step of the save goes on after the form is left; a refusal of the bucket, whatever its status (401 and 429 included), is told as a file that did not arrive, never as an ended session or as the portal's own limit; the tests fail without the change; `pnpm lint && pnpm build && pnpm test` green
-- [ ] T25: All gates green, spec status → done — refs: all ACs — deps: T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, T16, T17, T18, T19, T20, T21, T22, T23, T24, T26, T27, T28, T29, T30, T31, T32, T33, T34, T35, T36, T37, T38
+- [ ] T39: [BE] projects-api: a test holds the 5 attempts against a right code already on its way (eval finding E1) — refs: AC-3.5 — deps: T8, T35
+  - touch: `projects-api/src/desk/portal/portal.signIn.test.ts`
+  - done when: with a guest's code at 4 wrong attempts, a right code that has been read and compared while the 5th wrong entry commits is refused with the same 401 and opens no session, every time and not by luck of timing; the test fails when `failedAttempts` is taken out of the claim in `signIn.ts`, and the same is shown for the other two conditions of that claim (`usedAt`, `expiresAt`) or each is named with the test that already holds it; no product code changes; typecheck and the portal's tests green
+- [ ] T40: [FE] desk-portal: tests for the session, the sign-in and the frame (eval findings E2, E3, E8) — refs: AC-3.6, AC-3.1, AC-4.3, AC-10.2 — deps: T18, T31, T36
+  - touch: `desk-portal/src/components/SessionProvider.test.tsx`, `desk-portal/src/components/SignIn*.test.tsx`, `desk-portal/src/components/PortalFrame.test.tsx`, `desk-portal/src/components/Desk*.test.tsx`, `desk-portal/src/components/LocaleProvider.test.tsx`, `desk-portal/src/components/UploadsProvider.test.tsx`, `desk-portal/src/components/views.test.tsx`, `desk-portal/src/pages/{GuestLayout,SignInPage,NoAccessPage,HomePage}.test.tsx`, `.forge/qe/20261221-service-desk-portal/triage-T40.json`
+  - done when: a restored no-access page whose session is over goes to sign-in with "Your session has ended", proved by a test that fails with `SessionProvider.tsx:59-60` emptied; `UploadsProvider.test.tsx` of 5f168e98 is on the branch; every mutant left alive in this task's components is killed by a test, or listed with the reason it changes nothing a guest can notice; the hand-proven survivors of `eval-report.md` in these files are killed; no product code changes; `pnpm lint && pnpm build && pnpm test` green
+- [ ] T41: [FE] desk-portal: tests for the two ticket forms (eval finding E3) — refs: AC-5.1, AC-5.5, AC-5.6 — deps: T20, T21, T36, T38
+  - touch: `desk-portal/src/components/{NewTicketForm,EditTicketForm,TicketFields,LeaveGuard}.test.tsx`, `desk-portal/src/pages/{NewTicketPage,newTicketUploads,editTicket}.test.tsx`, `desk-portal/src/test-support/{editTicket,newTicket,formPage}.tsx`, `.forge/qe/20261221-service-desk-portal/triage-T41.json`
+  - done when: the same as T40's last three conditions, for `NewTicketForm`, `EditTicketForm`, `TicketFields`, `LeaveGuard` and `NewTicketPage`: what counts as unsaved work, the file checks before a send, what Cancel reads again, which refusal is told how and which means nothing was written
+- [ ] T42: [FE] desk-portal: tests for reading a desk and a ticket, and for `src/lib` (eval finding E3) — refs: AC-4.3, AC-5.6, AC-6.7, AC-6.8, AC-2.10 — deps: T19, T21, T37, T38
+  - touch: `desk-portal/src/components/{TicketList,TicketFiles,TicketDescription,UploadStatus,SavedNotice}.test.tsx`, `desk-portal/src/pages/{TicketPage,TicketList,DeskPage}.test.tsx`, `desk-portal/src/lib/*.test.ts`, `projects-ui/src/components/GuestContactField.test.tsx`, `.forge/qe/20261221-service-desk-portal/triage-T42.json`
+  - done when: the same as T40's last three conditions, for the ticket list, a ticket's page, its files and its description, the upload status, the desk page and every file of `src/lib`; the "no address" announcement of projects-ui's `GuestContactField` is held by a test; `pnpm lint && pnpm test` green in projects-ui too
+- [ ] T25: All gates green, spec status → done — refs: all ACs — deps: T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, T16, T17, T18, T19, T20, T21, T22, T23, T24, T26, T27, T28, T29, T30, T31, T32, T33, T34, T35, T36, T37, T38, T39, T40, T41, T42
   - touch: `specs/20261221-service-desk-portal/*`
   - done when: the relevant full checks pass; QE verdict PASS; security review PASS; eval PASS ≥ 80; `/wellforge:done` passes its gate and sets `status: done`
