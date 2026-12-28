@@ -16,7 +16,7 @@ The desk portal is where a guest signs in with a code, sees their desks, reads t
 
 We will build the portal as its own app, `desk-portal/`, outside the shell and not federated:
 
-1. **Stack and hosting.** Vite 8, React 19, TanStack Router, Tailwind 4 and `@operai/ui`, on its own Vercel project and its own domain, `desk.operai.welld.io`. Local port 5188. It is not a remote, and the shell does not mount it.
+1. **Stack and hosting.** Vite 8, React 19, TanStack Router, Tailwind 4 and `@operai/ui`, on its own Vercel project and its own domain, `desk.operai.welld.io`. Local port 5190. It is not a remote, and the shell does not mount it.
 2. **The library is compiled into the app.** It resolves `@operai/ui` through a `link:../operai-ui` devDependency, bundles it with `resolve.dedupe` and tsconfig `paths`, and compiles the `./rich-text` entry for the description editor. The shell's singleton does not exist here.
 3. **Its only backend is projects-api's portal routes,** with credentials and a cookie. It calls no Operai API, uses no JWT and does not use `shell/session`.
 4. **Locale.** The app sets `<html lang>` itself once at start-up, from the browser's languages, and keeps an en/it choice in `localStorage`. Nothing else is written to web storage.

@@ -10,7 +10,7 @@ Module Federation remote, not a `TOOLS` entry and not part of the shell: no Oper
 
 ## Running it
 
-`mise run dev` serves it on `http://localhost:5188` (the port is pinned: projects-api allows exactly that origin). Alone:
+`mise run dev` serves it on `http://localhost:5190` (the port is pinned: projects-api allows exactly that origin). Alone:
 
 ```bash
 pnpm install

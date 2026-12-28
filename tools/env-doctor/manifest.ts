@@ -119,7 +119,7 @@ export const ORIGINS: Record<string, Partial<Record<ServiceName, string | null>>
     "letterheads-ui": "http://localhost:5182",
     "accounting-ui": "http://localhost:5183",
     "hours-ui": "http://localhost:5184",
-    "desk-portal": "http://localhost:5188",
+    "desk-portal": "http://localhost:5190",
     "social-ui": "http://localhost:5188",
   },
 };

@@ -4447,13 +4447,13 @@ If the cookie is not sent, stop: the fallback (`SameSite=Lax`) weakens the prote
 
 In each service's own uncommitted dotenv file (never a committed `.envrc`):
 
-- `projects-api`: `ACTIVITIES_INTERNAL_URL=http://localhost:8087`, `DESK_PORTAL_URL=http://localhost:5188`, `DESK_CODE_PEPPER` (`openssl rand -base64 32`),
+- `projects-api`: `ACTIVITIES_INTERNAL_URL=http://localhost:8087`, `DESK_PORTAL_URL=http://localhost:5190`, `DESK_CODE_PEPPER` (`openssl rand -base64 32`),
   `ENABLE_TEST_AUTH=true` (the e2e sign-in) and `ALLOWED_SIGNUP_DOMAINS` (auth's value). `ACTIVITIES_INTERNAL_URL` needs the `SERVICE_CLIENT_ID` /
   `SERVICE_CLIENT_SECRET` pair `projects-api` already has.
-- `notify-api`: `DESK_PORTAL_URL=http://localhost:5188`.
+- `notify-api`: `DESK_PORTAL_URL=http://localhost:5190`.
 - `auth`: `SERVICE_CLIENTS` gives `projects-api` also `emails.send desk-tickets.write` (only once the `auth` that knows the scope is what runs).
 
-`mise run dev` serves the portal on `:5188` with its two build variables defaulted. `docker compose up projects-api` sets the portal's origin and the compose address of
+`mise run dev` serves the portal on `:5190` with its two build variables defaulted. `docker compose up projects-api` sets the portal's origin and the compose address of
 `activities-api` itself and takes `DESK_CODE_PEPPER` from `projects-api`'s dotenv file.
 
 ## Rollback & operations

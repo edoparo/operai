@@ -219,7 +219,7 @@ operai/
 │                        # the service desk (specs/20261221-service-desk): one **Desk** card on the project page of a project with a client company (`DeskCard`, `DeskGuests`, read once by `DeskProvider`/`useDeskResource` in
 │                        # `hooks/useDesk.ts`, calls through `lib/deskApi.ts`; activate, deactivate and reactivate, change the default assignee, add and remove guests (from the client company's CRM contacts too), the desk's title; the `PATCH` writes on the desk's `If-Match` version), the
 │                        # **Ticket** badge on a task card, row and drawer (the ticket owner in the drawer), a **Tickets only** checkbox in the Tasks card (`ticket=only`) and a **Ticket for** field in the Add-task form (a listed guest, set at creation, never in Edit)
-├── desk-portal/         # The service desk **portal** (port 5188): a standalone Vite + React app for guests, own Vercel project; NOT a remote, NOT a `TOOLS`
+├── desk-portal/         # The service desk **portal** (port 5190): a standalone Vite + React app for guests, own Vercel project; NOT a remote, NOT a `TOOLS`
 │                        # entry, no shell and no Operai session; calls only projects-api `/portal/v1/*`; compiles @operai/ui itself, so it is rebuilt on every
 │                        # library change (specs/20261221-service-desk-portal; desk-portal/README.md)
 ├── accounting-ui/       # Accounting tool — federated remote (port 5183; 5185 in the e2e preview): exposes ./App (gated, /accounting) and ./version; calls
@@ -1209,7 +1209,7 @@ mise run dev:preview  # frontends build+preview — no HMR, mirrors the deploy s
 
 Ports: auth `3001`, estimai-api `8080`, notify-api `8081`, refund-api `8082`, inventory-api `8083`,
 crm-api `8084`, meetings-api `8085`, projects-api `8086`, activities-api `8087`, letterhead-api `8088` (Rust), **accounting-api `8089`**, hours-api `8090`, **social-api `8091`**, the fake Instagram `4999` (dev and e2e only), shell `5173`, estimai-ui `5174`, refund-ui `5175`, notify-ui `5176`,
-admin-ui `5177`, inventory-ui `5178`, crm-ui `5179`, meetings-ui `5180`, projects-ui `5181`, letterheads-ui `5182`, **accounting-ui `5183`**, hours-ui `5184`, **social-ui `5188`**, desk-portal `5188`; MinIO S3 `9000`
+admin-ui `5177`, inventory-ui `5178`, crm-ui `5179`, meetings-ui `5180`, projects-ui `5181`, letterheads-ui `5182`, **accounting-ui `5183`**, hours-ui `5184`, **social-ui `5188`**, desk-portal `5190`; MinIO S3 `9000`
 (console `9001`). Frontend ports are pinned in each app's `vite.config.ts`. The e2e serves each remote by `build && preview` on its own numbering
 (`shell/playwright.config.ts`): accounting-ui is on `5185` there (`E2E_ACCOUNTING_REMOTE_PORT`), because `5183` is another remote's preview in that file.
 `accounting-api` has its own logical database `accounting`, created by the idempotent compose one-shot `accounting-createdb` (run by `mise run db:migrate` and named in
@@ -1240,7 +1240,7 @@ off whatever the environment holds). Without the scope no meeting records hours:
 the scope is there, nothing lost.
 
 The service desk portal needs variables of its own in `projects-api`'s and `notify-api`'s dotenv files and two more scopes on
-`projects-api`'s service client: infra/README.md § Service desk portal release, "Local and e2e". `mise run dev` serves it on `:5188`.
+`projects-api`'s service client: infra/README.md § Service desk portal release, "Local and e2e". `mise run dev` serves it on `:5190`.
 
 `social-api` is set up by a person the same way: create `social-api/.envrc` (committed shape of the others', `source_up` and non-secret derivations, **never a secret value**) and run `direnv allow social-api`, then copy
 `social-api/.env.example` to its gitignored `.env`. `SOCIAL_TOKEN_KEYS` is **required** (`1:<base64 of 32 bytes>`, `openssl rand -base64 32`; keep it in 1Password): until it is set social-api exits at start naming the variable

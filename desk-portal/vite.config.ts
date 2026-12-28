@@ -54,13 +54,13 @@ export default defineConfig(({ mode, isPreview }) => ({
     assetsInlineLimit: 0,
   },
   server: {
-    // Pinned (5188): projects-api allows exactly this origin locally (DESK_PORTAL_URL). No content policy here:
+    // Pinned (5190): projects-api allows exactly this origin locally (DESK_PORTAL_URL). No content policy here:
     // the dev server needs inline styles, so the policy is checked on a built preview.
-    port: 5188,
+    port: 5190,
     strictPort: true,
   },
   preview: {
-    port: 5188,
+    port: 5190,
     strictPort: true,
     headers: isPreview
       ? previewHeaders(vercel, {

@@ -88,7 +88,7 @@ auth does **not** learn about guests.
 | `desk-portal` (new) | Sign-in (email, code), desk switcher, a desk's tickets (open / done), one ticket, new ticket, edit own open ticket; own fonts and content policy (R-G1, R-G8); the title (US-10) and the privacy link on every page (R-G10); en/it | new app |
 | `operai-ui` | `src/styles/tokens.css` split into the font import and `tokens.core.css` (R-G1), with the path two tests of inventory-ui and admin-ui read (R-T13); `AttachmentItem` gains optional `note` (R-G7) and `removable`, and `DeferredFile` optional `removable` (R-G3); `RichTextEditor` and `RichTextFilesField` gain optional `injectStyles` (R-G8); `Menu` scrolls when taller than the window (R-G12) | @operai/ui |
 | `shell` | No source change. Rebuilt from the release commit: remotes take the library's components and the one stylesheet from it | — |
-| infra | `lerna.json`, `mise.toml` dev tasks, `tools/env-doctor/manifest.ts` + production templates, `.github/workflows/changeset-check.yml` paths, `shell/playwright.config.ts` (portal preview `5188`), activities bucket CORS (`infra/README.md` § activities-api), Vercel project + DNS `desk.operai.welld.io`, `desk-portal/vercel.json` CSP, `scripts/check-single-replica.ts` (R-B6). **No new Railway service** (`.railway/railway.ts` unchanged) and **no new compose service** | — |
+| infra | `lerna.json`, `mise.toml` dev tasks, `tools/env-doctor/manifest.ts` + production templates, `.github/workflows/changeset-check.yml` paths, `shell/playwright.config.ts` (portal preview `5190`), activities bucket CORS (`infra/README.md` § activities-api), Vercel project + DNS `desk.operai.welld.io`, `desk-portal/vercel.json` CSP, `scripts/check-single-replica.ts` (R-B6). **No new Railway service** (`.railway/railway.ts` unchanged) and **no new compose service** | — |
 
 ### Flows
 
@@ -799,7 +799,7 @@ desk_sign_in_code data: z.strictObject({ code: z.string().regex(/^\d{8}$/), vali
 | Service | Variable | Rule |
 |---|---|---|
 | projects-api | `ACTIVITIES_INTERNAL_URL` | URL of activities-api. **Required at start in production** (R-B7). Elsewhere the desk ticket routes answer 503 `desk_unconfigured` without it. It needs the existing `SERVICE_CLIENT_ID`/`SERVICE_CLIENT_SECRET` pair (R-N7, below) |
-| projects-api | `DESK_PORTAL_URL` | Exact origin of the portal, with no path and no final slash. `https`, or `http` only on a loopback host (`localhost`, `127.0.0.1`): `http://localhost:5188` locally. The rule is the same in production, because the compose service runs as production (R-T7). The portal CORS origin. **Required at start in production** |
+| projects-api | `DESK_PORTAL_URL` | Exact origin of the portal, with no path and no final slash. `https`, or `http` only on a loopback host (`localhost`, `127.0.0.1`): `http://localhost:5190` locally. The rule is the same in production, because the compose service runs as production (R-T7). The portal CORS origin. **Required at start in production** |
 | projects-api | `DESK_CODE_PEPPER` | **Secret**, ≥ 32 bytes in standard base64 (`openssl rand -base64 32`); the URL-safe alphabet is refused (R-T7). Only in the uncommitted `projects-api/.env` locally. **Required at start in production**. Elsewhere, absence makes sign-in answer 503 `desk_unconfigured` |
 | projects-api | `ENABLE_TEST_AUTH` | auth's pattern, new on this service. When `true` and not production, `POST /test/desk-session {email}` mints a guest session for the e2e. Refused at startup in production |
 | projects-api | `DESK_DEFAULT_TITLE` | **Optional** (US-10). The default title. Absent, empty or only spaces: "Service desk WellD". A value that breaks the title rule stops the start, naming the variable and the rule, never the value. No other service or app holds it, so there is nothing for env-doctor to compare |
@@ -817,7 +817,7 @@ It becomes:
 `NOTIFY_INTERNAL_URL` and `ESTIMAI_INTERNAL_URL` ask for nothing, so a setup that has only one of them still starts, as today.
 
 env-doctor (`tools/env-doctor/manifest.ts` and `templates/production/*.env`):
-- `ServiceName` and `ORIGINS` gain `desk-portal` (`https://desk.operai.welld.io`, local `http://localhost:5188`), with its own
+- `ServiceName` and `ORIGINS` gain `desk-portal` (`https://desk.operai.welld.io`, local `http://localhost:5190`), with its own
   production template. `CORS_REQUIREMENTS` does **not**: the portal's origin never enters projects-api's `ALLOWED_ORIGINS`.
 - `SHARED_VARS` gains `DESK_PORTAL_URL` (projects-api, notify-api, equal to the `desk-portal` origin). (`ALLOWED_SIGNUP_DOMAINS` came
   with the base.)
@@ -852,7 +852,7 @@ env-doctor (`tools/env-doctor/manifest.ts` and `templates/production/*.env`):
     through `AttachmentItem.note` (R-G7), not a colleague. A picture inside the text carries no such mark: only a row of the
     attachment list has a note (R-T16).
 
-**desk-portal** (`desk-portal/`, port 5188):
+**desk-portal** (`desk-portal/`, port 5190):
 - `/sign-in` (email → code, same message whatever the address, A21).
 - `/` redirect to the first desk, or a "No access to any desk" page on 403 `no_desk` (AC-3.9). That page shows no address: the
   refusal carries none, so the header has one only if the portal already held it, never after a reload (R-T18).
@@ -1149,7 +1149,7 @@ routes answer no title and do not change; the AC-10.11 test calls them.
   - activities-api uses the existing host stub with a projects host answering `related` guest.
 - **contract:** the existing shared copies stay green in `scripts/check-shared-copies.ts`. This plan registers none (R-N6).
 - **component:** vitest + Testing Library in projects-ui and desk-portal.
-- **e2e:** `shell/e2e/desk-portal.spec.ts` covers the portal, served by `build && preview` on 5188 and signed in through
+- **e2e:** `shell/e2e/desk-portal.spec.ts` covers the portal, served by `build && preview` on 5190 and signed in through
   `POST /test/desk-session`.
 - **Not in the e2e:** the code email itself. It is proven at integration level, where the fake notify captures the code.
 - **Fixtures for later plans' states.** An erased guest is a fixture row with `email = NULL, erasedAt = now()` (base columns).
@@ -1522,7 +1522,7 @@ R-S1 (finding F1, medium): at most 3 writes of one guest at the same time, § Wh
 
 ## Decisions (delegated, recorded)
 
-- **default:** sign-in code is 8 digits; session cookie `__Host-desk_session`; portal port 5188; domain `desk.operai.welld.io`.
+- **default:** sign-in code is 8 digits; session cookie `__Host-desk_session`; portal port 5190; domain `desk.operai.welld.io`.
 - **default:** limits:
   - code requests: 20 per source address per 10 min; codes sent: 3 per guest per 10 min, 600 per hour in total;
   - adding guests: 60 per person per 10 min;

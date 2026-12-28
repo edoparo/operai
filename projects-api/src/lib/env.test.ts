@@ -92,7 +92,7 @@ describe("the service credential (R-N7)", () => {
 
 describe("the desk values' shape", () => {
   it("DESK_PORTAL_URL is a bare origin: https, or http on a loopback host", () => {
-    for (const good of ["https://desk.example.test", "http://localhost:5188", "http://127.0.0.1:5188"]) {
+    for (const good of ["https://desk.example.test", "http://localhost:5190", "http://127.0.0.1:5190"]) {
       expect({ good, failing: failing({ ...BASE, DESK_PORTAL_URL: good }) }).toEqual({ good, failing: [] });
     }
     for (const bad of ["https://desk.example.test/", "https://desk.example.test/sign-in", "http://desk.example.test", "*", "desk", "ftp://desk.example.test"]) {

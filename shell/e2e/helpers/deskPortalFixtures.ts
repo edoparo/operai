@@ -20,7 +20,7 @@ import { createClientProjectViaApi } from './serviceDeskFixtures'
 
 type Json = Record<string, unknown>
 
-export const PORTAL_URL = (process.env['E2E_DESK_PORTAL_URL'] ?? 'http://localhost:5188').replace(/\/$/, '')
+export const PORTAL_URL = (process.env['E2E_DESK_PORTAL_URL'] ?? 'http://localhost:5190').replace(/\/$/, '')
 
 async function ok<T>(
   base: string,

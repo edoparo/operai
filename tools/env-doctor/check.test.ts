@@ -278,7 +278,7 @@ describe("env-doctor checker", () => {
     s["refund-api"]!.REFUND_APP_BASE_URL = "http://localhost:5173";
     // refund-api serves admin-ui's direct calls, so it must allow admin-ui's local origin too (5177).
     s["refund-api"]!.ALLOWED_ORIGINS = "http://localhost:5173,http://localhost:5177";
-    s["notify-api"]!.DESK_PORTAL_URL = "http://localhost:5188";
+    s["notify-api"]!.DESK_PORTAL_URL = "http://localhost:5190";
     // notify-api PORT stays 8080 but the local NOTIFY_INTERNAL_URL uses 8081 → keep them consistent for this test
     s.auth!.NOTIFY_INTERNAL_URL = "http://localhost:8080";
     s["refund-api"]!.NOTIFY_INTERNAL_URL = "http://localhost:8080";
@@ -2191,7 +2191,7 @@ describe("env-doctor checker — the guests' portal (specs/20261221-service-desk
   test("desk-portal is a standalone Vercel frontend with its two origins, and no backend must allow it", () => {
     expect(SERVICES["desk-portal"]).toEqual({ platform: "vercel", kind: "frontend" });
     expect(ORIGINS.production!["desk-portal"]).toBe(PORTAL);
-    expect(ORIGINS.local!["desk-portal"]).toBe("http://localhost:5188");
+    expect(ORIGINS.local!["desk-portal"]).toBe("http://localhost:5190");
     expect(BACKENDS).not.toContain("desk-portal");
     expect(CORS_REQUIREMENTS.flatMap((r) => r.mustAllow)).not.toContain("desk-portal");
   });
@@ -2243,10 +2243,10 @@ describe("env-doctor checker — the guests' portal (specs/20261221-service-desk
     }
   });
 
-  test("locally DESK_PORTAL_URL is http://localhost:5188", () => {
+  test("locally DESK_PORTAL_URL is http://localhost:5190", () => {
     const s = deskSuite();
-    s["projects-api"]!.DESK_PORTAL_URL = "http://localhost:5188";
-    s["notify-api"]!.DESK_PORTAL_URL = "http://localhost:5188";
+    s["projects-api"]!.DESK_PORTAL_URL = "http://localhost:5190";
+    s["notify-api"]!.DESK_PORTAL_URL = "http://localhost:5190";
     expect(errText(checkSuite(s, LOCAL))).not.toContain("DESK_PORTAL_URL");
     s["projects-api"]!.DESK_PORTAL_URL = "http://localhost:5173";
     expect(errText(checkSuite(s, LOCAL))).toContain("must be exactly the portal's origin");

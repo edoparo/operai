@@ -47,7 +47,7 @@ describe("DESK_PORTAL_URL", () => {
   });
 
   test("an http(s) URL is kept", async () => {
-    for (const url of ["https://desk.example.test", "http://localhost:5188"]) {
+    for (const url of ["https://desk.example.test", "http://localhost:5190"]) {
       const { out, err, code } = await boot(url);
       expect(code).toBe(0);
       expect(out).toContain(`BOOT_OK:${url}`);

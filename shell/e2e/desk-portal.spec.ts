@@ -4,7 +4,7 @@
  *
  * Prerequisites (on top of playwright.config.ts's):
  *   - `mise run dev`, or auth, notify-api, crm-api, projects-api, activities-api, MinIO with the activities bucket, and the
- *     desk portal on 5188 (the config builds and previews it when nothing answers there);
+ *     desk portal on 5190 (the config builds and previews it when nothing answers there);
  *   - projects-api with `ENABLE_TEST_AUTH=true` (guests are signed in through `POST /test/desk-session`), `DESK_PORTAL_URL`
  *     naming the portal's origin, `DESK_CODE_PEPPER`, and its service client holding `emails.send desk-tickets.write`;
  * The content-policy checks need the BUILT portal (`pnpm build && pnpm preview`): the dev server sends no policy, and the

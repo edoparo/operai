@@ -94,7 +94,7 @@ services:
       NODE_ENV: production
       # specs/20261221-service-desk-portal: the portal's local address, the link of the guest emails. The same value
       # as projects-api's below.
-      DESK_PORTAL_URL: ${DESK_PORTAL_URL:-http://localhost:5188}
+      DESK_PORTAL_URL: ${DESK_PORTAL_URL:-http://localhost:5190}
     depends_on:
       postgres:
         condition: service_healthy
@@ -251,7 +251,7 @@ services:
       # SERVICE_CLIENT_ID / SERVICE_CLIENT_SECRET pair of the service's env_file. DESK_CODE_PEPPER, the third, is a
       # secret: it comes from the env_file and is never written here.
       ACTIVITIES_INTERNAL_URL: http://activities-api:8087
-      DESK_PORTAL_URL: ${DESK_PORTAL_URL:-http://localhost:5188}
+      DESK_PORTAL_URL: ${DESK_PORTAL_URL:-http://localhost:5190}
     depends_on:
       postgres:
         condition: service_healthy

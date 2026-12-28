@@ -122,9 +122,9 @@ import { defineConfig, devices } from '@playwright/test'
  * mechanism this config exercises for real, end-to-end.
  *
  * The guests' portal journeys (desk-portal.spec.ts, and the contact journey of service-desk.spec.ts, specs/20261221-service-desk-portal)
- * also need: crm-api, projects-api (with `ENABLE_TEST_AUTH=true`, `DESK_PORTAL_URL=http://localhost:5188`, `DESK_CODE_PEPPER` and
+ * also need: crm-api, projects-api (with `ENABLE_TEST_AUTH=true`, `DESK_PORTAL_URL=http://localhost:5190`, `DESK_CODE_PEPPER` and
  * a service client holding `crm.contacts.read emails.send desk-tickets.write`), activities-api with its bucket, notify-api, and
- * the portal itself on 5188 (`E2E_DESK_PORTAL_URL`). This config builds and previews the portal when nothing answers there; a
+ * the portal itself on 5190 (`E2E_DESK_PORTAL_URL`). This config builds and previews the portal when nothing answers there; a
  * portal dev server already on that port (`mise run dev`) is reused and fails the content-policy test: stop it first.
  *
  * Port assignment (resolves the T9 dev-port-collision note this file used to
@@ -232,7 +232,7 @@ const socialApiUrl =
 // be started with that origin in their own ALLOWED_ORIGINS).
 // The guests' portal (specs/20261221-service-desk-portal): a standalone app, not a remote. Built and previewed, because only
 // the built one sends its content policy. e2e/helpers/deskPortalFixtures.ts reads the same E2E_DESK_PORTAL_URL.
-const deskPortalUrl = process.env['E2E_DESK_PORTAL_URL'] ?? 'http://localhost:5188'
+const deskPortalUrl = process.env['E2E_DESK_PORTAL_URL'] ?? 'http://localhost:5190'
 const privacyNoticeUrl = process.env['VITE_PRIVACY_NOTICE_URL'] ?? 'https://example.invalid/privacy'
 
 const shellPort = process.env['E2E_SHELL_PORT'] ?? '5173'

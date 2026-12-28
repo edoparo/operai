@@ -172,7 +172,7 @@ social-api/test-support/env.ts:generic-credential-uri:29
 social-api/src/lib/env.test.ts:generic-credential-uri:12
 social-api/.env.example:generic-credential-uri:15
 social-api/src/thumbnails/copy.test.ts:generic-credential-uri:46
-compose.yaml:generic-password:579
+compose.yaml:generic-password:588
 
 # specs/20261221-service-desk* (QE round 1, defect 3): the docs quote the local compose default test database URL
 # (postgres:postgres@localhost:5435/<service>_test, the same literal as compose.yaml) — a placeholder, not a secret;

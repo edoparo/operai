@@ -184,7 +184,7 @@ Added with specs/20261112-meeting-hours (`meetings-api` also posts a meeting's h
 `meeting-hours-notices.send` to the `meetings-api` entry of production `SERVICE_CLIENTS` only **after** the auth that knows it is live, and set
 `HOURS_API_URL` on `meetings-api` **before** its release deploys. The doctor checks the contract, not the order.
 
-Added with specs/20261221-service-desk-portal (the guests' portal: `desk-portal`, a standalone Vercel frontend at `https://desk.operai.welld.io`, local `:5188`, never a remote of the shell and in no `CORS_REQUIREMENTS`):
+Added with specs/20261221-service-desk-portal (the guests' portal: `desk-portal`, a standalone Vercel frontend at `https://desk.operai.welld.io`, local `:5190`, never a remote of the shell and in no `CORS_REQUIREMENTS`):
 
 | Invariant | Bug it catches |
 |---|---|
