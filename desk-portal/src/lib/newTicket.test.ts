@@ -1,6 +1,6 @@
 import type { DeferredFile, RichTextDoc } from '@operai/ui/rich-text'
 import { describe, expect, it } from 'vitest'
-import { declarationOf, descriptionTooLong, draftOf, fileProblem, IMAGE_ACCEPT } from './newTicket'
+import { ATTACHMENT_ACCEPT, declarationOf, descriptionTooLong, draftOf, fileProblem, IMAGE_ACCEPT } from './newTicket'
 
 const local = (id: string, kind: DeferredFile['kind'], name: string, type: string, size = 10): DeferredFile => {
   const file = new File(['x'.repeat(size)], name, { type })
@@ -110,4 +110,10 @@ it.each(['blockquote', 'bulletList', 'orderedList', 'taskList', 'listItem', 'tas
 
 it('offers the file picker the listed types, one by one', () => {
   expect(IMAGE_ACCEPT.split(',')).toEqual(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
+})
+
+it('offers the attachment picker types a ticket takes, one by one', () => {
+  const offered = ATTACHMENT_ACCEPT.split(',')
+  expect(offered).toContain('application/pdf')
+  expect(offered.filter((type) => fileProblem(new File(['x'], 'f', { type }), 'attachment') !== null)).toEqual([])
 })
