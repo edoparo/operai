@@ -378,7 +378,7 @@ The user allowed the change of the production templates. They hold references an
 - known: the form is taken away a moment after **Discard** is confirmed; an answer that lands inside that moment still finds it there. Not measured
 
 ## Evaluation · evaluator · revision `baa201d5` · 2026-12-28
-FAIL, 78.4 of 80 (`eval-report.md`): no criterion unmet, two regressions on named behaviour that no test would notice, survivors of
+FAIL, 78.4 with a pass mark of 80 (`eval-report.md`): no criterion unmet, two regressions on named behaviour that no test would notice, survivors of
 the mutation run not looked at one by one. Fix round 2 of 2: T39 to T42, tests only. O1 and O2 of `qe-report.md`, the duplicated
 title rule (E6) and the orphan files (E7, L3) go to the follow-up hardening spec.
 
