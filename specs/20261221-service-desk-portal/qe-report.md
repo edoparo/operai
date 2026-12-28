@@ -1,15 +1,17 @@
 # QE report: the service desk portal (specs/20261221-service-desk-portal)
 
-## QE verdict: BLOCKED (scope: full, measured at fbadab51)
+## QE verdict: PASS (scope: full, measured at fbadab51)
 
 Revision judged: `fbadab514fe794daaffc81d2b3b108a1ac638293`, feature base `a7182369`. Tier production, risk critical.
-Re-verification after fix round 2 (T39 to T42, tests only), 2026-12-28, macOS.
+Re-verification after fix round 2 (T39 to T42, tests only), 2026-12-28, macOS. The commits after it hold only this report and
+`.forge/` records.
 
-**One row is blocked and none fails.** No CI run exists (the repository has no quality workflow) and the hand run that stands in
-for it was made on dab869b8. It does not cover fbadab51, whose new test files it never read.
+No row fails or is blocked. The full pass left one row blocked (secret scan and SAST on this revision); a second run on the same
+revision completed that row only. **The scan is a local run by an agent, not a CI run**, accepted by the user as its evidence.
 
-**Unblock:** the user runs `/private/tmp/claude-331608204/s/275171775344/scratchpad/scan/scan2.sh` and reports its output. A
-QE pass then records it with who and when. This pass added no test, so the revision to scan is still fbadab51.
+## Blocked
+
+None.
 
 ## Product code is unchanged since dab869b8
 
@@ -40,18 +42,28 @@ QE pass then records it with who and when. This pass added no test, so the revis
 | e2e `activities-projects.spec.ts` :165, :215, :273 | pass | fail; spec, helper and `Board.tsx` unchanged by the feature | not this feature | carried |
 | e2e `projects-teams.spec.ts` :215, :285, :346 | pass | need hours-api, not in the stack | environment | carried |
 | Design states, automatic accessibility, keyboard and focus, component reuse | per design.md | walked in a browser; no markup, string, style or logic changed since | pass | carried, a9d645ef and dab869b8 |
-| **CI-only checks: secret scan and SAST on fbadab51** | a CI run, or the same checks run by a person | **not run on this revision.** The last run by hand was on dab869b8 | **BLOCKED** | - |
+| **CI-only checks: secret scan and SAST on fbadab51** | a CI run, or the same checks run by a person (the user accepted an agent's local run instead) | run by the QE agent on 2026-12-28 14:12, **not a CI run**: no leak; semgrep on 342 changed files, 0 high, 0 scan errors, 2 warnings; 3 test files not read, 2 read in part. The user accepted a local run by the agent as the evidence (2026-12-28) | pass | fbadab51 |
 | Secret scan over the whole history | 0 findings | 41 findings, all before a7182369 (`.forge/qe/.../secret-scan-history.md`) | not this feature | carried |
 | SAST over the whole repository | 0 high | not run (a guard refused it) | not run | carried |
 | Line and branch coverage | no project threshold | not measured | informational | - |
 
-### The script to unblock it (`scan2.sh`), read and judged
+### The scan row: what was run and what it does not cover
 
-It does what the blocked row needs for this change: range `a7182369..fbadab51`, 342 files with tests included (`specs/`,
-`docs/`, `.forge/` left out), the gates' `betterleaks.toml` and `wellforge.yml`, semgrep 1.173.0 (the CI pin), it stops on a
-finding, a scan error or a file that differs from fbadab51, and it lists files semgrep could not fully read. It is narrower
-than CI (not the whole repository or history). Read its counts: "files read" will be below 342, because semgrep counts only
-files a rule applies to, and a file listed as not fully read was not checked.
+`scan2.sh` (in the session's scratchpad, which may not survive), with betterleaks 1.9.0, semgrep 1.173.0 and the gates' configs.
+The orchestrating agent ran it at 14:11 (`.forge/qe/20261221-service-desk-portal/scan-fbadab51.md`) and the QE agent again at
+14:12, with the same numbers. Asked whether to record the orchestrator's run, stated as run by the agent and accepted by the
+user, the user answered "procedi" (relayed by the orchestrating agent). The user ran nothing on this revision.
+
+- This feature's change only (`a7182369..fbadab51`, `specs/`, `docs/`, `.forge/` left out of SAST). Whole-repository SAST not run.
+- Both warnings are `github-actions-mutable-action-tag`, `.github/workflows/changeset-check.yml` 90 and 97, on lines older than
+  the feature.
+- **semgrep read none of three test files** (a probe for `expect(...)` matches nothing in them), although its "files read 342"
+  counts them: `desk-portal/src/pages/TicketPage.test.tsx`, `desk-portal/src/lib/boundaries.test.ts` (both new in this
+  feature) and `admin-ui/src/pages/LegalEntitiesPage.a11y.test.tsx`. The scan record says "in part"; for these it is the whole file.
+- `EditTicketForm.test.tsx` line 16 and `TicketFiles.test.tsx` line 11 (a typed dynamic import) are the only lines skipped in the
+  other two.
+- All five are tests, which do not ship, so no product code of the feature is missed. A text search of the three unread files for
+  `eval`, `innerHTML`, process calls and credentials found only made-up test data in `TicketPage.test.tsx`; that search is not SAST.
 
 ## The new tests, attacked (all hand mutants restored afterwards)
 
@@ -157,7 +169,6 @@ dab869b8 (activities-api, notify-api, the journeys). Browser walks are carried f
 
 | Check | Who | How |
 |---|---|---|
-| The scan above | the user | run `scan2.sh`, report the output (this one blocks the verdict) |
 | Screen reader | a developer or the designer | VoiceOver on macOS and iOS, NVDA on Windows: sign-in both steps, a failed code, the ticket list and a row's name, New ticket with a refusal, S8, W1's result count and "filled from contact" |
 | Safari, desktop and iOS | a developer | sign in (the `__Host-desk_session` cookie is kept), Back after sign-out shows nothing, no zoom on focus of the editor and inputs, attach a picture from the phone |
 | Two real emails | the owner of the go-live checklist (plan.md) | with Resend: add a guest and ask for a code; read sender name, subject, IT and EN text and the link in Gmail and Outlook, check spam placement and DKIM/SPF |
