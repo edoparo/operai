@@ -376,3 +376,13 @@ The user allowed the change of the production templates. They hold references an
 - default: a refusal of the bucket is a plain error with no status — why: its 401 or 429 says nothing of the guest's session or of the portal's limits — where: `desk-portal/src/lib/ticketWrites.ts`
 - scope: two tests of T37 changed: one modelled a refusal of the bucket that cannot happen, the other now runs over five statuses
 - known: the form is taken away a moment after **Discard** is confirmed; an answer that lands inside that moment still finds it there. Not measured
+
+## Evaluation · evaluator · revision `baa201d5` · 2026-12-28
+FAIL, 78.4 of 80 (`eval-report.md`): no criterion unmet, two regressions on named behaviour that no test would notice, survivors of
+the mutation run not looked at one by one. Fix round 2 of 2: T39 to T42, tests only. O1 and O2 of `qe-report.md`, the duplicated
+title rule (E6) and the orphan files (E7, L3) go to the follow-up hardening spec.
+
+## T39 · backend-dev · 2026-12-28
+- assumption: the 5th failure is written by the transaction that holds the row, not by a 5th request — why: a request would queue on the same lock, and its order against the right code could not be forced — where: `projects-api/src/desk/portal/portal.signIn.test.ts`
+- default: a forced case for `usedAt` too, though a test already held it — why: that test races, and missed the mutant 3 runs in 30
+- known: nothing in the product changes a code's `expiresAt`, and the claim compares it with the time taken at the read, so a code that ends in the milliseconds between the two is still accepted
