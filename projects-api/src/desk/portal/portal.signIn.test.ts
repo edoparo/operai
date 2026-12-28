@@ -25,6 +25,7 @@ import {
   wrongCode,
 } from "../../test-support/portal";
 import { advanceTime } from "../../test-support/world";
+import type { Prisma } from "../../lib/generated/prisma/client";
 
 const { codeSentTotalLimiter } = await import("../../lib/rateLimiter");
 const { __setPortalSettingsForTests } = await import("./runtime");
@@ -439,6 +440,88 @@ describe("entering the code", () => {
     expect(new Set(wrong.map((r) => r.status))).toEqual(new Set([401]));
     expect((await codes())[0]!.failedAttempts).toBe(5);
     expect((await verify(EMAIL, code)).status).toBe(401);
+  });
+
+  /** Everything a guest's browser is told, but the date. */
+  const answerOf = (res: Awaited<ReturnType<typeof verify>>) => ({
+    status: res.status,
+    json: res.json,
+    headers: [...res.headers.entries()].filter(([name]) => name !== "date").sort(),
+  });
+
+  /** Resolves once `request`'s claim of the code waits on a lock that the backend `holder` has. */
+  async function claimWaitingOn(holder: number, request: Promise<unknown>) {
+    let answered = false;
+    const done = () => void (answered = true);
+    void request.then(done, done);
+    const deadline = performance.now() + 5_000;
+    while (!answered && performance.now() < deadline) {
+      const [row] = await db.$queryRaw<{ waiting: bigint }[]>`
+        SELECT count(*) AS waiting FROM pg_stat_activity
+        WHERE ${holder}::int = ANY(pg_blocking_pids(pid)) AND query LIKE 'UPDATE %"guest_sign_in_code" SET "usedAt"%'`;
+      if (Number(row!.waiting) > 0) return;
+      await Bun.sleep(5);
+    }
+    throw new Error("the entry was never seen waiting to claim the code");
+  }
+
+  /**
+   * Enters `code` and, after it has been read and compared, commits `change` to its row before it is claimed. The order is
+   * forced: this transaction holds the row's lock (a plain read passes it), the claim waits on it, and the change commits first.
+   */
+  async function verifyWithChangeBeforeClaim(code: string, change: Prisma.GuestSignInCodeUpdateInput) {
+    const [row] = await codes();
+    let pending!: ReturnType<typeof verify>;
+    await db.$transaction(
+      async (tx) => {
+        const [holder] = await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+        await tx.$queryRaw`SELECT 1 FROM "guest_sign_in_code" WHERE "id" = ${row!.id} FOR UPDATE`;
+        pending = verify(EMAIL, code);
+        await claimWaitingOn(holder!.pid, pending);
+        await tx.guestSignInCode.update({ where: { id: row!.id }, data: change });
+      },
+      { timeout: 10_000 },
+    );
+    return pending;
+  }
+
+  async function issuedWithFourWrong() {
+    const world = await issued();
+    for (let i = 0; i < 4; i++) await verify(EMAIL, wrongCode(world.code));
+    expect((await codes())[0]).toMatchObject({ failedAttempts: 4, usedAt: null });
+    return world;
+  }
+
+  it("a right code that waits to claim while nothing changes signs in: the wait alone refuses nothing", async () => {
+    const { code } = await issuedWithFourWrong();
+    expect((await verifyWithChangeBeforeClaim(code, { failedAttempts: 4 })).status).toBe(200);
+    expect(await sessions()).toHaveLength(1);
+  });
+
+  it("the 5th wrong entry committing while the right code is on its way: refused, no session, the code unused (AC-3.5)", async () => {
+    const { code } = await issuedWithFourWrong();
+    const refusal = answerOf(await verify("nobody@client.test", code));
+    const res = await verifyWithChangeBeforeClaim(code, { failedAttempts: { increment: 1 } });
+    expect(answerOf(res)).toEqual(refusal);
+    expect(res.status).toBe(401);
+    expect(res.setCookie).toBeNull();
+    expect(await sessions()).toHaveLength(0);
+    expect((await codes())[0]).toMatchObject({ failedAttempts: 5, usedAt: null });
+  });
+
+  it.each([
+    ["another entry of it claiming it first (AC-3.3)", { usedAt: new Date(0) }],
+    // Nothing in the product moves a code's end; this holds the claim's own look at it.
+    ["its end passing (AC-3.4)", { expiresAt: new Date(0) }],
+  ])("a code changed while the right entry is on its way, by %s: refused, no session", async (_label, change) => {
+    const { code } = await issuedWithFourWrong();
+    const refusal = answerOf(await verify("nobody@client.test", code));
+    const res = await verifyWithChangeBeforeClaim(code, change);
+    expect(answerOf(res)).toEqual(refusal);
+    expect(res.status).toBe(401);
+    expect(res.setCookie).toBeNull();
+    expect(await sessions()).toHaveLength(0);
+    expect((await codes())[0]).toMatchObject({ failedAttempts: 4, usedAt: null, ...change });
   });
 
   it("a new code ends the previous one, and using the new one does not bring the old one back (A22)", async () => {
