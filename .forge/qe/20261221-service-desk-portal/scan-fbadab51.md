@@ -6,7 +6,12 @@ checks. On 2026-12-28 the user, told of this and of the limits below, accepted t
 - Secrets: betterleaks 1.9.0 with WellForge's gate configuration, commits a7182369..fbadab51.
 - Unsafe patterns: semgrep 1.173.0 with WellForge's rules, p/typescript and p/owasp-top-ten, on every code file the range changes, tests
   included.
-- Limits: this feature's change only, not the whole repository. Five test files are read in part. Line coverage is not measured.
+- Limits: this feature's change only, not the whole repository. Line coverage is not measured.
+- Correction, 2026-12-28: this record and the words the user accepted said that five test files were read in part. semgrep had read none of
+  three of them (`LegalEntitiesPage.a11y.test.tsx`, `boundaries.test.ts`, `TicketPage.test.tsx`) and all but one line of the other two
+  (`EditTicketForm.test.tsx`, `TicketFiles.test.tsx`): it does not parse `typeof import(...)`. Scanned again on copies without that
+  form: four of the five read whole, 0 findings. `boundaries.test.ts` stays unread, for its regular expressions; the orchestrating agent
+  read its text: it reads the portal's own sources and compares names, nothing else.
 - Both warnings are on lines older than the feature, in a workflow file it touches.
 
 Output:
