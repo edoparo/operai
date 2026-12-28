@@ -392,3 +392,9 @@ title rule (E6) and the orphan files (E7, L3) go to the follow-up hardening spec
 - default: the existing closed-project test now asks for exactly one more read of `/me` — why: "more than one" already held before the refusal — where: `desk-portal/src/pages/NewTicketPage.test.tsx`
 - assumption: the run at `dab869b8` is a fair "before" for these files; it was not repeated at `c71d09a5` — where: `.forge/qe/20261221-service-desk-portal/triage-T41.json`
 - known: 48 mutants left alive in these files, each with its reason in that record; the reasons are a reading of the code, for the quality engineer to accept or refuse
+
+## T40 · frontend-dev · 2026-12-28
+- reinterpretation: "the hand-proven survivors are killed" holds for all but `DeskMenu.tsx:31` — why: the router's `Link` writes `aria-current="page"` over that property, so the line changes nothing a guest gets; recorded as masked — where: `.forge/qe/20261221-service-desk-portal/triage-T40.json`
+- assumption: some tests hold answers the server never promises (a 500 that carries a refusal's code, a success without a readable body) — why: a proxy can send them, and a guest would notice — where: `SessionProvider.test.tsx`, `SignInSteps.test.tsx`
+- default: overlapping calls are driven through a probe on the session, and the double redirect through a stood-in router — why: no screen offers either, and jsdom cannot show the second — where: `SessionProvider.test.tsx`, `SignInRedirect.test.tsx`
+- known: 88 mutants left alive in these files, each with its reason; `LocaleProvider.tsx:21` repeats what the first render and the switch already do
