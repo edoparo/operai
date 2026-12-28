@@ -72,3 +72,21 @@ describe('safeDoc', () => {
     },
   )
 })
+
+it('stands up to a list and a task written without their attributes', () => {
+  const item = (type: string) => ({ type, content: [paragraph()] })
+  expect(
+    safeDoc(
+      doc({ type: 'orderedList', content: [item('listItem')] }, { type: 'taskList', content: [item('taskItem')] }),
+    ),
+  ).toEqual(
+    doc(
+      { type: 'orderedList', content: [item('listItem')] },
+      { type: 'taskList', content: [{ ...item('taskItem'), attrs: { checked: false } }] },
+    ),
+  )
+})
+
+it.each([[{ type: 'doc' }], [{ type: 'doc', content: 'x' }]])('reads %o as an empty document', (value) => {
+  expect(safeDoc(value)).toEqual(doc())
+})

@@ -274,6 +274,7 @@ describe('files that are not taken', () => {
     [refusal(429, 'too_many_requests'), { kind: 'rate', minutes: null }],
     [refusal(409, 'too_many_files'), { kind: 'full' }],
     [refusal(503, 'storage_unavailable'), { kind: 'storage' }],
+    [refusal(503, 'storage_unconfigured'), { kind: 'storage' }],
   ])('after %s no further file is declared, and the rest is saved', async (error, why) => {
     const page = opening()
     page.fail(ADD, error)
@@ -496,5 +497,46 @@ describe('only what the guest changed is sent', () => {
     const before = page.calls.length
     expect(await page.save()).toEqual({ kind: 'nothing' })
     expect(page.calls).toHaveLength(before)
+  })
+})
+
+describe('what a save uploads, asks about and answers with', () => {
+  it('neither declares nor uploads a new picture that is no longer in the text', async () => {
+    const page = opening()
+    const pending = [chosen('shot.png', 'image')]
+    const saved = await page.save({ doc: doc(paragraph('no picture')), pending })
+    expect(saved).toMatchObject({ kind: 'saved', failed: [] })
+    expect(page.writes()).toEqual([PATCH])
+  })
+
+  it.each([
+    ['the very text being saved', { description: doc(paragraph('same')) }, { doc: doc(paragraph('same')) }],
+    ['without the file being removed', { files: [] }, { removed: [OLD] }],
+  ])('does not ask when the ticket already holds %s', async (_name, held, form) => {
+    const page = opening()
+    page.server.ticket = { ...page.server.ticket, ...held }
+    expect(await page.save(form)).toMatchObject({ kind: 'saved' })
+    expect(page.confirmOverwrite).not.toHaveBeenCalled()
+  })
+
+  it('asks before writing over a text a colleague emptied, after a lost save of the title alone', async () => {
+    const page = opening()
+    page.fail(PATCH, lost(), { after: true })
+    await page.save({ title: 'New' })
+    page.server.ticket = { ...page.server.ticket, description: doc({ type: 'paragraph' }) }
+    await page.save({ title: 'New', doc: doc(paragraph('mine')) })
+    expect(page.confirmOverwrite).toHaveBeenCalledOnce()
+  })
+
+  it('names a file that was already gone among those removed, when the save is then refused', async () => {
+    const page = opening()
+    page.fail(REMOVE, refusal(404, 'file_not_found'))
+    page.fail(PATCH, refusal(409, 'ticket_not_open'))
+    expect(await page.save({ title: 'New', removed: [OLD] })).toMatchObject({ kind: 'blocked', removed: ['old.log'] })
+  })
+
+  it('hands back the ticket as the write answered it, so that the page can show it at once', async () => {
+    const page = opening()
+    expect(await page.save({ title: 'New' })).toMatchObject({ kind: 'saved', ticket: { id: 'tk-1', title: 'New' } })
   })
 })

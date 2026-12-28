@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from './api'
 import type { Session } from './session'
 import type { ChosenFile } from './types'
-import { createUploadStore } from './uploads'
+import { createUploadStore, uploadsKey } from './uploads'
 
 const KEY = 'ann/desk-acme/tk-1'
 const FILES = '/desks/desk-acme/tickets/tk-1/files'
@@ -57,6 +57,7 @@ describe('a refusal that stops the whole run: the next file is not asked for', (
     [new ApiError(429, 'too_many_requests', { retryAfterSeconds: 600 }), { kind: 'rate', minutes: 10 }],
     [new ApiError(429, 'too_many_requests'), { kind: 'rate', minutes: null }],
     [new ApiError(503, 'storage_unavailable'), { kind: 'storage' }],
+    [new ApiError(503, 'storage_unconfigured'), { kind: 'storage' }],
     [new ApiError(409, 'upload_expired'), { kind: 'expired' }],
     [new ApiError(409, 'project_not_open'), { kind: 'not_open' }],
     // The session, the desk or the ticket is gone.
@@ -137,4 +138,109 @@ describe('what counts as sent, and what is sent once', () => {
     const run = sending(undefined, [])
     expect(run.store.get(KEY)).toMatchObject({ run: null, notice: 'sent' })
   })
+})
+
+/** A promise the test settles when it chooses. */
+function gate() {
+  let open!: () => void
+  let fail!: (error: Error) => void
+  const promise = new Promise<void>((resolve, reject) => ([open, fail] = [resolve, reject]))
+  return { promise, open, fail }
+}
+const settled = () => new Promise((done) => setTimeout(done, 20))
+
+describe('left out while a file is on its way: nothing more is sent', () => {
+  it.each([
+    ['its link is asked for', 0],
+    ['it is being posted', 1],
+  ])('while %s', async (_name, posts) => {
+    const link = gate()
+    const posted = gate()
+    const post = vi.fn(async () => {
+      await posted.promise
+      return new Response(null, { status: 204 })
+    })
+    vi.stubGlobal('fetch', post)
+    const run = sending((fileId, step) => (step === 'upload' && fileId === 'a.txt' ? link.promise : undefined))
+    if (posts) {
+      link.open()
+      await vi.waitFor(() => expect(post).toHaveBeenCalledOnce())
+    }
+    run.store.drop(KEY)
+    link.open()
+    posted.open()
+    await settled()
+    expect(post).toHaveBeenCalledTimes(posts)
+    // No confirm, no next file, and the warning does not come back.
+    expect(run.asked).toEqual(['upload a.txt'])
+    expect(run.store.get(KEY).run).toBeNull()
+  })
+
+  it('asks for no new link when the post then fails', async () => {
+    const posted = gate()
+    const post = vi.fn(async () => {
+      await posted.promise
+      return new Response(null, { status: 204 })
+    })
+    vi.stubGlobal('fetch', post)
+    const run = sending()
+    await vi.waitFor(() => expect(post).toHaveBeenCalledOnce())
+    run.store.drop(KEY)
+    posted.fail(new TypeError('cut'))
+    await settled()
+    expect(run.asked).toEqual(['upload a.txt'])
+  })
+})
+
+it('posts nothing for a file whose link is refused as already stored, and asks no second time', async () => {
+  const post = bucket()
+  const run = sending((fileId) => (fileId === 'a.txt' ? new ApiError(409, 'already_stored') : undefined))
+  await run.ended()
+  expect(run.asked).toEqual(['upload a.txt', 'upload b.txt', 'confirm b.txt'])
+  expect(post).toHaveBeenCalledOnce()
+  expect(run.store.get(KEY).run).toBeNull()
+})
+
+it('sends again only the files that did not arrive', async () => {
+  let down = true
+  const run = sending((fileId) => (down && fileId === 'b.txt' ? new ApiError(0, 'network') : undefined))
+  await run.ended()
+  down = false
+  run.asked.length = 0
+  run.store.retry(KEY, run.target)
+  expect(run.store.get(KEY).run?.progress).toEqual({ n: 1, total: 1 })
+  await run.ended(2)
+  expect(run.asked).toEqual(['upload b.txt', 'confirm b.txt'])
+})
+
+it('holds files outstanding only until they have arrived', async () => {
+  const run = sending()
+  expect(run.store.outstanding()).toBe(true)
+  await run.ended()
+  expect(run.store.outstanding()).toBe(false)
+})
+
+it('asks for no reading of the ticket when there was no file to send', () => {
+  const run = sending(undefined, [])
+  expect(run.store.get(KEY).rounds).toBe(0)
+})
+
+it('says "already sent" at once, while the files are still going, and forgets it when told to', () => {
+  const store = createUploadStore()
+  const request = (() => new Promise<never>(() => {})) as Session['request']
+  const files = [chosen('a.txt')]
+  store.created(KEY, { deskId: 'desk-acme', ticketId: 'tk-1', request, files, links: [], notice: 'already' })
+  expect(store.get(KEY)).toMatchObject({ notice: 'already', run: { progress: { n: 1, total: 1 } } })
+  store.clearNotice(KEY)
+  expect(store.get(KEY).notice).toBeNull()
+})
+
+it('keeps the files of each address, desk and ticket apart', () => {
+  const keys = [
+    uploadsKey('ann@client.example', 'd1', 't1'),
+    uploadsKey('bo@client.example', 'd1', 't1'),
+    uploadsKey('ann@client.example', 'd2', 't1'),
+    uploadsKey('ann@client.example', 'd1', 't2'),
+  ]
+  expect(new Set(keys).size).toBe(4)
 })

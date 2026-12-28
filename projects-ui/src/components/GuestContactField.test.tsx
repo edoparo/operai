@@ -81,6 +81,23 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
+describe('AC-2.10: what choosing a contact says to a screen reader', () => {
+  /** The live region that holds `words`, or null. */
+  const announced = (words: string) => screen.queryByText(words)?.closest('[aria-live]') ?? null
+
+  it.each([
+    ['has no address', null, 'The CRM holds no address for this contact.'],
+    ['has one', 'jane@client.test', 'Address and name filled from Jane Roe.'],
+  ])('says so when the contact %s', async (_case, email, words) => {
+    const user = userEvent.setup()
+    install({ 'GET /projects/p1/desk/contacts/k1': () => ({ status: 200, body: { name: 'Jane Roe', email } }) })
+    await ready()
+    expect(announced(words)).toBeNull()
+    await user.keyboard('{ArrowDown}{Enter}')
+    await waitFor(() => expect(announced(words)).not.toBeNull())
+  })
+})
+
 describe('R-G14: Enter in the contact field never submits the dialog', () => {
   it('the harness can submit: Enter in the address field does', async () => {
     const user = userEvent.setup()

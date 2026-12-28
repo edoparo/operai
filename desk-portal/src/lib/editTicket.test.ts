@@ -46,6 +46,13 @@ describe('openedDoc: pictures that never arrived', () => {
     })
   })
 
+  it('takes a picture that names an attachment for one that never arrived', () => {
+    expect(openedDoc(doc(p('a'), image('f-log')), [file({ id: 'f-log' })])).toEqual({
+      doc: doc(p('a')),
+      stripped: true,
+    })
+  })
+
   it('says nothing when every picture is there', () => {
     expect(openedDoc(doc(image('f-1')), [file({ id: 'f-1', kind: 'image' })]).stripped).toBe(false)
   })
@@ -74,6 +81,19 @@ describe('canonical: whether two texts say the same', () => {
         }),
       ),
     ).toBe(canonical(doc(p('ab'))))
+  })
+
+  it('takes an attribute that is absent, null or undefined as one thing', () => {
+    const picture = (alt?: null) => ({ type: 'image', attrs: { fileId: 'f-1', ...(alt !== undefined && { alt }) } })
+    const unset = { type: 'image', attrs: { fileId: 'f-1', alt: undefined } }
+    expect(new Set([picture(), picture(null), unset].map((node) => canonical(doc(node)))).size).toBe(1)
+  })
+
+  it('never glues a line break into the words before it', () => {
+    const line = (...content: unknown[]) => doc({ type: 'paragraph', content })
+    expect(canonical(line({ type: 'text', text: 'a' }, { type: 'hardBreak' }))).not.toBe(
+      canonical(doc(p('aundefined'))),
+    )
   })
 
   it('takes no text, an empty document and one empty paragraph as one thing', () => {

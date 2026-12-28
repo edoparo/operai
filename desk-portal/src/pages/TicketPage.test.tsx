@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 /** One ticket (design § S5): AC-4.3, AC-4.4, AC-4.5, AC-5.9, AC-6.7, AC-6.8. */
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { openDownload } from '../lib/download'
+import type { Session } from '../lib/session'
+import { uploadsKey, type UploadStore } from '../lib/uploads'
 import { catalogs } from '../strings'
 import { ACME, fakeApi, headerTitle, problem, renderPortal, reply, signedIn } from '../test-support/portal'
 import { file, summary, ticket } from '../test-support/tickets'
@@ -11,6 +13,20 @@ vi.mock('../lib/download', async (actual) => ({
   ...(await actual<typeof import('../lib/download')>()),
   openDownload: vi.fn(),
 }))
+
+/** The page's own store of files on their way, so that a test can put a run in it. */
+const stores = vi.hoisted(() => [] as unknown[])
+vi.mock('../lib/uploads', async (actual) => {
+  const real = await actual<typeof import('../lib/uploads')>()
+  return {
+    ...real,
+    createUploadStore: () => {
+      const store = real.createUploadStore()
+      stores.push(store)
+      return store
+    },
+  }
+})
 
 const t = catalogs.en.tickets
 const states = catalogs.en.states
@@ -249,6 +265,12 @@ describe('a ticket that is not there (AC-4.5, AC-6.8)', () => {
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
+  it('keeps the tab it was opened from on the way back', async () => {
+    show(ticket(), { [TICKET]: problem(404, 'ticket_not_found') }, `${AT}?state=done`)
+    await screen.findByRole('heading', { level: 2, name: t.notAvailable })
+    expect(screen.getByRole('link', { name: t.back }).getAttribute('href')).toBe(`/d/${ACME.id}?state=done`)
+  })
+
   // `.` would make the path of the list, and `..` of the desk.
   it.each(['%2E', '%2E%2E', 'a%2Fb', 'x'.repeat(65)])('asks nothing for an id of the shape %s', async (id) => {
     const api = fakeApi({ 'GET /me': signedIn() })
@@ -335,5 +357,138 @@ describe('a title changed while the guest is on a ticket (AC-10.10)', () => {
     await waitFor(() => expect(headerTitle()).toBe('Second'))
     expect(api.count('GET /me')).toBe(3)
     expect(document.title).toBe(`${t.tabTitle} · Second`)
+  })
+})
+
+describe('the page of one ticket, and the form over it', () => {
+  const e = catalogs.en.editTicket
+  const n = catalogs.en.newTicket
+  const mine = (over = {}) => ticket({ mine: true, editable: true, ...over })
+  const box = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Title' })
+
+  /** An editable ticket whose title projects-api writes; `reads` answers each read after the write. */
+  async function editing(reads?: () => Response | Promise<Response>) {
+    let held = mine()
+    let written = false
+    const page = show(held, {
+      [TICKET]: () => (written && reads ? reads() : reply(200, held)),
+      [`PATCH /desks/${ACME.id}/tickets/tk-1`]: (body) => {
+        written = true
+        held = { ...held, ...(body as object) }
+        return reply(200, held)
+      },
+    })
+    await title()
+    const save = async (text: string) => {
+      await page.user.click(screen.getByRole('button', { name: e.edit }))
+      await page.user.clear(box())
+      await page.user.type(box(), text)
+      await page.user.click(screen.getByRole('button', { name: e.save }))
+    }
+    return { ...page, save }
+  }
+
+  it('shows what was saved at once, before the ticket has been read again', async () => {
+    const { save } = await editing(() => new Promise<Response>(() => {}))
+    await save('Saved title')
+    await title('Saved title')
+  })
+
+  it('says it was saved, and then no longer', async () => {
+    const { save } = await editing()
+    await save('Saved title')
+    await screen.findByText(e.saved)
+    await waitFor(() => expect(screen.queryByText(e.saved)).toBeNull(), { timeout: 8000 })
+  }, 15_000)
+
+  it('drops what was said of the last save when the form is opened again', async () => {
+    const { save, user } = await editing()
+    await save('Saved title')
+    await screen.findByText(e.saved)
+    await user.click(screen.getByRole('button', { name: e.edit }))
+    await user.click(screen.getByRole('button', { name: n.cancel }))
+    await title('Saved title')
+    expect(screen.queryByText(e.saved)).toBeNull()
+  })
+
+  it('never stands on another ticket’s page', async () => {
+    const other = `GET /desks/${ACME.id}/tickets/tk-2`
+    const { user, router } = show(mine(), {
+      [other]: () => reply(200, mine({ id: 'tk-2', title: 'Another one' })),
+    })
+    await title()
+    await user.click(screen.getByRole('button', { name: e.edit }))
+    expect(box().value).toBe('The export fails')
+    await act(() =>
+      router.navigate({ to: '/d/$deskId/t/$ticketId', params: { deskId: ACME.id, ticketId: 'tk-2' }, search: {} }),
+    )
+    await title('Another one')
+    expect(screen.queryByRole('textbox')).toBeNull()
+  })
+
+  it('calls off the read of a ticket the guest has left', async () => {
+    const { user } = show(ticket(), { [TICKET]: () => new Promise<Response>(() => {}) })
+    await screen.findByText(states.loading)
+    const asked = vi.mocked(fetch).mock.calls.find(([input]) => String(input).endsWith('/tickets/tk-1'))!
+    expect(asked[1]?.signal?.aborted).toBe(false)
+    await user.click(screen.getByRole('link', { name: t.back }))
+    await screen.findByRole('heading', { level: 2, name: t.heading })
+    expect(asked[1]?.signal?.aborted).toBe(true)
+  })
+})
+
+describe('Edit while a file of the send is on its way', () => {
+  const e = catalogs.en.editTicket
+
+  /** An editable ticket with one file whose link the test refuses when it chooses. */
+  async function sending(answer: () => Response) {
+    const page = show(ticket(), { [TICKET]: answer })
+    await title()
+    let fail!: (error: Error) => void
+    const request = (() => new Promise((_resolve, reject) => (fail = reject))) as Session['request']
+    const store = stores.at(-1) as UploadStore
+    const files = [{ fileId: 'f-1', kind: 'attachment' as const, name: 'a.txt', type: 'text/plain', size: 3 }]
+    act(() =>
+      store.created(uploadsKey('ann@client.example', ACME.id, 'tk-1'), {
+        deskId: ACME.id,
+        ticketId: 'tk-1',
+        request,
+        files: files.map((file) => ({ ...file, file: new File(['abc'], file.name) })),
+        links: [],
+        notice: null,
+      }),
+    )
+    await page.user.click(screen.getByRole('button', { name: e.edit }))
+    await screen.findByRole('alertdialog', { name: e.outstandingTitle })
+    return { ...page, fail: () => act(async () => fail(new Error('down'))) }
+  }
+  const editable = (files = [] as ReturnType<typeof file>[]) =>
+    reply(200, ticket({ mine: true, editable: true, files }))
+
+  it('closes the question on Stay here, and opens no form', async () => {
+    const { user } = await sending(() => editable())
+    await user.click(screen.getByRole('button', { name: e.stayHere }))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(screen.queryByRole('textbox')).toBeNull()
+  })
+
+  it('takes the question away when the ticket under it cannot be read any more', async () => {
+    let down = false
+    const { fail } = await sending(() => (down ? problem(500, 'internal') : editable()))
+    down = true
+    await fail()
+    await screen.findByText(states.loadFailed)
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+  })
+
+  it('shows on the way back what the ticket held when the form opened', async () => {
+    let arrived = false
+    const { user } = await sending(() => editable(arrived ? [file()] : []))
+    arrived = true
+    await user.click(screen.getByRole('button', { name: e.editAnyway }))
+    await screen.findByRole('textbox', { name: 'Title' })
+    await user.click(screen.getByRole('button', { name: catalogs.en.newTicket.cancel }))
+    await title()
+    expect(screen.getByRole('button', { name: 'Download export.log' })).toBeTruthy()
   })
 })

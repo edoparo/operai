@@ -85,3 +85,12 @@ describe('the checks of the form', () => {
     expect(descriptionTooLong(doc(paragraph('è'.repeat(70 * 1024))))).toBe(true)
   })
 })
+
+it('takes out a picture that does not name a file chosen on this form', () => {
+  const picture = (fileId: string): RichTextDoc => ({ type: 'image', attrs: { fileId, alt: null } })
+  const text: RichTextDoc = { type: 'doc', content: [paragraph('a'), picture('file-of-another-ticket')] }
+  expect(draftOf(text, [], () => 'new-id')).toEqual({
+    description: { type: 'doc', content: [paragraph('a')] },
+    files: [],
+  })
+})

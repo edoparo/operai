@@ -14,9 +14,13 @@ describe('webAddress', () => {
     '//evil.example/x',
     '/relative',
     'http://evil.example/x',
+    'ftp://localhost/b/k',
+    'ws://127.0.0.1:9000/b/k',
     '',
     null,
     7,
+    // A list reads as its one address when made into a string.
+    ['https://t3.storageapi.dev/b/k'],
   ])('refuses %s', (value) => expect(webAddress(value)).toBeNull())
 })
 

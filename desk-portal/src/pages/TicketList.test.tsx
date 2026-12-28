@@ -257,6 +257,45 @@ describe('load more', () => {
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
+  it('announces nothing before a page is asked for', async () => {
+    fakeApi({ 'GET /me': signedIn(), [LIST]: () => first() })
+    renderPortal('/')
+    await rows()
+    expect(within(screen.getByTestId('load-more')).getByRole('status').textContent).toBe('')
+  })
+
+  it('is busy while the next page is on its way, asks once, and says nothing of failure or of rows', async () => {
+    let release!: (answer: Response) => void
+    const late = new Promise<Response>((done) => (release = done))
+    const api = fakeApi({
+      'GET /me': signedIn(),
+      [LIST]: (_body, url) => (url.searchParams.has('cursor') ? late : first()),
+    })
+    const { user } = renderPortal('/')
+    await rows()
+    await user.click(button()!)
+    const busy = screen.getByRole('button', { name: t.loadingMore })
+    expect(busy.getAttribute('aria-busy')).toBe('true')
+    await user.click(busy)
+    expect(api.count(LIST)).toBe(2)
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(within(screen.getByTestId('load-more')).getByRole('status').textContent).toBe('')
+    release(second())
+    await screen.findByText(t.loadedMore(1))
+  })
+
+  it('says tickets cannot be shown when that is why the next page failed', async () => {
+    fakeApi({
+      'GET /me': signedIn(),
+      [LIST]: (_body, url) => (url.searchParams.has('cursor') ? problem(503, 'tickets_unavailable') : first()),
+    })
+    const { user } = renderPortal('/')
+    await rows()
+    await user.click(button()!)
+    expect((await screen.findByRole('alert')).textContent).toBe(t.cannotShow)
+    expect(within(screen.getByTestId('load-more')).getByRole('status').textContent).toBe('')
+  })
+
   it('does not call a page with nothing on it, but more to come, an empty desk', async () => {
     fakeApi({ 'GET /me': signedIn(), [LIST]: () => page([], 'c2') })
     renderPortal('/')
@@ -281,6 +320,20 @@ describe('load more', () => {
     await new Promise((done) => setTimeout(done, 20))
     expect(screen.queryByText('Older')).toBeNull()
   })
+})
+
+it('calls off the list the guest has left', async () => {
+  fakeApi({
+    'GET /me': signedIn(),
+    [LIST]: (_body, url) => (url.searchParams.get('state') === 'done' ? page([]) : new Promise<Response>(() => {})),
+  })
+  const { user } = renderPortal('/')
+  await screen.findByText(t.loading)
+  const asked = vi.mocked(fetch).mock.calls.find(([input]) => String(input).includes('state=open'))!
+  expect(asked[1]?.signal?.aborted).toBe(false)
+  await user.click(tab(t.done))
+  await screen.findByRole('heading', { name: t.emptyDoneTitle })
+  expect(asked[1]?.signal?.aborted).toBe(true)
 })
 
 it('speaks Italian after the switch, without reading again', async () => {
