@@ -29,3 +29,17 @@ describe('safeNext', () => {
     expect(safeNext(value)).toBeUndefined()
   })
 })
+
+describe('safeNext with characters a URL would rewrite', () => {
+  it.each(['/d/a\tb', '/d/a\nb', '/d\\abc', '/d/a\u0001', '/d/a\u007f'])(
+    'refuses %j rather than go elsewhere',
+    (path) => {
+      expect(safeNext(path)).toBeUndefined()
+    },
+  )
+
+  it('keeps a space, written as a URL writes it, and two slashes further on', () => {
+    expect(safeNext('/d/x?q=a b')).toBe('/d/x?q=a%20b')
+    expect(safeNext('/d/x?q=//')).toBe('/d/x?q=//')
+  })
+})

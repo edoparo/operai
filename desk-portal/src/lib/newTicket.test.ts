@@ -1,6 +1,6 @@
 import type { DeferredFile, RichTextDoc } from '@operai/ui/rich-text'
 import { describe, expect, it } from 'vitest'
-import { declarationOf, descriptionTooLong, draftOf, fileProblem } from './newTicket'
+import { declarationOf, descriptionTooLong, draftOf, fileProblem, IMAGE_ACCEPT } from './newTicket'
 
 const local = (id: string, kind: DeferredFile['kind'], name: string, type: string, size = 10): DeferredFile => {
   const file = new File(['x'.repeat(size)], name, { type })
@@ -93,4 +93,21 @@ it('takes out a picture that does not name a file chosen on this form', () => {
     description: { type: 'doc', content: [paragraph('a')] },
     files: [],
   })
+})
+
+it('takes out a picture that names an attachment, or a file of the browser that was not chosen here', () => {
+  const log = local('log.txt', 'attachment', 'log.txt', 'text/plain')
+  const draft = draftOf(doc(paragraph('a'), image(log.id), image('local:elsewhere')), [log], () => 'new-id')
+  expect(draft.description).toEqual(doc(paragraph('a')))
+})
+
+it.each(['blockquote', 'bulletList', 'orderedList', 'taskList', 'listItem', 'taskItem'])(
+  'takes out a %s with nothing in it, which would be refused',
+  (type) => {
+    expect(draftOf(doc(paragraph('a'), { type }), [], () => 'new-id').description).toEqual(doc(paragraph('a')))
+  },
+)
+
+it('offers the file picker the listed types, one by one', () => {
+  expect(IMAGE_ACCEPT.split(',')).toEqual(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
 })

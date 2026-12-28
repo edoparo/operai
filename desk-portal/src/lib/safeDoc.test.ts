@@ -90,3 +90,32 @@ it('stands up to a list and a task written without their attributes', () => {
 it.each([[{ type: 'doc' }], [{ type: 'doc', content: 'x' }]])('reads %o as an empty document', (value) => {
   expect(safeDoc(value)).toEqual(doc())
 })
+
+describe('what the editor writes is what is drawn', () => {
+  const kept = (node: unknown) => (safeDoc({ type: 'doc', content: [node] })!.content as unknown[])[0]
+
+  it.each(['paragraph', 'heading', 'bulletList', 'listItem', 'blockquote', 'codeBlock', 'horizontalRule', 'hardBreak'])(
+    'keeps a %s',
+    (type) => {
+      expect(kept({ type })).toEqual({ type })
+    },
+  )
+
+  it('keeps all four marks', () => {
+    const marks = [{ type: 'bold' }, { type: 'italic' }, { type: 'strike' }, { type: 'code' }]
+    expect(kept({ type: 'text', text: 'x', marks })).toEqual({ type: 'text', text: 'x', marks })
+  })
+
+  it.each([undefined, { fileId: 7, alt: {} }])('gives a picture only text for a name and a caption (%#)', (attrs) => {
+    expect(kept({ type: 'image', attrs })).toEqual({ type: 'image', attrs: { fileId: null, alt: null } })
+  })
+
+  it('keeps a hundred levels and no more', () => {
+    let node: unknown = { type: 'text', text: 'deep' }
+    for (let level = 0; level < 99; level += 1) node = { type: 'blockquote', content: [node] }
+    expect(JSON.stringify(safeDoc({ type: 'doc', content: [node] }))).toContain('deep')
+    expect(JSON.stringify(safeDoc({ type: 'doc', content: [{ type: 'blockquote', content: [node] }] }))).not.toContain(
+      'deep',
+    )
+  })
+})

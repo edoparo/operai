@@ -137,3 +137,22 @@ describe('portalApi failures', () => {
     expect(await failure(portalApi('/x'))).toMatchObject({ status: 201, code: 'invalid_response' })
   })
 })
+
+describe('portalApi with an answer that is not quite the plan’s', () => {
+  it('takes a limit only when it is a number', async () => {
+    fetchAnswers(answer(422, { code: 'too_large', max: '3', maxBytes: {} }))
+    expect(await failure(portalApi('/x'))).toMatchObject({ max: undefined, maxBytes: undefined })
+  })
+
+  it('passes on as itself an abort that arrives while the answer is being read', async () => {
+    const controller = new AbortController()
+    const abort = new DOMException('aborted', 'AbortError')
+    const response = answer(200, {})
+    vi.spyOn(response, 'json').mockImplementation(async () => {
+      controller.abort()
+      throw abort
+    })
+    fetchAnswers(response)
+    await expect(portalApi('/x', { signal: controller.signal })).rejects.toBe(abort)
+  })
+})

@@ -244,3 +244,20 @@ it('keeps the files of each address, desk and ticket apart', () => {
   ]
   expect(new Set(keys).size).toBe(4)
 })
+
+describe('the session ends while files are going', () => {
+  it('forgets every ticket, sends nothing more, and tells whoever shows it', async () => {
+    const held = gate()
+    const { store, asked } = sending((_fileId, step) => (step === 'upload' ? held.promise : undefined))
+    const listener = vi.fn()
+    store.subscribe(listener)
+    store.clear()
+    expect(listener).toHaveBeenCalled()
+    expect(store.get(KEY)).toEqual({ notice: null, run: null, rounds: 0 })
+    expect(store.outstanding()).toBe(false)
+    held.open()
+    await settled()
+    expect(asked).toEqual(['upload a.txt'])
+    expect(store.get(KEY).run).toBeNull()
+  })
+})

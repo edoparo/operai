@@ -1,4 +1,5 @@
 /** The rules of an edit (design § S7): what was opened, what is sent, and whose change is whose (D47). */
+import type { RichTextDoc } from '@operai/ui/rich-text'
 import { describe, expect, it } from 'vitest'
 import { file, ticket } from '../test-support/tickets'
 import { canonical, changedMeanwhile, editableDoc, openedDoc, refusalOf, textToSend } from './editTicket'
@@ -200,5 +201,30 @@ describe('changedMeanwhile: what someone else did since the form was opened', ()
   it('does not take a picture that never arrived for a change', () => {
     const value = doc(p('a'), image('gone'))
     expect(changedMeanwhile(opened, fresh({ description: value }), none())).toBe(false)
+  })
+})
+
+describe('two texts that say different things, or the same one', () => {
+  const written = (node: object) => canonical({ type: 'doc', content: [node as RichTextDoc] })
+  const run = (marks?: string[]) => ({
+    type: 'paragraph',
+    content: [{ type: 'text', text: 'x', ...(marks && { marks: marks.map((type) => ({ type })) }) }],
+  })
+
+  it('tells bold from italic', () => {
+    expect(written(run(['bold']))).not.toBe(written(run(['italic'])))
+  })
+
+  it('reads no marks and an empty list of them as one thing', () => {
+    expect(written(run())).toBe(written(run([])))
+  })
+
+  it('does not mind the order the attributes came in', () => {
+    const picture = (attrs: object) => written({ type: 'image', attrs })
+    expect(picture({ fileId: 'f', alt: 'a' })).toBe(picture({ alt: 'a', fileId: 'f' }))
+  })
+
+  it('does not count the level of a heading, which the editor writes and a stored text may not', () => {
+    expect(written({ type: 'heading' })).toBe(written({ type: 'heading', attrs: { level: 3 } }))
   })
 })
