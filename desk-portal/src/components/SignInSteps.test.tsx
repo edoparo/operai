@@ -77,6 +77,15 @@ describe('before anything was tried', () => {
 })
 
 describe('changing step', () => {
+  it('goes back to the whole of the email step, with its own buttons', async () => {
+    signedOutApi()
+    const { user } = await toCodeStep()
+    await user.click(button(t.otherAddress))
+    expect([button(t.sendCode).type, button(t.haveCode).disabled]).toEqual(['submit', false])
+    expect(screen.queryByRole('button', { name: t.submit })).toBeNull()
+    expect(screen.getByText(t.intro)).toBeTruthy()
+  })
+
   it('leaves the message of one step behind', async () => {
     signedOutApi()
     const { user } = await open()
@@ -122,6 +131,14 @@ describe('the address', () => {
     expect(api.count('POST /sign-in/code')).toBe(sent)
   })
 
+  it.each(['x ann@client.example', 'ann@client.example x'])('with more around it (%j) is not sent', async (typed) => {
+    const api = signedOutApi()
+    const { user } = await open()
+    await user.type(emailBox(), `${typed}{Enter}`)
+    expect(screen.getByText(t.emailInvalid)).toBeTruthy()
+    expect(api.count('POST /sign-in/code')).toBe(0)
+  })
+
   it('that is not one is left as typed, to be completed', async () => {
     signedOutApi()
     const { user } = await open()
@@ -144,6 +161,14 @@ describe('the address', () => {
 })
 
 describe('the code', () => {
+  it.each(['123456789', 'a12345678', '12345678a'])('of %j is not sent: it is not 8 digits', async (typed) => {
+    const api = signedOutApi()
+    const { user } = await toCodeStep()
+    await user.type(codeBox(), `${typed}{Enter}`)
+    expect(screen.getByText(t.codeIncomplete)).toBeTruthy()
+    expect(api.count('POST /sign-in/verify')).toBe(0)
+  })
+
   it('that is short is left as typed, to be completed', async () => {
     signedOutApi({ 'POST /sign-in/verify': problem(401, 'sign_in_failed') })
     const { user } = await toCodeStep()
