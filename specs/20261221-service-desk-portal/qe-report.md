@@ -1,15 +1,25 @@
 # QE report: the service desk portal (specs/20261221-service-desk-portal)
 
-## QE verdict: BLOCKED (scope: full, measured at dab869b8)
+## QE verdict: PASS (scope: full, measured at dab869b8)
 
 Revision judged: `dab869b824b576688479ee2ed11c7203438ff27a`, feature diff `a7182369..dab869b8` (340 files). Tier production,
-risk critical. Re-verification after fix round 1, measured up to 2026-12-28 on one macOS machine. The commit this pass adds
-holds one test file, this report and the mutation records: no product code.
+risk critical. Re-verification after fix round 1, measured up to 2026-12-28 on macOS. This PASS holds for that revision only.
+
+**No CI run exists for it** (the repository has no quality workflow). The evidence for the CI row is a run by hand on a developer
+machine, on this change only. Before relying on a CI workflow, read these three limits:
+
+1. **A CI secret scan as the gates define it would fail today.** It reads the whole history: 41 findings, all in commits older
+   than this feature and already on `origin/main`. They were not reviewed, so they are not called harmless.
+2. **SAST over the whole repository was not run** (a guard refused the command). Every file this feature changed was scanned.
+3. **Line and branch coverage were not measured** by any pass. The project configures no threshold; the gates' CI workflow would
+   demand 80% and 70%.
+
+This revision of the report re-decides one row, the one the full pass left BLOCKED, and adds four rows below it for what that
+evidence leaves out. Every other row is carried from the full pass
+at dab869b8, because nothing it covers has changed: `git diff dab869b8..HEAD` holds only this report and the mutation records.
 
 Previous pass (a9d645ef): FAIL on one defect, the focus lost when a ticket form was sent from the title field or with the
-mouse. **That defect is fixed.** No new defect fails a row. One row cannot be executed (no quality workflow in CI), so the
-verdict is BLOCKED and not PASS. It has no developer owner. It takes a workflow and a push, or the user's own acceptance of
-the local scans below, recorded as `verified by: <who>, <date>`.
+mouse. **That defect is fixed.** No new defect fails a row.
 
 ## Gates
 
@@ -22,13 +32,17 @@ the local scans below, recorded as `verified by: <who>, <date>`.
 | notify-api suite | 0 fail | 898 pass, 0 fail, 46 files | pass |
 | activities-api suite | 0 fail | 1158 pass, 0 fail, 46 files | pass |
 | projects-api suite | 0 fail | 2577 pass, 0 fail, 71 files (two halves on two databases, `teams.pageLimit.test.ts` alone) | pass |
-| Frontend suites | 0 fail | operai-ui 467, desk-portal 821 (824 with this pass's 3, lint and build rerun after them), shell 777, projects-ui 2045 (+2 expected fail, older `it.fails`), crm-ui 1902, hours-ui 3135, meetings-ui 1750, refund-ui 1467, admin-ui 1184, inventory-ui 1099; accounting-ui, letterheads-ui, notify-ui, estimai-ui exit 0 | pass |
+| Frontend suites | 0 fail | operai-ui 467, desk-portal 821, shell 777, projects-ui 2045 (+2 expected fail, older `it.fails`), crm-ui 1902, hours-ui 3135, meetings-ui 1750, refund-ui 1467, admin-ui 1184, inventory-ui 1099; accounting-ui, letterheads-ui, notify-ui, estimai-ui exit 0 | pass |
 | Script tests, shared copies, single replica, react skew | pass | 56 pass; 41 groups in sync; 5 services each 1; 14 frontends OK | pass |
 | env:doctor (production templates), changeset:check | ok | ok | pass |
 | Secret scan (betterleaks 1.9.0, `a7182369..dab869b8`, default and the gates' config) | 0 findings | no leaks | pass |
 | SAST (semgrep 1.182.0, gates' `wellforge.yml` + p/typescript + p/owasp-top-ten, 213 changed non-test files) | 0 high | 0 errors; 2 warnings (`github-actions-mutable-action-tag`, changeset-check.yml:90,97) on lines this feature did not change | pass |
 | Dependency audit | no new CVE in production dependencies | production audit clean; the full audit reports development-only advisories (parse5 through jsdom, minimatch through typescript-eslint). No dependency file changed since a9d645ef | pass |
-| Secret scan, SAST and gates in CI on dab869b8 | a run to read | the repository has no quality workflow and `gh run list --commit` returns nothing | BLOCKED |
+| Secret scan, SAST and gates in CI on dab869b8 | a run to read, or the same checks run by a person | **No CI run.** `verified by: Edoardo Paronzini, 2026-12-28, ran both scans by hand on a developer machine at 10:41 (script written by the orchestrator): betterleaks 1.9.0 with the gates' betterleaks.toml over a7182369..dab869b8, no leaks; semgrep 1.182.0 with the gates' wellforge.yml + p/typescript + p/owasp-top-ten over 213 changed non-test files, 0 high, 0 scan errors, 2 warnings`. The other gates are the rows of this table | pass (by hand) |
+| SAST on the feature's 108 test and test-support files, left out of the run by hand | 0 high | same versions and rules: 0 findings; 3 files raised parse warnings (`LegalEntitiesPage.a11y.test.tsx`, `boundaries.test.ts`, `TicketPage.test.tsx`), so they were not fully read | pass |
+| Secret scan over the whole history of dab869b8 (1597 commits), as CI would | 0 findings | 41 findings (`generic-credential-uri` 22, `generic-password` 12, `generic-api-key` 7), all in commits before a7182369 and on `origin/main`; none from this feature | not this feature |
+| SAST over the whole repository, as CI would | 0 high | not run: the WellForge `pre-bash-guard` hook refused the command | not run |
+| Line and branch coverage | no project threshold | not measured | informational |
 | Mutation, changed lines | 60 (central default; the repository configures none) | desk-portal `src/lib` changed files 93.0%, components and pages 77.0%; see Mutation | pass (production packages measured); projects-ui and shell ADVISORY, not run |
 | e2e `desk-portal.spec.ts`, `service-desk.spec.ts` | all pass | 29 passed | pass |
 | e2e real emailed code (uncommitted journey) | pass | 1 passed: both emails read from a local sink, the code signs in, no CSP violation | pass |
@@ -39,6 +53,20 @@ the local scans below, recorded as `verified by: <who>, <date>`.
 | Accessibility, automatic | no WCAG A/AA violation introduced | carried from a9d645ef on the same ground | pass |
 | Accessibility, keyboard and focus | as design.md's table says | every path of the previous defect walked in a real browser, both forms | pass |
 | Component reuse | only the four NEW pieces are new | no component added since a9d645ef | pass |
+
+### The run by hand (2026-12-28)
+
+- What was run does what the blocked row asked for on this change: the range is the feature's 99 commits (no merge among them),
+  the selection is every changed file outside tests, `specs/`, `docs/` and `.forge/`, both gate configurations are the ones in
+  the installed plugin (2.83.0), a finding or a scan error stops the script, and it stops if a selected file differs from
+  dab869b8. It is **not** CI's scope, although the script's header says so: see the three limits at the top.
+- The run and its output reached this pass through the orchestrator; this pass did not watch it. The semgrep result file it
+  left (written 10:41:14, 213 files, 0 errors, the same 2 warnings) agrees. The secret scan leaves no file.
+- The 2 warnings (`changeset-check.yml:90` and `:97`, `actions/checkout@v4` and `jdx/mise-action@v2`) date from 2026-08-03;
+  this feature changed only lines 51 and 80 of that file.
+- The feature added 4 entries to `.betterleaksignore`. Scanned in a copy without that file, its commits give 3 findings, the
+  made-up credentials of tests of refused addresses (`testDatabase.test.ts:11` twice, `buildConfig.test.ts:38`).
+- CI pins semgrep 1.173.0 and would use the gates at the ref of its workflow; the run by hand used 1.182.0 and the local copy.
 
 ## The previous defect, path by path (real browser, new ticket and edit: 48 rows, all on the submit button)
 
@@ -112,8 +140,9 @@ The portal ran in place with 8 test files that scan sources set aside. The survi
 not triaged one by one. The clusters that are behaviour, for the developer: `NewTicketForm.tsx` 34 to 51 (which refusal is
 told how, and which means nothing was written), `EditTicketForm.tsx` 82 to 118 and 137 to 140 (what counts as unsaved work,
 whether Cancel reads the ticket again, the 20-file check), and `UploadsProvider.tsx` (12.5%: neither keeping the page while
-files are on their way nor forgetting them on sign-out was held). This pass added 3 tests for the last one; each of its two
-lines, broken by hand, now fails them. Backend (Bun has no mutation tool): 25 hand mutants in all, 9 of them new for T35, 24
+files are on their way nor forgetting them on sign-out was held). The full pass wrote 3 tests for the last one, and each of its
+two lines, broken by hand, fails them; **they are not on this branch** (see Tests added), so here both lines are still unheld.
+The figures above were measured without them. Backend (Bun has no mutation tool): 25 hand mutants in all, 9 of them new for T35, 24
 killed, 1 equivalent.
 
 ## Acceptance criteria (51): all proven
@@ -199,5 +228,8 @@ Carried from the table below, which was read at a9d645ef. `git diff a9d645ef..da
 ## Tests added
 
 - `operai-ui/src/components/Menu.test.tsx`, 3 cases (previous pass).
-- `desk-portal/src/components/UploadsProvider.test.tsx`, 3 cases: files on their way keep the page through the end of a
-  session, and are forgotten on sign-out and on `no_desk`.
+
+Written but **not on this branch**: `desk-portal/src/components/UploadsProvider.test.tsx`, 3 cases (files on their way keep the
+page through the end of a session, and are forgotten on sign-out and on `no_desk`). It is in commit 5f168e98 on
+`worktree-agent-a1c02307a0b5850f0`, held there until the feature closes: adding it here would make the security verdict taken at
+dab869b8 stale. The desk-portal suite on this branch is 821 tests.
