@@ -7,9 +7,9 @@
   "rigor": "production",
   "rigor_recorded": null,
   "profile": "full",
-  "pipeline": "feature: spec and plan approved (gates 1 and 2) -> plan review, design, ADRs -> corrections approved -> tasks -> T1-T22, T26, T27 -> US-10 added by the user (gate 1 re-opened) -> T28-T34, T24, T23 -> security (FAIL) || QE (FAIL) -> fix round 1 (T35-T38) -> security (PASS) || QE (BLOCKED on CI evidence) -> user's own scans -> QE (PASS) -> eval (FAIL 78.4) -> fix round 2, tests only (T39-T42) -> security (PASS) || QE (BLOCKED on CI evidence) -> local scan by the agent accepted by the user -> QE (PASS) -> eval",
+  "pipeline": "feature: spec and plan approved (gates 1 and 2) -> plan review, design, ADRs -> corrections approved -> tasks -> T1-T22, T26, T27 -> US-10 added by the user (gate 1 re-opened) -> T28-T34, T24, T23 -> security (FAIL) || QE (FAIL) -> fix round 1 (T35-T38) -> security (PASS) || QE (BLOCKED on CI evidence) -> user's own scans -> QE (PASS) -> eval (FAIL 78.4) -> fix round 2, tests only (T39-T42) -> security (PASS) || QE (BLOCKED on CI evidence) -> local scan by the agent accepted by the user -> QE (PASS) -> eval (PASS 81.6) -> done",
   "started": "2026-12-23T10:48:00Z",
-  "finished": "2026-12-28T13:13:57Z",
+  "finished": "2026-12-28T13:51:04Z",
   "agents": [
     {
       "agent": "architect",
@@ -293,6 +293,15 @@
       "outcome": "PASS",
       "model": "claude-sonnet-5-6",
       "effort": "full"
+    },
+    {
+      "agent": "evaluator",
+      "revision": "d5cc82efe3e24e859a1d88c18d527f6e17835385",
+      "score": 81.6,
+      "artifact": "specs/20261221-service-desk-portal/eval-report.md",
+      "outcome": "PASS",
+      "model": "unknown",
+      "effort": "full"
     }
   ],
   "drift_events": [
@@ -407,6 +416,8 @@
     }
   ],
   "process_notes": [
+    "the second evaluation's own findings, all LOW, go to the hardening spec: F1 no test holds that another address starts the pages anew (GuestLayout.tsx:36), F2 none holds the desks' order by name (desks.ts:61), F3 a late picture's resolver (TicketPage.tsx:279, TicketDescription.tsx:31), F4 below",
+    "F4: T18 left one question for the security review, two guests in two tabs of one browser: they share the cookie, so a form left open by the first is sent as the second when both see that desk. No security review gave a verdict on it. The orchestrator's reading, not a review: it needs a shared browser and shows nothing of another desk, but puts a ticket under the wrong guest. The hardening spec's security review must judge it",
     "T37 was merged while 7 tests were red, because the integration command echoed the exit code instead of stopping; the reds were timeouts from a laptop sleep and the integrated code was then 767 of 767 green. Later integrations stop on a failure",
     "the test file QE added at dab869b8 (desk-portal/src/components/UploadsProvider.test.tsx) was held back until T40 brought it in and completed it",
     "the CI row was closed by the user's own run at dab869b8 and, at fbadab51, by the agent's run that the user accepted: the user had questioned the hand step, which no earlier spec had asked of them. The same secret scan over the whole history gives 41 findings, all older than this feature and on origin/main. The orchestrator classified them (.forge/qe/20261221-service-desk-portal/secret-scan-history.md): no real credential; they need allowlisting before a CI quality workflow is wired",
@@ -417,12 +428,12 @@
   "verdicts": {
     "qe": "PASS",
     "security": "PASS",
-    "eval": "FAIL"
+    "eval": "PASS"
   },
   "revisions": {
     "qe": "fbadab514fe794daaffc81d2b3b108a1ac638293",
     "security": "fbadab514fe794daaffc81d2b3b108a1ac638293",
-    "eval": "baa201d57e69b1b755ea6c63e4670936bbbe425f"
+    "eval": "d5cc82efe3e24e859a1d88c18d527f6e17835385"
   },
   "evidence": {
     "qe": {
@@ -450,7 +461,7 @@
     ],
     "dispatched": true,
     "notes": [
-      "N1 LOW, new at fbadab51 (the code is older): a code block's language is any text, so a guest's ticket can put the shell's own CSS classes on an element when a colleague opens it in Edit and cover the screen with the guest's text; no script, link or request; activities-api/src/files/editorDoc.ts:87; traced in the code, not seen in a browser; to fix before the portal opens to clients",
+      "N1 LOW, new at fbadab51 (the code is older): a code block's language is any text, so a guest's ticket can put the shell's own CSS classes on an element when a colleague opens it in Edit and cover the screen with the guest's text; no script, link or request; activities-api/src/files/editorDoc.ts:74; traced in the code, not seen in a browser; to fix before the portal opens to clients",
       "L1 LOW: several listed guests together (4 x 3 writes) can still fill activities-api's 10 connections; repair: a service-wide cap and the opaque guest id in desk.write_limited",
       "L2 LOW: no hourly limit on a guest's reads, edits, confirms and removals",
       "L3 LOW: a guest can leave objects in the bucket that no row points to (declare, delete while pending, then POST with the still valid link; about 1.2 GiB an hour), activities-api/src/system/deskTickets.files.ts:197-214; to fix before the guest-erasure spec",
@@ -472,7 +483,7 @@
       "one worktree for each dev and QE dispatch, removed after integration"
     ]
   },
-  "result": "partial",
+  "result": "success",
   "tokens": null,
   "cost_usd": null,
   "terse": false,
