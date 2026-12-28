@@ -371,3 +371,8 @@ The user allowed the change of the production templates. They hold references an
 - assumption: the tests' stand-in for the portal's routes answers as the plan says; no server was run
 - scope: found and not repaired here: a save goes on after **Discard** when a file's removal fails (T38)
 - known: the survivors in the other files of `src/lib` were not looked at one by one
+
+## T38 · frontend-dev · 2026-12-28
+- default: a refusal of the bucket is a plain error with no status — why: its 401 or 429 says nothing of the guest's session or of the portal's limits — where: `desk-portal/src/lib/ticketWrites.ts`
+- scope: two tests of T37 changed: one modelled a refusal of the bucket that cannot happen, the other now runs over five statuses
+- known: the form is taken away a moment after **Discard** is confirmed; an answer that lands inside that moment still finds it there. Not measured
