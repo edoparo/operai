@@ -32,7 +32,8 @@ const noDesk = () => problem(403, 'no_desk')
 beforeEach(() => vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en']))
 
 /** A page brought back by Back or Forward, as the browser keeps it in memory. */
-const restore = () => act(async () => void window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })))
+const restore = () =>
+  act(async () => void window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })))
 
 const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name })
 const heading = (name: string) => screen.findByRole('heading', { level: 1, name })
@@ -177,15 +178,12 @@ describe('signing out', () => {
 })
 
 describe('reading the session', () => {
-  it.each(['sign_in_required', 'no_desk'])(
-    'does not take a server error that says %s for a refusal',
-    async (code) => {
-      fakeApi({ 'GET /me': problem(500, code) })
-      renderPortal('/')
-      expect(await screen.findByText(t.states.loadFailed)).toBeTruthy()
-      expect(screen.queryByRole('textbox')).toBeNull()
-    },
-  )
+  it.each(['sign_in_required', 'no_desk'])('does not take a server error that says %s for a refusal', async (code) => {
+    fakeApi({ 'GET /me': problem(500, code) })
+    renderPortal('/')
+    expect(await screen.findByText(t.states.loadFailed)).toBeTruthy()
+    expect(screen.queryByRole('textbox')).toBeNull()
+  })
 
   it('offers to try again as often as the first read fails', async () => {
     const api = fakeApi({ 'GET /me': new TypeError('offline') })

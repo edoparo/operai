@@ -9,7 +9,8 @@ const t = catalogs.en
 
 beforeEach(() => vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en']))
 
-const restore = () => act(async () => void window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })))
+const restore = () =>
+  act(async () => void window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })))
 
 async function onDesk() {
   const api = fakeApi({ 'GET /me': signedIn() })

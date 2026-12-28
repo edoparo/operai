@@ -63,8 +63,11 @@ describe('UploadsProvider', () => {
   })
 
   it.each<[string, SessionState]>([
-    ['still signed in', { ...signedIn, me: { email: 'guest@example.test', desks: [] } } as SessionState],
-    ['signing in again over a form (S8)', { ...signedIn, expired: true } as SessionState],
+    ['still signed in', signedIn],
+    [
+      'signing in again over a form (S8)',
+      { status: 'signed_in', expired: true, me: { email: 'guest@example.test', desks: [] } },
+    ],
   ])('keeps the files of a guest who is %s', async (_name, state) => {
     const { send, key, store, show } = setUp()
     await send()
