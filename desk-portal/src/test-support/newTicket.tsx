@@ -4,6 +4,7 @@ import type { Editor } from '@tiptap/core'
 import { act, fireEvent, screen } from '@testing-library/react'
 import { vi } from 'vitest'
 import type { PortalFile } from '../lib/types'
+import { catalogs } from '../strings'
 import { deferred, fakeApi, renderPortal, reply, signedIn, type Reply } from './portal'
 import { ticket } from './tickets'
 
@@ -113,5 +114,21 @@ export const insertPicture = async (...files: File[]) => {
   fireEvent.change(input('new-ticket-image-input'), { target: { files } })
   await act(async () => {})
 }
+
+/** A form with a title and a text, ready to send. */
+export async function filled(routes: Parameters<typeof desk>[0] = {}) {
+  const api = desk(routes)
+  const page = await openForm()
+  await page.user.type(titleBox(), '  The export fails ')
+  write('It stops at 80%.')
+  return { api, ...page }
+}
+
+export const sendButton = () => button(catalogs.en.newTicket.send)
+export const creations = (api: ReturnType<typeof desk>) =>
+  api.calls.filter((call) => call.request === CREATE).map(bodyOf)
+
+/** The editor itself, for what a guest does with the keyboard and jsdom cannot: undo, cut and paste. */
+export const editorOf = () => (editorBox() as HTMLElement & { editor: Editor }).editor
 
 export { deferred, reply, type Reply }

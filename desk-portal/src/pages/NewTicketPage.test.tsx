@@ -3,18 +3,20 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { catalogs } from '../strings'
-import { ACME, frameHeader, me, problem, renderPortal, signedOut } from '../test-support/portal'
+import { ACME, BETA, frameHeader, me, problem, renderPortal, signedIn, signedOut } from '../test-support/portal'
 import {
   CREATE,
   attach,
-  bodyOf,
   button,
+  creations,
   deferred,
   desk,
   editorBox,
+  filled,
   insertPicture,
   openForm,
   reply,
+  sendButton,
   textFile,
   titleBox,
   write,
@@ -31,18 +33,6 @@ afterEach(() => {
   vi.unstubAllGlobals()
   localStorage.clear()
 })
-
-const send = () => button(t.send)
-const creations = (api: ReturnType<typeof desk>) => api.calls.filter((call) => call.request === CREATE).map(bodyOf)
-
-/** A form with a title and a text, ready to send. */
-async function filled(routes: Parameters<typeof desk>[0] = {}) {
-  const api = desk(routes)
-  const page = await openForm()
-  await page.user.type(titleBox(), '  The export fails ')
-  write('It stops at 80%.')
-  return { api, ...page }
-}
 
 describe('the form', () => {
   it('has a required title, a description with no placeholder and no style of its own, and says who reads it', async () => {
@@ -69,7 +59,7 @@ describe('the form', () => {
     const api = desk()
     const { user } = await openForm()
     await user.type(titleBox(), '   ')
-    await user.click(send())
+    await user.click(sendButton())
     expect(screen.getByText(t.titleRequired)).toBeTruthy()
     expect(titleBox().getAttribute('aria-invalid')).toBe('true')
     expect(document.activeElement).toBe(titleBox())
@@ -78,7 +68,7 @@ describe('the form', () => {
 
   it('sends the title trimmed and the text under an id of its own, then shows the ticket', async () => {
     const { api, user, router } = await filled()
-    await user.click(send())
+    await user.click(sendButton())
     expect(await screen.findByText(t.sent)).toBeTruthy()
     const [body] = creations(api)
     expect(body!.ticketId).toMatch(UUID4)
@@ -98,7 +88,7 @@ describe('the form', () => {
     const api = desk()
     const { user } = await openForm()
     await user.type(titleBox(), 'Only a title')
-    await user.click(send())
+    await user.click(sendButton())
     await screen.findByText(t.sent)
     expect(Object.keys(creations(api)[0]!).sort()).toEqual(['ticketId', 'title'])
   })
@@ -106,7 +96,7 @@ describe('the form', () => {
   it('sends one request however often Send is pressed, and holds the fields meanwhile', async () => {
     const answer = deferred()
     const { api, user } = await filled({ [CREATE]: () => answer.promise })
-    await user.click(send())
+    await user.click(sendButton())
     const busy = button(t.sending)
     await user.click(busy)
     await user.type(titleBox(), '{Enter}')
@@ -125,12 +115,12 @@ describe('the form', () => {
   ])('after %s it says it may have arrived, and retries under the same ids', async (_name, failure) => {
     const { api, user } = await filled({ [CREATE]: failure })
     attach(textFile())
-    await user.click(send())
+    await user.click(sendButton())
     expect((await screen.findByRole('alert')).textContent).toContain(t.unconfirmed)
     expect(titleBox().value).toBe('  The export fails ')
     expect(editorBox().textContent).toBe('It stops at 80%.')
     expect(screen.getByText('log.txt')).toBeTruthy()
-    await user.click(send())
+    await user.click(sendButton())
     await waitFor(() => expect(api.count(CREATE)).toBe(2))
     const [first, second] = creations(api)
     expect(second).toEqual(first)
@@ -144,11 +134,11 @@ describe('the form', () => {
     ['desk_unconfigured', problem(503, 'desk_unconfigured'), t.unconfigured],
   ])('says what %s means and keeps everything', async (_name, refusal, sentence) => {
     const { user } = await filled({ [CREATE]: refusal })
-    await user.click(send())
+    await user.click(sendButton())
     expect(await screen.findByText(sentence)).toBeTruthy()
     expect(titleBox().value).toBe('  The export fails ')
     expect(editorBox().textContent).toBe('It stops at 80%.')
-    expect(send().getAttribute('aria-disabled')).toBeNull()
+    expect(sendButton().getAttribute('aria-disabled')).toBeNull()
   })
 
   it.each([
@@ -161,7 +151,7 @@ describe('the form', () => {
     ['a file size', problem(422, 'file_too_large'), t.fileRefused],
   ])('puts a refusal of %s at its field and keeps everything', async (_name, refusal, sentence) => {
     const { user } = await filled({ [CREATE]: refusal })
-    await user.click(send())
+    await user.click(sendButton())
     expect(await screen.findByText(sentence)).toBeTruthy()
     expect(editorBox().textContent).toBe('It stops at 80%.')
     expect(document.activeElement).not.toBe(document.body)
@@ -173,13 +163,14 @@ describe('the form', () => {
       api.routes['GET /me'] = reply(200, me({ ...ACME, acceptsTickets: false }))
       return problem(409, 'project_not_open')
     }
-    await user.click(send())
+    const readsBefore = api.count('GET /me')
+    await user.click(sendButton())
     expect(await screen.findByText(t.closed)).toBeTruthy()
-    await waitFor(() => expect(api.count('GET /me')).toBeGreaterThan(1))
+    await waitFor(() => expect(api.count('GET /me')).toBe(readsBefore + 1))
     expect(titleBox().value).toBe('  The export fails ')
-    expect(send().getAttribute('aria-disabled')).toBe('true')
-    expect(document.getElementById(send().getAttribute('aria-describedby')!)?.textContent).toContain(t.closed)
-    await user.click(send())
+    expect(sendButton().getAttribute('aria-disabled')).toBe('true')
+    expect(document.getElementById(sendButton().getAttribute('aria-describedby')!)?.textContent).toContain(t.closed)
+    await user.click(sendButton())
     expect(api.count(CREATE)).toBe(1)
   })
 
@@ -193,13 +184,23 @@ describe('the form', () => {
   it('keeps what was typed and chosen when the language changes, and says the refusal anew', async () => {
     const { user } = await filled({ [CREATE]: problem(503, 'desk_unconfigured') })
     attach(textFile())
-    await user.click(send())
+    await user.click(sendButton())
     await screen.findByText(t.unconfigured)
     await user.click(button('Italiano'))
     expect(screen.getByText(catalogs.it.newTicket.unconfigured)).toBeTruthy()
     expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Titolo' }).value).toBe('  The export fails ')
     expect(screen.getByRole('textbox', { name: 'Descrizione' }).textContent).toBe('It stops at 80%.')
     expect(screen.getByText('log.txt')).toBeTruthy()
+  })
+})
+
+describe('moving between two desks’ new tickets', () => {
+  it('puts the focus on the heading of the form arrived at', async () => {
+    desk({ 'GET /me': signedIn(ACME, BETA) })
+    const { router } = await openForm()
+    await act(() => router.navigate({ to: '/d/$deskId/new', params: { deskId: BETA.id } }))
+    await screen.findByRole('heading', { level: 1, name: BETA.name })
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2 })))
   })
 })
 
@@ -239,7 +240,7 @@ describe('the files of the form', () => {
     })
     attach(...Array.from({ length: 10 }, (_, i) => textFile(`${i}.txt`)))
     expect(screen.getByText('9.txt')).toBeTruthy()
-    await user.click(send())
+    await user.click(sendButton())
     await waitFor(() => expect(api.count(CREATE)).toBe(1))
     expect(creations(api)[0]!.files!.map((file) => file.name)).not.toContain('gone.png')
     expect(creations(api)[0]!.description).toBeUndefined()
@@ -250,7 +251,7 @@ describe('the files of the form', () => {
     const { user } = await openForm()
     await user.type(titleBox(), 'T')
     await insertPicture(textFile('shot.png', 'image/png'))
-    await user.click(send())
+    await user.click(sendButton())
     await waitFor(() => expect(api.count(CREATE)).toBe(1))
     const [body] = creations(api)
     const [declared] = body!.files!
@@ -264,7 +265,7 @@ describe('the files of the form', () => {
     const { user } = await openForm()
     await user.type(titleBox(), 'T')
     write('a'.repeat(128 * 1024))
-    await user.click(send())
+    await user.click(sendButton())
     expect(screen.getByText(t.descriptionTooLong)).toBeTruthy()
     expect(api.count(CREATE)).toBe(0)
     expect(document.activeElement).toBe(editorBox())
@@ -275,7 +276,7 @@ describe('a ticket that was already sent (R-G4)', () => {
   /** Sent once without an answer, then answered `id_taken`; `found` is what reading that id says. */
   async function takenAfterSilence(found: (ticketId: string, title: string) => Response | Error) {
     const { api, user, router } = await filled({ [CREATE]: new TypeError('offline') })
-    await user.click(send())
+    await user.click(sendButton())
     await screen.findByRole('alert')
     const { ticketId } = creations(api)[0]!
     api.routes[`GET /desks/desk-acme/tickets/${ticketId}`] = () => found(ticketId, 'The export fails')
@@ -286,7 +287,7 @@ describe('a ticket that was already sent (R-G4)', () => {
 
   it('shows it, when the form is as it was first sent', async () => {
     const { user, router, ticketId } = await takenAfterSilence(mine)
-    await user.click(send())
+    await user.click(sendButton())
     expect(await screen.findByText(t.alreadySent)).toBeTruthy()
     expect(router.state.location.pathname).toBe(`/d/desk-acme/t/${ticketId}`)
   })
@@ -294,10 +295,10 @@ describe('a ticket that was already sent (R-G4)', () => {
   it('stays on the form when it was changed since, and leads to the ticket without asking', async () => {
     const { api, user, router, ticketId } = await takenAfterSilence(mine)
     await user.type(titleBox(), ' and more')
-    await user.click(send())
+    await user.click(sendButton())
     expect(await screen.findByText(t.alreadySentChanged)).toBeTruthy()
-    expect(send().getAttribute('aria-disabled')).toBe('true')
-    await user.click(send())
+    expect(sendButton().getAttribute('aria-disabled')).toBe('true')
+    await user.click(sendButton())
     expect(api.count(CREATE)).toBe(2)
     expect(titleBox().value).toContain('and more')
     await user.click(screen.getByRole('button', { name: t.openTicket }))
@@ -310,20 +311,20 @@ describe('a ticket that was already sent (R-G4)', () => {
     ['is not mine', (id: string, title: string) => reply(200, ticket({ id, title, mine: false }))],
   ])('draws new ids when the ticket of that id %s', async (_name, found) => {
     const { api, user, ticketId } = await takenAfterSilence(found)
-    await user.click(send())
+    await user.click(sendButton())
     expect(await screen.findByText(t.notSent)).toBeTruthy()
     api.routes[CREATE] = problem(503, 'desk_unconfigured')
-    await user.click(send())
+    await user.click(sendButton())
     await waitFor(() => expect(api.count(CREATE)).toBe(3))
     expect(creations(api)[2]!.ticketId).not.toBe(ticketId)
   })
 
   it('says it cannot confirm when that ticket cannot be read, and keeps the ids', async () => {
     const { api, user, ticketId } = await takenAfterSilence(() => new TypeError('offline'))
-    await user.click(send())
+    await user.click(sendButton())
     await waitFor(() => expect(api.count(`GET /desks/desk-acme/tickets/${ticketId}`)).toBe(1))
     expect((await screen.findByRole('alert')).textContent).toContain(t.unconfirmed)
-    await user.click(send())
+    await user.click(sendButton())
     await waitFor(() => expect(api.count(CREATE)).toBe(3))
     expect(creations(api)[2]!.ticketId).toBe(ticketId)
   })
@@ -409,14 +410,14 @@ describe('leaving the form', () => {
       api.routes[CREATE] = problem(503, 'desk_unconfigured')
       return reply(200, { desks: [] })
     }
-    await user.click(send())
+    await user.click(sendButton())
     await screen.findByRole('dialog', { name: catalogs.en.session.againTitle })
     expect(screen.queryByText(t.unconfirmed)).toBeNull()
     await user.click(button(catalogs.en.signIn.sendCode))
     await user.type(await screen.findByRole('textbox', { name: catalogs.en.signIn.code }), '12345678{Enter}')
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(titleBox().value).toBe('  The export fails ')
-    await user.click(send())
+    await user.click(sendButton())
     await screen.findByText(t.unconfigured)
     expect(creations(api)[1]).toEqual(creations(api)[0])
   })
@@ -427,7 +428,7 @@ describe('leaving the form', () => {
       api.routes['GET /me'] = reply(200, me({ id: 'desk-beta', name: 'Beta app', acceptsTickets: true }))
       return problem(404, 'desk_not_found')
     }
-    await user.click(send())
+    await user.click(sendButton())
     await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Title' })).toBeNull())
     expect(screen.queryByRole('alertdialog')).toBeNull()
   })
@@ -442,11 +443,11 @@ describe('the focus while a ticket is sent (WCAG 2.4.3)', () => {
 
   it.each([
     ['Enter in the title', (user: User) => user.type(titleBox(), '{Enter}')],
-    ['a click', (user: User) => user.click(send())],
+    ['a click', (user: User) => user.click(sendButton())],
     [
       'the keyboard on the button',
       async (user: User) => {
-        send().focus()
+        sendButton().focus()
         await user.keyboard(' ')
       },
     ],
@@ -459,13 +460,13 @@ describe('the focus while a ticket is sent (WCAG 2.4.3)', () => {
     await press(user)
     expect(document.activeElement).toBe(button(t.sending))
     await act(async () => answer.resolve(problem(503, 'desk_unconfigured')))
-    expect(document.activeElement).toBe(send())
+    expect(document.activeElement).toBe(sendButton())
   })
 
   it('goes to the field the server refuses', async () => {
     const answer = deferred()
     const { user } = await filled({ [CREATE]: () => answer.promise })
-    await user.click(send())
+    await user.click(sendButton())
     expect(document.activeElement).toBe(button(t.sending))
     await act(async () => answer.resolve(problem(400, 'validation_failed', {}, { field: 'title' })))
     expect(document.activeElement).toBe(titleBox())
