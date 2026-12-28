@@ -1,113 +1,128 @@
 # QE report: the service desk portal (specs/20261221-service-desk-portal)
 
-## QE verdict: FAIL (scope: full, measured at a9d645ef)
+## QE verdict: BLOCKED (scope: full, measured at dab869b8)
 
-Revision judged: `a9d645ef8384b40d3cff274fe4d44d04e59e8053`, feature diff `a7182369..a9d645ef` (334 files). Tier production,
-risk critical. Measured 2026-12-23 to 2026-12-25 on one macOS machine. The commits this pass adds hold tests, this report and
-the mutation record only: no product code. The feature branch has moved since (`31e6c9bf`, T35, a limit of three writes of one
-guest at a time, with its tests): **those commits are not covered by this verdict**.
+Revision judged: `dab869b824b576688479ee2ed11c7203438ff27a`, feature diff `a7182369..dab869b8` (340 files). Tier production,
+risk critical. Re-verification after fix round 1, measured up to 2026-12-28 on one macOS machine. The commit this pass adds
+holds one test file, this report and the mutation records: no product code.
 
-One defect, small in code and against a row of design.md: a keyboard or mouse user loses their place after sending a ticket form
-(Defect 1). Everything else that could be executed passed. One row could not be executed (no CI quality workflow).
+Previous pass (a9d645ef): FAIL on one defect, the focus lost when a ticket form was sent from the title field or with the
+mouse. **That defect is fixed.** No new defect fails a row. One row cannot be executed (no quality workflow in CI), so the
+verdict is BLOCKED and not PASS. It has no developer owner. It takes a workflow and a push, or the user's own acceptance of
+the local scans below, recorded as `verified by: <who>, <date>`.
 
 ## Gates
 
 | Check | Threshold | Actual | Result |
 |---|---|---|---|
-| Install | frozen lockfile | backends, frontends and root: exit 0 | pass |
-| Typecheck (auth, notify-api, activities-api, projects-api) | 0 errors | exit 0 each (backends have no lint script) | pass |
-| Typecheck, lint, build (operai-ui, desk-portal, shell, projects-ui, crm-ui, hours-ui, meetings-ui, refund-ui, admin-ui, inventory-ui) | 0 errors | exit 0, 0 lint warnings; operai-ui Storybook builds | pass |
-| auth suite (`auth_test`) | 0 fail | 1788 pass, 36 skip, 0 fail, 101 files | pass |
+| Install | frozen lockfile | backends, 14 frontends and root: exit 0 | pass |
+| Typecheck (auth, notify-api, activities-api, projects-api) | 0 errors | exit 0 each | pass |
+| Lint and build (operai-ui with Storybook, desk-portal, shell, projects-ui, crm-ui, hours-ui, meetings-ui, refund-ui, admin-ui, inventory-ui, accounting-ui, letterheads-ui, notify-ui, estimai-ui) | 0 errors | exit 0 each | pass |
+| auth suite | 0 fail | 1788 pass, 36 skip, 0 fail, 101 files | pass |
 | notify-api suite | 0 fail | 898 pass, 0 fail, 46 files | pass |
 | activities-api suite | 0 fail | 1158 pass, 0 fail, 46 files | pass |
-| projects-api suite | 0 fail | 2562 pass, 0 fail, 71 files (two halves on two databases, `teams.pageLimit.test.ts` alone) | pass |
-| Frontend suites | 0 fail | operai-ui 464, desk-portal 660, shell 777, projects-ui 2045 (+2 expected fail, older `it.fails`), crm-ui 1902, hours-ui 3135, meetings-ui 1750, refund-ui 1467, admin-ui 1184, inventory-ui 1099 | pass |
-| operai-ui after this pass's 3 tests | 0 fail | whole suite 467 pass, 0 fail (39 files); eslint, prettier, typecheck clean | pass |
-| shared:check | in sync | 41 groups | pass |
-| single replica | 1 each | 5 services | pass |
-| env:doctor (production templates) | all pass | all checks passed (`op:` references not resolved) | pass |
-| changeset:check | ok | ok against `a7182369` and against the merge base with main | pass |
-| Secret scan (betterleaks 1.9.0, `a7182369..a9d645ef`) | 0 findings | no leaks, about 1.85 MB | pass |
-| SAST (semgrep 1.182.0, p/typescript + p/owasp-top-ten, 177 changed non-test files) | 0 high | 0 high; 2 warnings (`github-actions-mutable-action-tag`, changeset-check.yml:90,97) on lines this feature did not change | pass |
-| Dependency audit (what the feature added) | no new CVE in production dependencies | `pnpm audit --prod` in desk-portal: none. Dev only: 4 moderate, 1 high (parse5 8.0.1 through jsdom, also in projects-ui) | pass |
-| Secret scan, SAST and gates in CI on a9d645ef | a run to read | the repository has no quality workflow and `gh run list --commit` returns nothing | BLOCKED |
-| Mutation, changed lines | 60 (central default; the repository configures none) | see Mutation | operai-ui 60.9% and desk-portal `src/lib` 91.2%; desk-portal components, projects-ui and shell not measured | pass where measured, ADVISORY for the rest |
-| e2e `desk-portal.spec.ts`, `service-desk.spec.ts` | all pass | 27 passed | pass |
-| e2e real emailed code (uncommitted `t23-mail.spec.ts`) | pass | 1 passed: both emails read from the local sink, the code signs in, no CSP violation | pass |
-| e2e older journeys (CRM activities, My tasks, activity notifications, shell frame contract) | pass | passed on an awake machine | pass |
-| e2e `activities-projects.spec.ts` :165, :215, :273 | pass | 3 fail; test code older than this feature (below) | not this feature |
-| e2e `projects-teams.spec.ts` | pass | the cases that need hours-api could not run (it is not in the stack) | environment |
-| Design states (S1 to S8, W1 to W5) | every designed state present | walked in a real browser, EN and IT, light and dark, 320 and 1280 px; intercepted loading and failure states show the designed copy | pass |
-| Accessibility, automatic | no WCAG A/AA violation introduced | portal: none in the whole matrix. Operai: one `label-content-name-mismatch` on the drawer's "Schedule a meeting" button, older than this feature | pass |
-| Accessibility, keyboard and focus (design.md table) | as the table says | order, skip link, visible ring, desk menu, W1, W3, W5 as designed; S8 and the ticket forms lose the focus | **FAIL** (Defect 1) |
-| Component reuse (design.md inventory) | only the four NEW pieces are new | matches; `TicketForm` is split into New, Edit and `TicketFields` over the library's fields | pass |
+| projects-api suite | 0 fail | 2577 pass, 0 fail, 71 files (two halves on two databases, `teams.pageLimit.test.ts` alone) | pass |
+| Frontend suites | 0 fail | operai-ui 467, desk-portal 821 (824 with this pass's 3, lint and build rerun after them), shell 777, projects-ui 2045 (+2 expected fail, older `it.fails`), crm-ui 1902, hours-ui 3135, meetings-ui 1750, refund-ui 1467, admin-ui 1184, inventory-ui 1099; accounting-ui, letterheads-ui, notify-ui, estimai-ui exit 0 | pass |
+| Script tests, shared copies, single replica, react skew | pass | 56 pass; 41 groups in sync; 5 services each 1; 14 frontends OK | pass |
+| env:doctor (production templates), changeset:check | ok | ok | pass |
+| Secret scan (betterleaks 1.9.0, `a7182369..dab869b8`, default and the gates' config) | 0 findings | no leaks | pass |
+| SAST (semgrep 1.182.0, gates' `wellforge.yml` + p/typescript + p/owasp-top-ten, 213 changed non-test files) | 0 high | 0 errors; 2 warnings (`github-actions-mutable-action-tag`, changeset-check.yml:90,97) on lines this feature did not change | pass |
+| Dependency audit | no new CVE in production dependencies | production audit clean; the full audit reports development-only advisories (parse5 through jsdom, minimatch through typescript-eslint). No dependency file changed since a9d645ef | pass |
+| Secret scan, SAST and gates in CI on dab869b8 | a run to read | the repository has no quality workflow and `gh run list --commit` returns nothing | BLOCKED |
+| Mutation, changed lines | 60 (central default; the repository configures none) | desk-portal `src/lib` changed files 93.0%, components and pages 77.0%; see Mutation | pass (production packages measured); projects-ui and shell ADVISORY, not run |
+| e2e `desk-portal.spec.ts`, `service-desk.spec.ts` | all pass | 29 passed | pass |
+| e2e real emailed code (uncommitted journey) | pass | 1 passed: both emails read from a local sink, the code signs in, no CSP violation | pass |
+| e2e older journeys (CRM activities, My tasks, activity notifications, shell frame contract, project tasks, teams) | pass | pass, except the cases in the two rows below | pass |
+| e2e `activities-projects.spec.ts` :165, :215, :273 | pass | fail: the card has `aria-disabled="true"` and the click waits. Spec, helper and `Board.tsx` unchanged by this feature | not this feature |
+| e2e `projects-teams.spec.ts` :215, :285, :346 | pass | need hours-api, which is not in the stack. :285 passes every assertion on the team read limit and then stops on a name set by :261 when run without it | environment |
+| Design states (S1 to S8, W1 to W5) | every designed state present | walked in a browser at a9d645ef; since then no markup, string or style changed (focus and save logic only); the 429 states were walked again | pass |
+| Accessibility, automatic | no WCAG A/AA violation introduced | carried from a9d645ef on the same ground | pass |
+| Accessibility, keyboard and focus | as design.md's table says | every path of the previous defect walked in a real browser, both forms | pass |
+| Component reuse | only the four NEW pieces are new | no component added since a9d645ef | pass |
+
+## The previous defect, path by path (real browser, new ticket and edit: 48 rows, all on the submit button)
+
+| Path | Enter in title | Mouse click from title | Enter on button | Space on button |
+|---|---|---|---|---|
+| Send refused (during and after) | pass | pass | pass | pass |
+| "Your session has ended" closed with Escape, or with Close | pass | pass | pass | pass |
+| Signed in again in that dialog | pass | pass | pass | pass |
+| Dialog closed, opened again from the warning, signed in | pass | pass | pass | pass |
+
+The two paths not measured last time (mouse then Escape, Enter in the title then signing in) are among them. The committed
+journey "sending a new ticket / an edit never loses the focus" passes too, with the server-refused fields.
+
+## T35 attacked: at most 3 writes of one guest
+
+| Attack | Result |
+|---|---|
+| Three writes waiting on a locked ticket row, a fourth on another ticket | 429, `Retry-After: 1` |
+| The three clients disconnect | the places stay taken while the writes are under way (a fourth is 429), and are free 9.6 s later although the rows are still locked: no place is kept for ever |
+| 40 edits of one guest at once | 4 answered 200 (each after a place was given back), 36 answered 429; the next one 200 |
+| Ordinary use: 6 tickets with 9 files each sent one after another (60 writes) | no 429 |
+| Hand mutants on the limit (9) | all killed |
+
+Two desks and two sessions of one guest share the places (`portal.limits.test.ts`, mutant T35-5). See observation O1 for what
+the guest reads when refused.
+
+## T38 attacked: nothing written after an edit is left
+
+| Left by | Held step | Writes sent after **Discard** |
+|---|---|---|
+| Back to tickets | read, removal, declare, bucket, confirm | none |
+| Cancel | removal answered 503, 500, 409, 429; bucket answered 401, 429, 503 | none |
+| Browser Back | removal | none |
+| Sign out, with the sign-out request still unanswered | removal / bucket / confirm | **declare, bucket, confirm, `PATCH` / confirm, `PATCH` / `PATCH`** (observation O2) |
+
+A refused upload link (401, 429) signs nobody out and claims no limit.
 
 ## Defects
 
-1. **The focus is lost when a ticket form is sent from the title field or with the mouse.** Seriousness: moderate
-   (WCAG 2.4.3, design.md Accessibility rows "S8, confirms" and S6/S7). Owner: developer (desk-portal). Not caught by
-   `SignInAgain.test.tsx` "closes after the code and gives the focus back to the button that sent": jsdom does not move the
-   focus away from an `inert` subtree, a browser does.
-   Cause: `TicketFields` sets `inert` while sending, so a focused title field loses the focus to `document.body`. A mouse press
-   on Send keeps the focus in the field (`Button`'s `keepFieldFocus`), so it goes the same way. `SignInAgain` then reads
-   `document.activeElement` as the sender and finds the body, and gives nothing back.
-   Reproduce: open a new ticket, type a title, press Enter in the title (or click **Send ticket**) with the send answering 503:
-   `document.activeElement` is the body, during and after. With the session ended instead, close "Your session has ended" with
-   Escape, or sign in again in it: the focus is on the body; the design says the submit button.
-   Places checked:
-
-   | Path | Enter in title | Mouse click | Enter or Space on the button |
-   |---|---|---|---|
-   | New ticket, send refused | fail | fail | pass |
-   | Edit ticket, save refused | fail | fail | pass |
-   | S8 closed with Escape | fail | not measured | pass |
-   | S8 signed in again | not measured | fail | pass |
-   | Sign-in steps, Operai W1, W3, W5 | pass | pass | pass |
-
-   A fix is to move the focus to the submit button (or keep the sender) before the fields become `inert`, and to prove it in a
-   browser journey rather than in jsdom.
+None that fails a row.
 
 ## Observations (not failing)
 
-- When `/me` answers 500 the page shows the designed warning with Try again and has no `h1` (axe `page-has-heading-one`,
-  best practice, not WCAG).
+- **O1, low (owner: product owner, then desk-portal).** The limit of writes at once is worded as the hourly limit. A new ticket
+  says "You have sent many tickets or files in the last hour, so nothing was sent. Try again in 1 minute." A file says "You
+  have reached the limit of files for this hour. Try again in 1 minute." Neither is true; an edit says "Too many requests, so
+  your text was not saved", which is. decisions.md (T35) records the choice. It needs four writes of one guest at the same
+  moment, which ordinary use here did not produce, and Try again delivers. Reproduce: lock three of the guest's ticket rows,
+  `PATCH` them, then send a ticket.
+- **O2, low (owner: desk-portal).** Sign out, then **Discard**: the form stays until the sign-out is answered, and a save under
+  way keeps writing in that interval, the title included. Measured only with the sign-out request held for 2 s; on a normal
+  connection the interval is one round trip. T38's criterion ("after the form is left") is met; design.md's "What you have not
+  sent or saved is lost" is not, in that interval. Reproduce: hold `POST /sign-out`, hold the bucket upload of an edit's new
+  file, press Sign out and Discard, release the upload.
+- When `/me` answers 500 the page shows the designed warning and has no `h1` (best practice, not WCAG). Unchanged.
 - The guest-ticket assignment notification (AC-5.4) is proven at activities-api against a stub; no journey sees it arrive.
-- `gate.ts`'s `erasedAt !== null` cannot change any result: the database check `desk_guest_erased_shape` already makes an
-  erased guest's address null. The mutant that removes it survives for that reason (equivalent).
-- Older, not this feature: `activities-projects.spec.ts` clicks a card with `aria-disabled="true"`, which Playwright treats as
-  not enabled. Neither `Board.tsx`, `helpers/taskBoard.ts` nor the spec changed in this diff; the previous feature's QE saw :165
-  fail the same way at its base. Owner: developer (test code).
+- `gate.ts`'s `erasedAt !== null` is an equivalent mutant (the database check already nulls an erased guest's address).
+- Older, not this feature: the three `activities-projects.spec.ts` cases above (owner: developer, test code).
 
 ## Mutation
 
 | Package | Scope | Mutants | Score | Survived | No coverage |
 |---|---|---|---|---|---|
-| operai-ui | changed lines | 128 | 60.9% (91.8% without the story files) | 7 | 43 (all in Storybook stories) |
-| desk-portal | `src/lib` (all new in this feature) | 1666 | 91.2% | 111 | 36 |
-| desk-portal | components and the rest | - | not measured: the full run (4745 mutants) did not end within its time limit on a computer that kept sleeping | - | - |
-| projects-ui, shell | changed lines | - | not run in this pass (in the previous feature the sandbox could not resolve the linked library; an in-place run here takes hours) | - | - |
+| desk-portal | `src/lib`: the five files changed or newly tested since a9d645ef | 898 | 93.0% | 60 | 3 |
+| desk-portal | `src/components`, `src/pages` (not measured before) | 2188 | 77.0% | 467 | 36 |
+| desk-portal | `src/lib`, the rest | unchanged | covered by the run at a9d645ef (all of `src/lib`: 91.2%) | - | - |
+| operai-ui | changed lines, at a9d645ef (only a test file changed since) | 128 | 60.9% | 7 | 43 |
+| projects-ui, shell | changed lines | - | not run, as before | - | - |
 
-operai-ui: the first run scored 57.0%; 3 tests added for the menu's placement (each of the 5 mutants they target checked by
-hand) brought it to 60.9%. The 7 survivors are accepted as equivalent, with the reasons in `mutation-operai-ui.json`.
+The portal ran in place with 8 test files that scan sources set aside. The survivors are not accepted as equivalent and were
+not triaged one by one. The clusters that are behaviour, for the developer: `NewTicketForm.tsx` 34 to 51 (which refusal is
+told how, and which means nothing was written), `EditTicketForm.tsx` 82 to 118 and 137 to 140 (what counts as unsaved work,
+whether Cancel reads the ticket again, the 20-file check), and `UploadsProvider.tsx` (12.5%: neither keeping the page while
+files are on their way nor forgetting them on sign-out was held). This pass added 3 tests for the last one; each of its two
+lines, broken by hand, now fails them. Backend (Bun has no mutation tool): 25 hand mutants in all, 9 of them new for T35, 24
+killed, 1 equivalent.
 
-desk-portal: run in place, with 8 test files that scan the source or read outside the package set aside, so a mutant only
-they would kill counts as survived. The survivors are **not** accepted as equivalent and were not triaged one by one. They
-cluster, and these are test gaps for the developer:
+## Acceptance criteria (51): all proven
 
-- `uploads.ts:62-63`: which refusals stop the whole upload queue (session ended, no desk, desk or ticket not found) is
-  not held by a test.
-- `editTicket.ts:53-68`: the normalisation that decides whether the description was changed (so whether an edit sends it).
-- `saveTicket.ts`: the storage-unavailable message (93), the `already_stored` retry (246), which answers count as a
-  refusal (279), and the "no longer wanted" exits (155 to 262, mostly never reached by a test).
-- `download.ts:21-22`: `openDownload` is never executed by a test.
-
-Backend (Bun has no mutation tool): 16 hand mutations, one at a time, each file restored. 15 killed, 1 equivalent
-(list in `.forge/qe/20261221-service-desk-portal/backend-mutations.json`).
-
-## Acceptance criteria (51)
-
-"proven" means: the named tests assert the behaviour (read, not only listed), and they pass at this revision. `M` numbers are
-the hand mutants that were killed.
+Carried from the table below, which was read at a9d645ef. `git diff a9d645ef..dab869b8` changes product code only in
+`gate.ts`, `writes.routes.ts`, `rateLimiter.ts` (T35), `TicketFields.tsx`, `SignInAgain.tsx`, the two ticket forms (T36),
+`saveTicket.ts` and `ticketWrites.ts` (T38). The test files named below only gained cases, except two hourly-limit cases in
+`portal.limits.test.ts` rewritten to send at most 3 writes together, and a few lines in `download.test.ts` and
+`NewTicketPage.test.tsx`. Every suite that holds a proof was run again at this revision, and the journeys named were run again.
 
 | AC | Result | Proof |
 |---|---|---|
@@ -173,15 +188,16 @@ the hand mutants that were killed.
 
 ## Environment notes
 
-- The machine slept with the lid closed during one older-journeys run (36 minutes, 5 failures); that run was discarded.
-- A command of this pass that listed env files by name was refused by the WellForge `pre-bash-guard` hook. It was not done
-  another way; no env file was read.
-- The e2e stack has no hours-api, hours-ui or meetings; the WellForge Playwright MCP server did not connect, the repository's
-  Playwright was used.
-- The e2e launcher (the journeys' author wrote it) was read first: made-up secrets in memory, no env file, loopback only,
-  its own `*_e2e` databases and bucket.
+- The earlier launcher, its notes and the mail journey were no longer in the scratchpad; this pass wrote its own (made-up
+  secrets, loopback only, its own `*_e2e` databases and bucket, removed afterwards). No env file was read.
+- The role-grant fixture of the journeys falls back to `direnv exec`, which is blocked in a worktree; it was given placeholder
+  settings instead. `direnv allow` was not run.
+- A command of this pass was refused by the WellForge `pre-bash-guard` hook (its pattern matched a search for
+  `process.env`), and one git command outside the worktree by the isolation guard. Neither was done another way.
+- The stack has no hours-api, hours-ui or meetings.
 
 ## Tests added
 
-`operai-ui/src/components/Menu.test.tsx`, 3 cases on the list's placement at its exact limits; each of the five mutants of
-`placeMenu` that survived before was applied by hand and now fails one of them.
+- `operai-ui/src/components/Menu.test.tsx`, 3 cases (previous pass).
+- `desk-portal/src/components/UploadsProvider.test.tsx`, 3 cases: files on their way keep the page through the end of a
+  session, and are forgotten on sign-out and on `no_desk`.

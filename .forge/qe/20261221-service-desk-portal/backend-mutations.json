@@ -1,5 +1,5 @@
 {
- "revision": "a9d645ef",
+ "revision": "a9d645ef (M1..), dab869b8 (T35-1..T35-9)",
  "method": "one hand mutation at a time, the file restored after each",
  "mutants": [
   {
@@ -114,6 +114,78 @@
    "file": "notify-api/src/system/emails.routes.ts",
    "result": "killed",
    "failingTests": 3
+  },
+  {
+   "id": "T35-1",
+   "what": "a fourth write at once is let through (>= becomes >)",
+   "file": "projects-api/src/lib/rateLimiter.ts",
+   "result": "killed",
+   "failingTests": 8,
+   "revision": "dab869b8"
+  },
+  {
+   "id": "T35-2",
+   "what": "a place is never given back",
+   "file": "projects-api/src/lib/rateLimiter.ts",
+   "result": "killed",
+   "failingTests": 21,
+   "revision": "dab869b8"
+  },
+  {
+   "id": "T35-3",
+   "what": "giving back twice frees two places",
+   "file": "projects-api/src/lib/rateLimiter.ts",
+   "result": "killed",
+   "failingTests": 1,
+   "revision": "dab869b8"
+  },
+  {
+   "id": "T35-4",
+   "what": "giving one back frees all of the guest",
+   "file": "projects-api/src/lib/rateLimiter.ts",
+   "result": "killed",
+   "failingTests": 1,
+   "revision": "dab869b8"
+  },
+  {
+   "id": "T35-5",
+   "what": "places shared by all guests",
+   "file": "projects-api/src/lib/rateLimiter.ts",
+   "result": "killed",
+   "failingTests": 2,
+   "revision": "dab869b8"
+  },
+  {
+   "id": "T35-6",
+   "what": "place not given back when the handler throws",
+   "file": "projects-api/src/desk/portal/gate.ts",
+   "result": "killed",
+   "failingTests": 7,
+   "revision": "dab869b8"
+  },
+  {
+   "id": "T35-7",
+   "what": "place given back before the write ends",
+   "file": "projects-api/src/desk/portal/gate.ts",
+   "result": "killed",
+   "failingTests": 6,
+   "revision": "dab869b8"
+  },
+  {
+   "id": "T35-8",
+   "what": "no Retry-After on the refusal",
+   "file": "projects-api/src/desk/portal/gate.ts",
+   "result": "killed",
+   "failingTests": 2,
+   "revision": "dab869b8"
+  },
+  {
+   "id": "T35-9",
+   "what": "the edit route takes the gate without the place",
+   "file": "projects-api/src/desk/portal/writes.routes.ts",
+   "result": "killed",
+   "failingTests": 6,
+   "revision": "dab869b8"
   }
  ]
 }
