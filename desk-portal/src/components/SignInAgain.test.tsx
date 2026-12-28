@@ -162,6 +162,43 @@ describe('signing in again over a form', () => {
     expect(router.state.location.pathname).toBe('/sign-in')
   })
 
+  it('starts on the code field for a code already received', async () => {
+    const { user } = await endedOverForm()
+    await user.click(button(t.signIn.haveCode))
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: t.signIn.code }))
+  })
+
+  it('can be closed again once the code has been sent', async () => {
+    const { user } = await endedOverForm()
+    expect(button(t.session.close).disabled).toBe(false)
+    await user.click(button(t.signIn.sendCode))
+    await screen.findByRole('textbox', { name: t.signIn.code })
+    expect(button(t.session.close).disabled).toBe(false)
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('is not closed by a click beside it, which would cost what was typed into it', async () => {
+    const { user } = await endedOverForm()
+    await user.click(screen.getByTestId('dialog-backdrop'))
+    expect(screen.queryByRole('dialog')).not.toBeNull()
+  })
+
+  it('closes though nothing had the focus when the session ended', async () => {
+    const answer = deferred()
+    const api = fakeApi({ 'GET /me': signedIn(), [SEND]: () => answer.promise })
+    const { user } = renderFormPage()
+    await screen.findByRole('textbox', { name: 'Title' })
+    await user.type(titleBox(), 'Broken')
+    await user.click(button('Send ticket'))
+    act(() => (document.activeElement as HTMLElement).blur())
+    await act(async () => answer.resolve(problem(401, 'sign_in_required')))
+    await user.click(within(await dialog()).getByRole('button', { name: t.session.close }))
+    expect(screen.getByText(t.session.notSignedIn)).toBeTruthy()
+    expect(titleBox().value).toBe('Broken')
+    expect(api.count(SEND)).toBe(1)
+  })
+
   it('is not offered over a form with nothing typed', async () => {
     fakeApi({ 'GET /me': signedIn(), [SEND]: problem(401, 'sign_in_required') })
     const { user } = renderFormPage()

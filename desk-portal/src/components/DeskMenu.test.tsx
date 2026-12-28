@@ -39,6 +39,26 @@ describe('DeskMenu', () => {
     expect(button.firstElementChild!.classList.contains('min-w-0')).toBe(true)
   })
 
+  // Not colour alone (design § Accessibility): the current desk carries a mark, the others keep its room empty.
+  it.each([
+    [`/d/${LONG.id}`, LONG.name],
+    [`/d/${BETA.id}`, BETA.name],
+    [`/d/${BETA.id}/new`, BETA.name],
+  ])('marks the desk of %s, and it alone, seen and read out', async (address, current) => {
+    fakeApi({ 'GET /me': signedIn(LONG, BETA) })
+    const { user } = renderPortal(address)
+    await user.click(await screen.findByRole('button', { name: t.changeDeskCurrent(current) }))
+    const marked = screen.getAllByRole('menuitem').map((item) => ({
+      name: item.textContent,
+      current: item.getAttribute('aria-current') !== null,
+      // jsdom has no styles: `invisible` is what hides the mark.
+      mark: !item.querySelector('svg')!.classList.contains('invisible'),
+    }))
+    expect(marked).toEqual(
+      [LONG.name, BETA.name].map((name) => ({ name, current: name === current, mark: name === current })),
+    )
+  })
+
   it('opens on the current desk and gives the focus back on Escape', async () => {
     const { button, user } = await trigger()
     button.focus()

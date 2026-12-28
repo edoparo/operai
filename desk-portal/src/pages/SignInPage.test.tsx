@@ -353,6 +353,25 @@ describe('arriving at /sign-in', () => {
     expect(router.state.location.pathname).toBe(`/d/${ACME.id}`)
   })
 
+  it('shows no form while it does not know yet who is there', async () => {
+    const answer = deferred()
+    fakeApi({ 'GET /me': () => answer.promise })
+    renderPortal('/sign-in')
+    expect(await screen.findByText(catalogs.en.states.loading)).toBeTruthy()
+    expect(screen.queryByRole('textbox')).toBeNull()
+    expect(screen.queryByRole('button', { name: t.sendCode })).toBeNull()
+    answer.resolve(signedOut())
+    await emailBox()
+  })
+
+  // With a real window's history: an empty address would stay on /sign-in there.
+  it('sends a signed-in guest to their desk in a browser’s own history too', async () => {
+    fakeApi({ 'GET /me': () => reply(200, me(ACME)) })
+    const { router } = renderPortal('/sign-in', { browser: true })
+    await screen.findByRole('heading', { level: 1, name: ACME.name })
+    expect(router.state.location.pathname).toBe(`/d/${ACME.id}`)
+  })
+
   it('does not take a failed check for being signed out', async () => {
     const api = fakeApi({ 'GET /me': new TypeError('offline') })
     const { user } = renderPortal('/sign-in')
