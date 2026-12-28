@@ -81,3 +81,10 @@ it('does not take a second question for a yes to the first: Back over an open si
   expect(api.count('POST /sign-out')).toBe(0)
   router.history.destroy()
 })
+
+it('does not ask for a move that stays on the same page', async () => {
+  const { router } = await filled()
+  await act(() => router.navigate({ to: '/d/$deskId/new', params: { deskId: 'desk-acme' }, hash: 'below' }))
+  expect(router.state.location.hash).toBe('below')
+  expect(question()).toBeNull()
+})

@@ -277,3 +277,15 @@ describe('what counts as unsaved, and what leaving leaves behind', () => {
     expect(creations(api)).toHaveLength(1)
   })
 })
+
+it('shows a picture copied from another ticket as not available, and does not send it', async () => {
+  const api = desk()
+  const { user } = await openForm()
+  await user.type(titleBox(), 'T')
+  // What a paste from another ticket's editor leaves: a picture node naming a file this form does not hold.
+  write({ type: 'image', attrs: { fileId: 'f-elsewhere', alt: 'shot' } })
+  expect((await screen.findByRole('img', { name: 'shot' })).textContent).toBe(catalogs.en.tickets.images.unavailable)
+  await user.click(sendButton())
+  await waitFor(() => expect(api.count(CREATE)).toBe(1))
+  expect(JSON.stringify(creations(api)[0])).not.toContain('f-elsewhere')
+})
