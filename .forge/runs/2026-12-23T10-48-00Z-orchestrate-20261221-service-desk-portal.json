@@ -7,9 +7,9 @@
   "rigor": "production",
   "rigor_recorded": null,
   "profile": "full",
-  "pipeline": "feature: spec and plan approved (gates 1 and 2) -> plan review, design, ADRs -> corrections approved -> tasks -> T1-T22, T26, T27 -> US-10 added by the user (gate 1 re-opened) -> T28-T34, T24, T23 -> security (FAIL) || QE (FAIL) -> fix round 1 (T35-T38) -> security (PASS) || QE (BLOCKED on CI evidence) -> user's own scans -> QE (PASS) -> eval",
+  "pipeline": "feature: spec and plan approved (gates 1 and 2) -> plan review, design, ADRs -> corrections approved -> tasks -> T1-T22, T26, T27 -> US-10 added by the user (gate 1 re-opened) -> T28-T34, T24, T23 -> security (FAIL) || QE (FAIL) -> fix round 1 (T35-T38) -> security (PASS) || QE (BLOCKED on CI evidence) -> user's own scans -> QE (PASS) -> eval (FAIL 78.4) -> fix round 2, tests only (T39-T42) -> security (PASS) || QE (BLOCKED on CI evidence) -> local scan by the agent accepted by the user -> QE (PASS) -> eval",
   "started": "2026-12-23T10:48:00Z",
-  "finished": "2026-12-28T09:46:47Z",
+  "finished": "2026-12-28T13:13:57Z",
   "agents": [
     {
       "agent": "architect",
@@ -240,7 +240,58 @@
       "revision": "dab869b824b576688479ee2ed11c7203438ff27a",
       "artifact": "specs/20261221-service-desk-portal/qe-report.md (the blocked row only, after the user's own scans)",
       "outcome": "PASS",
+      "model": "claude-sonnet-5-6",
+      "effort": "full"
+    },
+    {
+      "agent": "evaluator",
+      "revision": "baa201d57e69b1b755ea6c63e4670936bbbe425f",
+      "score": 78.4,
+      "artifact": "specs/20261221-service-desk-portal/eval-report.md",
+      "outcome": "FAIL",
       "model": "unknown",
+      "effort": "full"
+    },
+    {
+      "agent": "backend-dev",
+      "tasks": [
+        "T39"
+      ],
+      "outcome": "completed",
+      "model": "claude-sonnet-5-6",
+      "effort": "full"
+    },
+    {
+      "agent": "frontend-dev",
+      "tasks": [
+        "T40",
+        "T41",
+        "T42"
+      ],
+      "outcome": "completed",
+      "model": "claude-sonnet-5-6",
+      "effort": "full"
+    },
+    {
+      "agent": "owasp-reviewer",
+      "revision": "fbadab514fe794daaffc81d2b3b108a1ac638293",
+      "outcome": "PASS",
+      "model": "unknown",
+      "effort": "full"
+    },
+    {
+      "agent": "quality-engineer",
+      "revision": "fbadab514fe794daaffc81d2b3b108a1ac638293",
+      "outcome": "BLOCKED",
+      "model": "claude-sonnet-5-6",
+      "effort": "full"
+    },
+    {
+      "agent": "quality-engineer",
+      "revision": "fbadab514fe794daaffc81d2b3b108a1ac638293",
+      "artifact": "specs/20261221-service-desk-portal/qe-report.md (the blocked row only: a local scan by the agent, accepted by the user)",
+      "outcome": "PASS",
+      "model": "claude-sonnet-5-6",
       "effort": "full"
     }
   ],
@@ -279,6 +330,11 @@
       "agent": "frontend-dev",
       "artifact": "tasks.md",
       "summary": "T37's tests found a removal loop going on after the form was left; T38 added"
+    },
+    {
+      "agent": "evaluator",
+      "artifact": "tasks.md",
+      "summary": "two regressions on named behaviour that no test would notice and surviving mutants nobody had looked at; T39-T42 added, no product change"
     }
   ],
   "collision_events": [],
@@ -333,6 +389,18 @@
     },
     {
       "agent": "quality-engineer",
+      "class": "ci",
+      "detail": "the same on fbadab51: verdict BLOCKED",
+      "resolved_by": "the agent's local run of both scans, accepted by the user as the evidence for the row, 2026-12-28 (.forge/qe/20261221-service-desk-portal/scan-fbadab51.md)"
+    },
+    {
+      "agent": "orchestrator",
+      "class": "tooling",
+      "detail": "installing semgrep ran the mise postinstall hook, which rewrote packageManager in the root package.json",
+      "resolved_by": "restored; not committed"
+    },
+    {
+      "agent": "quality-engineer",
       "class": "e2e",
       "detail": "three projects-teams journeys need hours-api, absent from the stack",
       "resolved_by": "none (not this feature)"
@@ -340,31 +408,31 @@
   ],
   "process_notes": [
     "T37 was merged while 7 tests were red, because the integration command echoed the exit code instead of stopping; the reds were timeouts from a laptop sleep and the integrated code was then 767 of 767 green. Later integrations stop on a failure",
-    "the test file QE added at dab869b8 (desk-portal/src/components/UploadsProvider.test.tsx, 5f168e98) is held on its own branch: it is an input to the security verdict and would make it stale. It lands after closing",
-    "the CI row was closed by the user's own run of both scans on the feature's range; the same secret scan over the whole history gives 41 findings, all older than this feature and on origin/main. The orchestrator classified them (.forge/qe/20261221-service-desk-portal/secret-scan-history.md): no real credential; they need allowlisting before a CI quality workflow is wired",
+    "the test file QE added at dab869b8 (desk-portal/src/components/UploadsProvider.test.tsx) was held back until T40 brought it in and completed it",
+    "the CI row was closed by the user's own run at dab869b8 and, at fbadab51, by the agent's run that the user accepted: the user had questioned the hand step, which no earlier spec had asked of them. The same secret scan over the whole history gives 41 findings, all older than this feature and on origin/main. The orchestrator classified them (.forge/qe/20261221-service-desk-portal/secret-scan-history.md): no real credential; they need allowlisting before a CI quality workflow is wired",
     "not measured: SAST over the whole repository (a guard refused the command) and line coverage (the project sets no threshold)",
     "three activities-projects.spec.ts cases fail on older test code (a card that is aria-disabled); follow-up bugfix",
-    "seven LOW security notes and two LOW QE observations (O1 wording of the writes-at-once refusal, O2 a save that goes on while a sign-out is unanswered) go to one follow-up hardening spec; L3 (orphan files) must be fixed before the guest-erasure spec"
+    "eight LOW security notes and two LOW QE observations (O1 wording of the writes-at-once refusal, O2 a save that goes on while a sign-out is unanswered) go to one follow-up hardening spec; L3 (orphan files) must be fixed before the guest-erasure spec, N1 before the portal opens to clients"
   ],
   "verdicts": {
     "qe": "PASS",
     "security": "PASS",
-    "eval": null
+    "eval": "FAIL"
   },
   "revisions": {
-    "qe": "dab869b824b576688479ee2ed11c7203438ff27a",
-    "security": "dab869b824b576688479ee2ed11c7203438ff27a",
-    "eval": null
+    "qe": "fbadab514fe794daaffc81d2b3b108a1ac638293",
+    "security": "fbadab514fe794daaffc81d2b3b108a1ac638293",
+    "eval": "baa201d57e69b1b755ea6c63e4670936bbbe425f"
   },
   "evidence": {
     "qe": {
-      "revision": "dab869b824b576688479ee2ed11c7203438ff27a",
+      "revision": "fbadab514fe794daaffc81d2b3b108a1ac638293",
       "environment": "2.83.0",
       "policy": "evidence-v1",
       "scope": "full"
     },
     "security": {
-      "revision": "dab869b824b576688479ee2ed11c7203438ff27a",
+      "revision": "fbadab514fe794daaffc81d2b3b108a1ac638293",
       "environment": "2.83.0",
       "policy": "evidence-v1",
       "scope": "full"
@@ -382,18 +450,19 @@
     ],
     "dispatched": true,
     "notes": [
+      "N1 LOW, new at fbadab51 (the code is older): a code block's language is any text, so a guest's ticket can put the shell's own CSS classes on an element when a colleague opens it in Edit and cover the screen with the guest's text; no script, link or request; activities-api/src/files/editorDoc.ts:87; traced in the code, not seen in a browser; to fix before the portal opens to clients",
       "L1 LOW: several listed guests together (4 x 3 writes) can still fill activities-api's 10 connections; repair: a service-wide cap and the opaque guest id in desk.write_limited",
       "L2 LOW: no hourly limit on a guest's reads, edits, confirms and removals",
       "L3 LOW: a guest can leave objects in the bucket that no row points to (declare, delete while pending, then POST with the still valid link; about 1.2 GiB an hour), activities-api/src/system/deskTickets.files.ts:197-214; to fix before the guest-erasure spec",
       "F2 LOW: a file's extension is not tied to its declared type",
       "F3 LOW: sign-ins and wrong codes are not logged",
       "F4 LOW, accepted (R15): anyone who knows a listed address can have its codes replaced",
-      "F5 LOW: per-address windows count one IPv6 address, not its /64",
+      "F5 LOW, on a condition: per-address windows count one IPv6 address, not its /64; MEDIUM if Railway accepts inbound IPv6, to check before going live",
       "Not verified: X-Real-IP and IPv6 on Railway, the real bucket, Resend, the deployed headers"
     ]
   },
   "fix_rounds": {
-    "used": 1,
+    "used": 2,
     "cap": 2,
     "extensions": []
   },
