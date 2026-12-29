@@ -713,7 +713,7 @@ Per-service specifics:
   `email: true` notification it looks the recipient's address up in `auth`
   (`POST /system/users/contact`, as `system:notify-api`, ADR 20261101-notify-api-resolves-email-notice-address-from-auth); a principal raises only the origins it is
   bound to (`system:crm-api` → `crm`, `system:activities-api` → `crm` and `projects`,
-  `system:projects-api` → `projects`); two guest templates, `desk_access` and `desk_sign_in_code` (`system:projects-api` only, `to` only, the address not kept, the link built from notify-api's own optional `DESK_PORTAL_URL` — absent, they are `skipped`; Italian then English, under the desk's title and no Operai branding); a **Web Push channel**
+  `system:projects-api` → `projects`); two guest templates, `desk_access` and `desk_sign_in_code` (`system:projects-api` only, `to` only, the address not kept, the link built from notify-api's own optional `DESK_PORTAL_URL` — absent, they are `skipped`; English only, under the desk's title and no Operai branding); a **Web Push channel**
   (specs/20261111-push-notifications, ADR 20261111-web-push-encrypted-payloads-not-fcm/0085): standard Web Push with encrypted payloads (no FCM), sent after the in-app row is
   stored, best effort, one row per browser in `push_device`; user-JWT routes `GET /push/config`,
   `PUT`/`GET /push/devices` and `DELETE /push/devices/{id}` scoped to `sub`; a recipient `auth` reports inactive

@@ -21,6 +21,7 @@ Decision ledger: `../20261221-service-desk/ledger.md`
 > **Amended 2026-12-23** (D43): US-2 gains AC-2.10 to AC-2.14, choosing a guest among the CRM's contacts (34 to 39 criteria).
 > **Amended 2026-12-23** (D45): US-3 gains AC-3.11, the portal's name and the link to wellD's privacy notice (39 to 40 criteria).
 > **Amended 2026-12-23** (D50, D51): the portal's fixed name becomes a title a desk may set; US-10 is added (AC-10.1 to AC-10.11), and AC-2.4, AC-3.11 and AC-8.2 change (40 to 51 criteria). The same day (D52): a title with nothing to see counts as empty (AC-10.1, AC-10.3).
+> **Amended 2026-12-29** (D53), after the spec was done: the emails to guests are in English only; AC-8.2 changes and A24 no longer holds. No other criterion changes (51 criteria).
 
 ## Problem
 
@@ -216,8 +217,8 @@ Operai.
 
 - AC-8.1 Every portal page and every new Operai screen of the four service desk specs (the base,
   this one, the webhook and the guest erasure) exists in English and Italian (A1).
-- AC-8.2 Every email to a guest carries its text in Italian and in English (A24); the title is
-  written once and not translated (AC-10.3).
+- AC-8.2 Every email to a guest has its text, subject included, in English only, whatever the
+  desk, the guest or the portal's language (D53); the title is not translated (AC-10.3).
 
 ## Non-goals
 
@@ -255,8 +256,8 @@ original spec, not asked:
 - A22 A code is valid for 10 minutes, works once, and stops working after 5 wrong attempts.
 - A23 The ticket owner's name (or email address) is shown to every guest of the desk, since every
   guest reads every ticket (D10).
-- A24 Emails to guests are bilingual (Italian and English) because a guest's language is unknown
-  before they first sign in.
+- ~~A24 Emails to guests are bilingual (Italian and English) because a guest's language is unknown
+  before they first sign in.~~ Replaced by D53 on 2026-12-29: English only.
 
 A28–A32 were added with the D50/D51 amendment, not asked:
 

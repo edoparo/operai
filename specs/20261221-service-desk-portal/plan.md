@@ -59,7 +59,7 @@ application".
 `system:projects-api`. A guest or an external application never reaches activities-api. Their writes reach it through projects-api
 on that route. A ticket a guest or an application opens has no author, and a file a guest uploads has a guest uploader.
 
-**notify-api** sends the two guest emails, the access email and the sign-in code. Both are bilingual, use new templates bound to
+**notify-api** sends the two guest emails, the access email and the sign-in code. Both are in English only (D53), use new templates bound to
 `system:projects-api`, and keep **no address** in the delivery log. notify-api receives the address for one send and stores none
 (R-A2).
 
@@ -781,8 +781,8 @@ desk_sign_in_code data: z.strictObject({ code: z.string().regex(/^\d{8}$/), vali
   such as `r&d@…` or a domain ending in `.xn--p1ai`, and such a guest would get neither the access email nor a code. Every other
   template keeps zod's rule. The shape is written in both services, so a change to one is a change to both.
 
-- Both templates are Italian first, then English, in one body and one subject: "Accesso al service desk / Access to the service
-  desk" and "Il tuo codice / Your sign-in code" (AC-2.4, AC-8.2).
+- Both templates are in English only (D53, 2026-12-29; they were Italian first, then English): the subjects are "Access to the
+  service desk" and "Your sign-in code" (AC-2.4, AC-8.2).
 - The link is built by notify-api from its own `DESK_PORTAL_URL`. The caller never sends a URL (ADR 20261117 notify policy).
 - `deskName` is escaped and clipped. `title` is escaped and never clipped. It is also the sender name (US-10).
 - Idempotency keys: `desk-access:<deskId>:<guestId>:<addedAt epoch ms>` and `desk-code:<codeId>`. No address appears in either.
@@ -1198,7 +1198,7 @@ routes answer no title and do not change; the AC-10.11 test calls them.
 | AC-5.9 | integration | `portal.tickets.test.ts`: project closed → list and get 200 |
 | AC-5.10 | integration | `portal.tickets.test.ts`: project closed/cancelled → create, PATCH, each file route 409 `project_not_open` with no `state` member, no activities call |
 | AC-8.1 | component | `desk-portal/src/strings/strings.test.ts` and `projects-ui/src/strings/*.test.ts`: `catalogGaps` empty, no hardcoded copy in `.tsx`. The webhook and erasure plans keep the same projects-ui test green for their screens |
-| AC-8.2 | integration | `notify-api/src/system/emails.desk.test.ts`: both templates contain IT and EN text in subject and body, and one title, the same in both languages (once in the header, once in the footer) |
+| AC-8.2 | integration | `notify-api/src/system/emails.desk.test.ts`: both templates are in English only in subject, preview line, body and footer, with `<html lang="en">` and no Italian word, and one title (once in the header, once in the footer) |
 | AC-10.1 | unit + integration + component | `projects-api/src/lib/env.test.ts`: `DESK_DEFAULT_TITLE` absent, empty and only spaces → exactly "Service desk WellD", and the service starts in production without it; 61 characters, a tab, a line break → refused naming the variable, the value not echoed; `portal.title.test.ts` with another default set: it is what `/portal/v1/title`, `/me`, `DeskView.defaultTitle` and both emails' `data.title` carry; `desk-portal/src/router.test.tsx`: `/title` answers another default → the sign-in page and its tab show it |
 | AC-10.2 | integration + component | `projects-api/src/desk/desk.title.test.ts`: a new desk answers `title: null` and `defaultTitle`; `title` in the activation body → 400; `PATCH` sets, changes, empties; `projects-ui/src/components/DeskCard.title.test.tsx`: "Title" / "Titolo", the default and its line while the desk has none, own title without it, `null` sent for an emptied field |
 | AC-10.3 | unit + integration + component + e2e | `projects-api/src/desk/deskTitle.test.ts`: outer spaces go before the count (60 characters between spaces accepted), empty and only spaces → none; `desk.title.test.ts`: `"  "` and `null` both read back as `null`, inner spaces, case and accents kept; `router.test.tsx`: the same title in en and it, whole in the page's text; `desk-portal.spec.ts`: a 60-character unbroken title at 320 px is whole and the page has no sideways scroll |

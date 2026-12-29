@@ -2,7 +2,7 @@
 spec: 20261221
 feature: 20261221-service-desk-portal
 generated: 2026-12-23
-synced: 2026-12-28
+synced: 2026-12-29
 ---
 
 # Tasks: Service desk portal — guests sign in, see their desk and open tickets
@@ -180,6 +180,9 @@ not start); to projects-api, `ACTIVITIES_INTERNAL_URL`, `DESK_PORTAL_URL`, `DESK
 - [x] T42: [FE] desk-portal: tests for reading a desk and a ticket, and for `src/lib` (eval finding E3) — refs: AC-4.3, AC-5.6, AC-6.7, AC-6.8, AC-2.10 — deps: T19, T21, T37, T38
   - touch: `desk-portal/src/components/{TicketList,TicketFiles,TicketDescription,UploadStatus,SavedNotice}.test.tsx`, `desk-portal/src/pages/{TicketPage,TicketList,DeskPage}.test.tsx`, `desk-portal/src/lib/*.test.ts`, `projects-ui/src/components/GuestContactField.test.tsx`, `.forge/qe/20261221-service-desk-portal/triage-T42.json`
   - done when: the same as T40's last three conditions, for the ticket list, a ticket's page, its files and its description, the upload status, the desk page and every file of `src/lib`; the "no address" announcement of projects-ui's `GuestContactField` is held by a test; `pnpm lint && pnpm test` green in projects-ui too
-- [x] T25: All gates green, spec status → done — refs: all ACs — deps: T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, T16, T17, T18, T19, T20, T21, T22, T23, T24, T26, T27, T28, T29, T30, T31, T32, T33, T34, T35, T36, T37, T38, T39, T40, T41, T42
+- [x] T43: [BE] notify-api: the two guest emails in English only (D53, after the close) — refs: AC-8.2, AC-2.4, AC-3.1 — deps: T28
+  - touch: `notify-api/src/system/emailTemplates.ts`, `notify-api/src/system/emails.desk.test.ts`, `AGENTS.md`, `notify-api/README.md`, `.changeset/service-desk-portal.md`
+  - done when: the plan's row for AC-8.2 passes and failed on the two-language templates; each text, the button and the code appear once; the rest of `emails.desk.test.ts`, `emailTemplates.test.ts` and `emailBrand.test.ts` pass with nothing else changed; typecheck green
+- [x] T25: All gates green, spec status → done — refs: all ACs — deps: T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, T16, T17, T18, T19, T20, T21, T22, T23, T24, T26, T27, T28, T29, T30, T31, T32, T33, T34, T35, T36, T37, T38, T39, T40, T41, T42, T43
   - touch: `specs/20261221-service-desk-portal/*`
   - done when: the relevant full checks pass; QE verdict PASS; security review PASS; eval PASS ≥ 80; `/wellforge:done` passes its gate and sets `status: done`

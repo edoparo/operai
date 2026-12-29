@@ -84,6 +84,7 @@ Decided (the user chose):
   - the sign-in page and the email with the code (sender name included) always show the default — before signing in, anyone holding a link would learn which project it is of, and a guest may be on several desks, so a code belongs to none of them
   - Rejected: a name fixed in the code; a spec of its own after the portal; an admin screen for the default
 - D52 A title with no character that can be seen (only spaces or invisible characters) counts as empty, so guests see the default — user, 2026-12-23. It changes AC-10.1 and AC-10.3. Rejected: accepting it, which would leave the portal's header blank
+- D53 Every email to a guest is in English only, always: both of today's emails (access and sign-in code) and any later one — user, 2026-12-29, after trying the portal by hand. It replaces A24 and, for emails, A1; the portal's pages stay in English and Italian. It changes AC-8.2. Rejected: Italian and English in one email (as built), a language set per desk
 Delegated (the user deferred to the recommendation):
 Found (read from the repo, not asked):
 - F1 Service desk was left out of the projects spec as a later spec (D1); the SLA of a maintenance project records two priorities, high and normal, each with a take-in-charge time in working days (default 1 and 3), "the future service desk will measure against these numbers" (D10) — specs/20261103-projects/ledger.md, spec.md Non-goals
@@ -101,7 +102,7 @@ Found (read from the repo, not asked):
 - F13 projects-api already reads CRM contacts as a service (`GET /system/contacts`, scope `crm.contacts.read`) for a purchase order's referent, so whoever manages a project needs no CRM access: by company it answers id, name and job title only, never the email (max 500, archived excluded); the email comes only by contact id; there is no cross-company mode; nothing read is stored — crm-api/src/system/contacts.routes.ts, projects-api/src/lib/crm.ts, ADR 20261105-handoff-take-…
 - F14 A CRM contact may have no email and no company, its email is not unique, every `crm:access` holder may edit it, and `contact:erase` deletes it — crm-api/prisma/schema.prisma, ADR 20261101-crm-tool-shape-and-authorization
 Assumed (not load-bearing; strike any that is wrong):
-- A1 All guest-facing copy and emails exist in Italian and English, as the rest of the suite
+- A1 All guest-facing copy and ~~emails~~ (emails: English only, D53) exist in Italian and English, as the rest of the suite
 - A2 Guest data (emails, tickets, comments, files) stays in the EU like every other Operai record
 - A3 A desk's list accepts only emails outside the allowed domains (welld.ch, welld.it): a wellD colleague works in Operai itself
 - A4 Guests use their own portal page, not the Operai shell (which only Operai accounts enter)
@@ -124,7 +125,7 @@ Assumed (not load-bearing; strike any that is wrong):
 - A21 Asking a code for an unlisted address looks exactly like asking one for a listed address (no email is sent): the sign-in page never tells who is on a list — added while writing S1, not asked
 - A22 A sign-in code is valid for 10 minutes, works once, and stops working after 5 wrong attempts — added while writing S1, not asked
 - A23 The ticket owner's name (or email address) is shown to every guest of the desk, since every guest reads every ticket (D10); a guest sees a ticket's title, description, attachments, state, owner and opening date only — added while writing S1, not asked
-- A24 Emails to guests are bilingual (Italian and English): a guest's language is unknown before they first sign in — added while writing S1, not asked
+- A24 ~~Emails to guests are bilingual (Italian and English): a guest's language is unknown before they first sign in~~ — added while writing S1, not asked; replaced by D53 (English only)
 - A25 Erasing a guest removes their identity (email address, name), not what they wrote: a ticket's title, description and attachments stay as written, even if they contain the guest's name; an erasure that cannot remove every reference is refused and changes nothing (activities AC-8.4 posture) — added while writing S1, not asked
 - A26 A contact later changed, archived or erased in the CRM changes nothing on a desk's list, and erasing a guest changes nothing in the CRM: a person who asks to be erased is erased in both places (consequence of D41)
 - A27 A contact without an email can be chosen: it fills the name only, the form says the CRM holds no address, and the manager types it (revised 2026-12-23 while writing the plan: the CRM's list by company carries no email on purpose, so "shown but not choosable" would need a change to crm-api); a chosen contact's address passes the same checks as a typed one (wellD domains refused, already on the list refused)

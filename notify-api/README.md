@@ -47,7 +47,7 @@ Two templates of `POST /system/emails`, for a desk's guests, who are people outs
 - **Addressed by `to` only** (a `recipientId` is a 400). For these two templates `to` is what a desk's list can hold: a
   local part of unquoted atoms (`r&d@client.example` included) and projects-api's domain rule. Every other template
   keeps its stricter email rule.
-- Italian first, then English, in one body and one subject.
+- English only, subject included, whatever the desk or the guest's language (D53).
 - **`title`** (1 to 120 UTF-16 units) is the title guests see: it replaces the Operai name in the header and the footer,
   shown whole and escaped, and it is the **sender's name**. Without it all three say "Service desk WellD". Direction
   characters are left out of all three. It is written in no log line and no row.

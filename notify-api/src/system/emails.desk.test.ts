@@ -244,7 +244,6 @@ describe("desk_sign_in_code (AC-3.1)", () => {
     const { html, subject, to } = resendCalls[0]!;
     expect(to).toBe(GUEST);
     expect(html).toContain("04820193");
-    expect(html).toContain("10 minuti");
     expect(html).toContain("10 minutes");
     expect(html).toContain(`href="${PORTAL}/"`);
     // A code must not show in an inbox list: not in the subject, not in the preview line.
@@ -283,26 +282,24 @@ describe("closed data: anything else is 400 and nothing is written or sent", () 
   }
 });
 
-describe("both languages, Italian first (AC-8.2)", () => {
-  for (const [body, subject, italian, english] of [
-    [
-      accessBody(),
-      "Accesso al service desk / Access to the service desk",
-      "Ora puoi accedere al service desk",
-      "You can now sign in to the service desk",
-    ],
-    [codeBody(), "Il tuo codice / Your sign-in code", "Inserisci questo codice", "Enter this code"],
+describe("English only (AC-8.2, D53)", () => {
+  /** Words the Italian half of these emails had: subject, preview line, heading, body, button and footer. */
+  const ITALIAN = /\b(accesso|accedere|inserisci|codice|minuti|apri|puoi|italiano|messaggio)\b/i;
+
+  for (const [body, subject, text, once] of [
+    [accessBody(), "Access to the service desk", "You can now sign in to the service desk", "Open the service desk"],
+    [codeBody(), "Your sign-in code", "Enter this code to sign in to the service desk", "04820193"],
   ] as const) {
-    it(`${body.template}: subject and body`, async () => {
+    it(`${body.template}: subject, preview line, body and footer`, async () => {
       await post(buildApp(), body);
 
       const sent = resendCalls[0]!;
       expect(sent.subject).toBe(subject);
+      expect(sent.html).toContain('<html lang="en"');
       // The body itself, after the frame's title and preview line.
-      const html = sent.html.slice(sent.html.indexOf("<table"));
-      expect(html).toContain(italian);
-      expect(html).toContain(english);
-      expect(html.indexOf(italian)).toBeLessThan(html.indexOf(english));
+      expect(sent.html.slice(sent.html.indexOf("<table"))).toContain(text);
+      expect(sent.html.split(once)).toHaveLength(2);
+      expect(sent.html).not.toMatch(ITALIAN);
     });
   }
 });

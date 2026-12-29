@@ -558,76 +558,54 @@ export const deskTitleOf = (title: string | undefined): string => title ?? DESK_
 const deskBrand = (title: string | undefined): string => stripDirectionMarks(deskTitleOf(title));
 
 /**
- * `desk_access` (AC-2.4, AC-8.2): sent once to an address added to a desk's list. Italian first, then English, because
- * a guest's language is unknown (A24). It names the desk and says how to sign in. The address it is sent to is never
- * part of the text.
+ * `desk_access` (AC-2.4, AC-8.2): sent once to an address added to a desk's list. English only, whatever the desk or the
+ * guest (D53). It names the desk and says how to sign in. The address it is sent to is never part of the text.
  */
 const renderDeskAccess = (data: DeskAccessTemplateData, deskPortalUrl: string): RenderedEmail => {
-  const subject = "Accesso al service desk / Access to the service desk";
+  const subject = "Access to the service desk";
   const url = portalRoot(deskPortalUrl);
   const deskName = clippedDeskName(data.deskName);
 
   const html = renderFrame({
-    lang: "it",
+    lang: "en",
     title: subject,
-    preheader: "Puoi accedere al service desk. / You can now sign in to the service desk.",
+    preheader: "You can now sign in to the service desk.",
     brand: deskBrand(data.title),
     body: [
-      heading("Accesso al service desk · Access to the service desk"),
-      languageTag("Italiano"),
-      paragraph(["Ora puoi accedere al service desk ", strong(deskName), "."]),
-      paragraph(
-        "Per accedere apri il portale e inserisci l'indirizzo email a cui hai ricevuto questo messaggio: ti mandiamo un codice. Non serve una password.",
-      ),
-      button(url, "Apri il service desk"),
-      divider(),
-      languageTag("English"),
+      heading("Access to the service desk"),
       paragraph(["You can now sign in to the service desk ", strong(deskName), "."]),
       paragraph(
         "To sign in, open the portal and enter the email address this message was sent to: we send you a code. There is no password.",
       ),
       button(url, "Open the service desk"),
     ],
-    footer: [
-      "Se non ti aspettavi questo messaggio, puoi ignorarlo.",
-      "If you did not expect this message, you can ignore it.",
-    ],
+    footer: ["If you did not expect this message, you can ignore it."],
   });
 
   return { subject, html };
 };
 
 /**
- * `desk_sign_in_code` (AC-3.1, AC-8.2): the code a guest asked for. Italian first, then English. The code is in the
+ * `desk_sign_in_code` (AC-3.1, AC-8.2): the code a guest asked for. English only (D53). The code is in the
  * body only, never in the subject or the preview line, so it does not show in an inbox list or a lock-screen banner.
  */
 const renderDeskSignInCode = (data: DeskSignInCodeTemplateData, deskPortalUrl: string): RenderedEmail => {
-  const subject = "Il tuo codice / Your sign-in code";
+  const subject = "Your sign-in code";
   const url = portalRoot(deskPortalUrl);
 
   const html = renderFrame({
-    lang: "it",
+    lang: "en",
     title: subject,
-    preheader: "Il codice che hai chiesto per il service desk. / The service desk code you asked for.",
+    preheader: "The service desk code you asked for.",
     brand: deskBrand(data.title),
     body: [
-      heading("Il tuo codice · Your sign-in code"),
-      languageTag("Italiano"),
-      paragraph("Inserisci questo codice per accedere al service desk."),
-      facts([["Codice", data.code]]),
-      paragraph(`Vale ${data.validMinutes} minuti e si usa una sola volta.`),
-      button(url, "Apri il service desk"),
-      divider(),
-      languageTag("English"),
+      heading("Your sign-in code"),
       paragraph("Enter this code to sign in to the service desk."),
       facts([["Code", data.code]]),
       paragraph(`It is valid for ${data.validMinutes} minutes and works once.`),
       button(url, "Open the service desk"),
     ],
-    footer: [
-      "Se non hai chiesto questo codice, puoi ignorare questa email.",
-      "If you did not ask for this code, you can ignore this email.",
-    ],
+    footer: ["If you did not ask for this code, you can ignore this email."],
   });
 
   return { subject, html };
